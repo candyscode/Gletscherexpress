@@ -56,8 +56,6 @@ Ziel und Vorbild: siehe `PROJEKT-BRIEFING.md`. Realistischer Standseilbahn-Simul
 - Streckenmodule sind in Blender schon geneigt modelliert (Ursprung auf der Schienenlinie) → in Unreal nur verschieben/gieren.
 - Materialskript baut Master-Materialien nicht neu, wenn sie existieren (Referenzen bleiben); Instanzen werden aktualisiert.
 - Erster Start nach Shader-Änderungen dauert (SM6/Raytracing), das Fenster bleibt so lange schwarz.
-- Fernbedienung/Tests: `Scriptsocus_game.ps1` holt das Spielfenster nach vorn (Computer-Use: nie `open_application` auf
-  UnrealEditor, das startet einen leeren Editor).
 - Fernbedienung/Tests: `Scripts\focus_game.ps1` holt das Spielfenster nach vorn. Per Computer-Use nie
   `open_application` auf UnrealEditor anwenden, das startet einen leeren Editor.
 - Python für Hilfsskripte liegt unter `%LOCALAPPDATA%\Programs\Python\Python312\python.exe` (nicht im PATH der Bash).
