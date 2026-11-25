@@ -17,6 +17,10 @@ class UPostProcessComponent;
 class USpotLightComponent;
 class UStaticMesh;
 class UStaticMeshComponent;
+class UTextureRenderTarget2D;
+class UMaterialInstanceDynamic;
+class FWidgetRenderer;
+class SWidget;
 
 UCLASS()
 class GLETSCHEREXPRESS_API AGERailwayActor : public AActor
@@ -27,6 +31,7 @@ public:
 	AGERailwayActor();
 
 	virtual void BeginPlay() override;
+	virtual void EndPlay(const EEndPlayReason::Type EndPlayReason) override;
 	virtual void Tick(float DeltaSeconds) override;
 
 	gex::FunicularSim& GetSim() { return *Sim; }
@@ -65,6 +70,8 @@ private:
 	void BuildStations();
 	void BuildTrains();
 	void BuildAtmosphere();
+	void BuildCabScreens();
+	void RenderCabScreens(float DeltaSeconds);
 	void UpdateDynamic();
 
 	FTransform TrainTransform(int32 TrainIndex) const;
@@ -138,4 +145,30 @@ private:
 
 	UPROPERTY()
 	TObjectPtr<UPostProcessComponent> PostProcess;
+
+	// FREY-Touchpanel in den Kommandoständen (Slate-Widget -> Render-Target -> Bildschirm-Material)
+	UPROPERTY()
+	TObjectPtr<UStaticMesh> PlaneMesh;
+
+	UPROPERTY()
+	TObjectPtr<UStaticMesh> CubeMesh;
+
+	UPROPERTY()
+	TObjectPtr<UMaterialInterface> ScreenMaterial;
+
+	UPROPERTY()
+	TObjectPtr<UMaterialInterface> BezelMaterial;
+
+	UPROPERTY()
+	TObjectPtr<UTextureRenderTarget2D> ScreenTarget;
+
+	UPROPERTY()
+	TObjectPtr<UMaterialInstanceDynamic> ScreenMid;
+
+	UPROPERTY()
+	TArray<TObjectPtr<UStaticMeshComponent>> CabScreens;
+
+	TSharedPtr<SWidget> FreyScreenWidget;
+	FWidgetRenderer* ScreenRenderer = nullptr;
+	float ScreenTimer = 0.0f;
 };

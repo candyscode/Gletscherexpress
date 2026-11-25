@@ -34,7 +34,7 @@ Ziel und Vorbild: siehe `PROJEKT-BRIEFING.md`. Realistischer Standseilbahn-Simul
 
 ## Stand (2026-11-25)
 - MVP spielbar: Berg-/Talfahrt, Ausweiche, 2 Züge am Seil, Steuerpult (Slate), Fahrstand + freie Kamera.
-- Steuerungskern: 100 Testprüfungen grün. UE-Build per `Scripts\build.ps1` sauber (UE 5.8.4).
+- Steuerungskern: 107 Testprüfungen grün. UE-Build per `Scripts\build.ps1` sauber (UE 5.8.4).
 - Im Spiel getestet: Start, Not-Halt, Quittieren, Zeitraffer, Kreuzung in der Ausweiche, Halt Bergstation.
 - Nicht im Spiel getestet: Umsehen mit rechter Maustaste, Automatik-Umlauf, Übungsfehler (nur Kern-Tests).
 
@@ -44,7 +44,10 @@ Ziel und Vorbild: siehe `PROJEKT-BRIEFING.md`. Realistischer Standseilbahn-Simul
   Bahnsteigtreppen mit Sperren. Lumen mit Hardware-Raytracing (SM6), Volumennebel, Post-Process im Actor.
 - Kanzel: eigene Konstruktion in `build_nose()` (Schulterring, geneigte gerahmte Frontscheibe, Eckscheiben,
   Pufferkasten mit LED, Wischer, Fahrertür); talseitiger Kommandostand liegt eine Stufe tiefer (`CAB_FLOOR_TAL`).
-- Offen: FREY-Touchpanel im Fahrstand nachbauen, Kalkflecken in der Bergkaverne weicher (Material-Blend), Sound.
+- FREY-Touchpanel (`Game/GEFreyPanel.*`, Slate-Leaf-Widget in 1280x800-Basiskoordinaten): als Pultmonitor in beiden
+  Kommandoständen (FWidgetRenderer -> Render-Target -> `M_ScreenRT`) und als bedienbare Großansicht auf Taste F
+  (Navigation, Durchsagen). Energiemodell (4 Batteriesysteme, Generator, Ladeschiene), Drehmoment in % im SimCore.
+- Offen: Kalkflecken in der Bergkaverne weicher (Material-Blend), Sound/Durchsagen hörbar, Gegensprechanlage.
 
 ## Fallstricke
 - Eingabemodus GameAndUI: `SetHideCursorDuringCapture(false)` lassen, sonst geht jeder zweite Pult-Klick verloren.
@@ -53,5 +56,7 @@ Ziel und Vorbild: siehe `PROJEKT-BRIEFING.md`. Realistischer Standseilbahn-Simul
 - Streckenmodule sind in Blender schon geneigt modelliert (Ursprung auf der Schienenlinie) → in Unreal nur verschieben/gieren.
 - Materialskript baut Master-Materialien nicht neu, wenn sie existieren (Referenzen bleiben); Instanzen werden aktualisiert.
 - Erster Start nach Shader-Änderungen dauert (SM6/Raytracing), das Fenster bleibt so lange schwarz.
+- Fernbedienung/Tests: `Scriptsocus_game.ps1` holt das Spielfenster nach vorn (Computer-Use: nie `open_application` auf
+  UnrealEditor, das startet einen leeren Editor).
 - Python für Hilfsskripte liegt unter `%LOCALAPPDATA%\Programs\Python\Python312\python.exe` (nicht im PATH der Bash).
 - Fahrzeit bei 12 m/s ≈ 6 min (Quelle sagt ~8 min → v_max ggf. niedriger, im Briefing als unsicher markiert).

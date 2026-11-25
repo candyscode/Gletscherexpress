@@ -9,6 +9,11 @@
 #include "Components/StaticMeshComponent.h"
 #include "Components/TextRenderComponent.h"
 #include "Engine/StaticMesh.h"
+#include "Engine/TextureRenderTarget2D.h"
+#include "Game/GEFreyPanel.h"
+#include "Materials/MaterialInstanceDynamic.h"
+#include "RenderDeferredCleanup.h"
+#include "Slate/WidgetRenderer.h"
 #include "Materials/MaterialInterface.h"
 #include "UObject/ConstructorHelpers.h"
 
@@ -65,6 +70,14 @@ AGERailwayActor::AGERailwayActor()
 
 	static ConstructorHelpers::FObjectFinder<UMaterialInterface> RopeFinder(TEXT("/Game/Art/Materials/MI_RopeSteel.MI_RopeSteel"));
 	RopeMaterial = RopeFinder.Object;
+	static ConstructorHelpers::FObjectFinder<UMaterialInterface> ScreenFinder(TEXT("/Game/Art/Materials/M_ScreenRT.M_ScreenRT"));
+	ScreenMaterial = ScreenFinder.Object;
+	static ConstructorHelpers::FObjectFinder<UMaterialInterface> BezelFinder(TEXT("/Game/Art/Materials/MI_FrameBlack.MI_FrameBlack"));
+	BezelMaterial = BezelFinder.Object;
+	static ConstructorHelpers::FObjectFinder<UStaticMesh> PlaneFinder(TEXT("/Engine/BasicShapes/Plane.Plane"));
+	PlaneMesh = PlaneFinder.Object;
+	static ConstructorHelpers::FObjectFinder<UStaticMesh> CubeFinder(TEXT("/Engine/BasicShapes/Cube.Cube"));
+	CubeMesh = CubeFinder.Object;
 
 	TunnelBoredIsm = CreateIsm(TEXT("TunnelBored"), TEXT("/Game/Art/Meshes/SM_TunnelBored.SM_TunnelBored"));
 	TunnelCorrIsm = CreateIsm(TEXT("TunnelCorrugated"), TEXT("/Game/Art/Meshes/SM_TunnelCorrugated.SM_TunnelCorrugated"));
@@ -248,6 +261,97 @@ void AGERailwayActor::BuildStatic()
 	BuildStations();
 	BuildTrains();
 	BuildAtmosphere();
+	BuildCabScreens();
+}
+
+void AGERailwayActor::EndPlay(const EEndPlayReason::Type EndPlayReason)
+{
+	if (ScreenRenderer)
+	{
+		BeginCleanup(ScreenRenderer);
+		ScreenRenderer = nullptr;
+	}
+	FreyScreenWidget.Reset();
+	Super::EndPlay(EndPlayReason);
+}
+
+void AGERailwayActor::BuildCabScreens()
+{
+	using namespace GERailway;
+	if (!ScreenMaterial || !PlaneMesh)
+	{
+		return;
+	}
+	ScreenTarget = NewObject<UTextureRenderTarget2D>(this);
+	ScreenTarget->RenderTargetFormat = RTF_RGBA8_SRGB;
+	ScreenTarget->ClearColor = FLinearColor::Black;
+	ScreenTarget->InitAutoFormat(static_cast<uint32>(SGEFreyPanel::BaseWidth), static_cast<uint32>(SGEFreyPanel::BaseHeight));
+	ScreenTarget->UpdateResourceImmediate(true);
+	ScreenRenderer = new FWidgetRenderer(true, true);
+	FreyScreenWidget = SNew(SGEFreyPanel).Railway(this).Interactive(false);
+
+	ScreenMid = UMaterialInstanceDynamic::Create(ScreenMaterial, this);
+	ScreenMid->SetTextureParameterValue(TEXT("ScreenTex"), ScreenTarget);
+	ScreenMid->SetScalarParameterValue(TEXT("Brightness"), 0.65f);
+	ScreenMid->SetScalarParameterValue(TEXT("Roughness"), 0.45f);
+
+	const FVector F = TrackForward();
+	const double ScreenW = 0.36;
+	const double ScreenH = 0.225;
+	for (UStaticMeshComponent* Body : TrainBodies)
+	{
+		for (const double Sign : {1.0, -1.0})
+		{
+			// Pultmonitor im Kommandostand, leicht nach hinten geneigt, zum Fahrer gedreht
+			const double U = Sign * (TrainHalf - 0.72);
+			const double Floor = Sign > 0.0 ? TrainHalf * F.Z + 0.5 : (-TrainHalf + 1.5) * F.Z + 0.5;
+			const FVector Pos(U * F.X * CmPerM, -0.05 * CmPerM, (U * F.Z + 0.0) * CmPerM + (Floor - U * F.Z + 1.52) * CmPerM);
+			const FRotator Rot(62.0, Sign > 0.0 ? 0.0 : 180.0, 0.0);
+
+			UStaticMeshComponent* Screen = NewObject<UStaticMeshComponent>(this);
+			Screen->SetupAttachment(Body);
+			Screen->SetStaticMesh(PlaneMesh);
+			Screen->SetMobility(EComponentMobility::Movable);
+			Screen->SetCollisionEnabled(ECollisionEnabled::NoCollision);
+			Screen->SetCastShadow(false);
+			Screen->SetMaterial(0, ScreenMid);
+			Screen->RegisterComponent();
+			// Ebene um ihre Normale drehen, damit die Bild-U-Achse seitlich (Fahrersicht: nach rechts) liegt
+			const FQuat ScreenQuat = Rot.Quaternion() * FQuat(FVector::UpVector, FMath::DegreesToRadians(90.0));
+			Screen->SetRelativeLocationAndRotation(Pos, ScreenQuat);
+			Screen->SetRelativeScale3D(FVector(ScreenW, ScreenH, 1.0));
+			CabScreens.Add(Screen);
+
+			UStaticMeshComponent* Bezel = NewObject<UStaticMeshComponent>(this);
+			Bezel->SetupAttachment(Screen);
+			Bezel->SetStaticMesh(CubeMesh);
+			Bezel->SetMobility(EComponentMobility::Movable);
+			Bezel->SetCollisionEnabled(ECollisionEnabled::NoCollision);
+			Bezel->SetMaterial(0, BezelMaterial);
+			Bezel->RegisterComponent();
+			// Würfel 100 cm: relativ zur (skalierten) Ebene etwas größer und dahinter
+			Bezel->SetRelativeLocation(FVector(0.0, 0.0, -1.6));
+			Bezel->SetRelativeScale3D(FVector(1.06, 1.09, 0.025));
+		}
+	}
+}
+
+void AGERailwayActor::RenderCabScreens(float DeltaSeconds)
+{
+	if (!ScreenRenderer || !ScreenTarget || !FreyScreenWidget.IsValid())
+	{
+		return;
+	}
+	// Im Fahrstand mit 30 Hz, sonst mit 5 Hz aktualisieren
+	ScreenTimer += DeltaSeconds;
+	const float Interval = CabTrain >= 0 ? 1.0f / 30.0f : 0.2f;
+	if (ScreenTimer < Interval)
+	{
+		return;
+	}
+	ScreenRenderer->DrawWidget(ScreenTarget, FreyScreenWidget.ToSharedRef(),
+		FVector2D(SGEFreyPanel::BaseWidth, SGEFreyPanel::BaseHeight), ScreenTimer);
+	ScreenTimer = 0.0f;
 }
 
 void AGERailwayActor::BuildTrackAndTunnel()
@@ -498,6 +602,7 @@ void AGERailwayActor::Tick(float DeltaSeconds)
 	if (bBuilt)
 	{
 		UpdateDynamic();
+		RenderCabScreens(DeltaSeconds);
 	}
 }
 
@@ -585,7 +690,7 @@ void AGERailwayActor::UpdateDynamic()
 		const double Ueye = Sign * (TrainHalf - 1.25);
 		const FVector Local(Ueye * F.X * CmPerM, 0.25 * CmPerM, (Floor + 1.7) * CmPerM);
 		const FTransform Tf = TrainTransform(CabTrain);
-		const FRotator Look(Sign * SlopeDeg * 0.85 + CabPitch, (bTrainGoesUp ? 0.0 : 180.0) + CabYaw, 0.0);
+		const FRotator Look(Sign * SlopeDeg * 0.85 - 9.0 + CabPitch, (bTrainGoesUp ? 0.0 : 180.0) + CabYaw, 0.0);
 		CabCamera->SetWorldLocationAndRotation(Tf.TransformPosition(Local), Tf.GetRotation() * Look.Quaternion());
 	}
 }

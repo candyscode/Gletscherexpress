@@ -232,6 +232,24 @@ def build_glass():
     return mat
 
 
+def build_screen():
+    """Bildschirm: Render-Target als Selbstleuchten, schwarze glatte Oberfläche (spiegelt etwas)."""
+    mat = new_material("M_ScreenRT")
+    if mat is None:
+        return unreal.load_asset(MAT_DST + "/M_ScreenRT")
+    t = MEL.create_material_expression(mat, unreal.MaterialExpressionTextureSampleParameter2D, -800, 0)
+    t.set_editor_property("parameter_name", "ScreenTex")
+    t.set_editor_property("texture", tex("T_concrete_wall_008_diff"))
+    brightness = scalar(mat, "Brightness", 2.2, -800, 260)
+    em = multiply(mat, t, "RGB", brightness, "", -500, 80)
+    MEL.connect_material_property(em, "", unreal.MaterialProperty.MP_EMISSIVE_COLOR)
+    MEL.connect_material_property(vector(mat, "Color", (0.01, 0.01, 0.012, 1), -500, -200), "",
+                                  unreal.MaterialProperty.MP_BASE_COLOR)
+    MEL.connect_material_property(scalar(mat, "Roughness", 0.12, -500, 300), "", unreal.MaterialProperty.MP_ROUGHNESS)
+    finish(mat)
+    return mat
+
+
 # ---------------------------------------------------------------------------
 # Instanzen
 # ---------------------------------------------------------------------------
@@ -273,6 +291,7 @@ def main():
     build_solid_master()
     build_carpaint()
     build_glass()
+    build_screen()
 
     # Fels, Beton, Metall (Kachelung: 1/Größe der Textur in m)
     surface("MI_Rock", "rock_wall_10", 0.25, tint=(0.95, 0.92, 0.88, 1))

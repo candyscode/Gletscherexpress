@@ -27,6 +27,7 @@ struct TrainState
 	DoorState Door = DoorState::Zu;
 	double DoorProgress = 0.0; // 0 = zu, 1 = offen
 	Brake TrackBrake;          // Schienenzangenbremse
+	std::array<double, 4> BatterySoc{{0.82, 0.8, 0.84, 0.79}}; // Ladezustand der 4 Batteriesysteme (0..1)
 };
 
 struct StationState
@@ -69,6 +70,7 @@ public:
 	void SetLever(double value01);
 	void SetPassengers(int train, int count);
 	void SetTrainingFault(TrainingFault fault, bool active);
+	void Announce(Announcement kind);
 
 	// --- Abfragen ---
 	const Params& GetParams() const { return P; }
@@ -80,6 +82,13 @@ public:
 	double GetVelocitySetpoint() const { return VSet; }
 	double GetDriveForce() const { return DriveForce; }
 	double GetDrivePower() const { return DriveForce * V; }
+	/** Antriebsmoment in Prozent des Nennmoments (positiv = treibt Zug 1 bergwärts). */
+	double GetDriveTorquePercent() const { return 100.0 * DriveForce / P.DriveNominalForce; }
+	/** Spannung eines Batteriesystems [V] (train 0/1, system 0..3). */
+	double GetBatteryVoltage(int train, int system) const;
+	/** Spannung an der Ladeschiene [V] (nur im Stillstand in der Station). */
+	double GetChargingRailVoltage() const;
+	bool IsBatteryCharging(int train) const;
 	double GetGravityForce() const { return GravityForce; }
 	double GetLever() const { return Lever; }
 	double GetEncoder(int index) const { return index == 0 ? S : S + EncoderDrift; }
@@ -131,6 +140,7 @@ private:
 	void UpdateControl(double h);
 	void UpdateAutomatic(double h);
 	void UpdatePhysics(double h);
+	void UpdateEnergy(double h);
 
 	void React(int code);
 	void BeginTrip();

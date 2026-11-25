@@ -5,6 +5,7 @@
 #include "EngineUtils.h"
 #include "Framework/Application/SlateApplication.h"
 #include "Game/GEControlPanel.h"
+#include "Game/GEFreyPanel.h"
 #include "Game/GERailwayActor.h"
 #include "InputCoreTypes.h"
 #include "Widgets/Layout/SBorder.h"
@@ -73,6 +74,17 @@ void AGEPlayerController::BeginPlay()
 		TWeakObjectPtr<AGEPlayerController> WeakThis(this);
 
 		PanelWidget = SNew(SGEControlPanel).Railway(Railway).Controller(WeakThis);
+		FreyOverlay = SNew(SBox)
+			.Visibility(EVisibility::Collapsed)
+			[
+				SNew(SBorder)
+				.BorderImage(FCoreStyle::Get().GetBrush("WhiteBrush"))
+				.BorderBackgroundColor(FLinearColor(0.02f, 0.02f, 0.02f, 1.0f))
+				.Padding(10.0f)
+				[
+					SNew(SGEFreyPanel).Railway(Railway).Interactive(true)
+				]
+			];
 
 		RootWidget =
 			SNew(SOverlay)
@@ -81,6 +93,13 @@ void AGEPlayerController::BeginPlay()
 			.VAlign(VAlign_Fill)
 			[
 				PanelWidget.ToSharedRef()
+			]
+			+ SOverlay::Slot()
+			.HAlign(HAlign_Fill)
+			.VAlign(VAlign_Fill)
+			.Padding(FMargin(16.0f, 64.0f, 576.0f, 16.0f))
+			[
+				FreyOverlay.ToSharedRef()
 			]
 			+ SOverlay::Slot()
 			.HAlign(HAlign_Left)
@@ -99,7 +118,7 @@ void AGEPlayerController::BeginPlay()
 					{
 						FText Cam = WeakThis.IsValid() ? WeakThis->GetCameraName() : FText::GetEmpty();
 						return FText::Format(NSLOCTEXT("GE", "Help",
-							"Ansicht: {0}   [C] wechseln   [Tab] Pult ein/aus\n"
+							"Ansicht: {0}   [C] wechseln   [Tab] Pult ein/aus   [F] FREY-Panel\n"
 							"Rechte Maustaste oder Pfeiltasten: umsehen   WASD/QE: fliegen   Umschalt: schnell   Mausrad: Tempo"), Cam);
 					})
 				]
@@ -116,6 +135,7 @@ void AGEPlayerController::EndPlay(const EEndPlayReason::Type EndPlayReason)
 	}
 	RootWidget.Reset();
 	PanelWidget.Reset();
+	FreyOverlay.Reset();
 	Super::EndPlay(EndPlayReason);
 }
 
@@ -125,6 +145,15 @@ void AGEPlayerController::TogglePanel()
 	if (PanelWidget.IsValid())
 	{
 		PanelWidget->SetVisibility(bPanelVisible ? EVisibility::Visible : EVisibility::Collapsed);
+	}
+}
+
+void AGEPlayerController::ToggleFreyPanel()
+{
+	bFreyVisible = !bFreyVisible;
+	if (FreyOverlay.IsValid())
+	{
+		FreyOverlay->SetVisibility(bFreyVisible ? EVisibility::Visible : EVisibility::Collapsed);
 	}
 }
 
@@ -179,6 +208,10 @@ void AGEPlayerController::PlayerTick(float DeltaTime)
 	if (WasInputKeyJustPressed(EKeys::Tab))
 	{
 		TogglePanel();
+	}
+	if (WasInputKeyJustPressed(EKeys::F))
+	{
+		ToggleFreyPanel();
 	}
 	if (WasInputKeyJustPressed(EKeys::MouseScrollUp))
 	{

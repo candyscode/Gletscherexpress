@@ -322,6 +322,27 @@ void TestAutomatic()
 	Expect(!sim.IsAutoRunning(), "Halt beendet Automatik");
 }
 
+void TestEnergyAndPanel()
+{
+	std::printf("Test: Energie-Management, Drehmoment, Durchsagen\n");
+	FunicularSim sim;
+	Run(sim, 5.0);
+	Expect(sim.GetChargingRailVoltage() > 28.0, "Ladeschiene in der Station unter Spannung");
+	const double before = sim.GetTrain(0).BatterySoc[0];
+	Run(sim, 600.0);
+	Expect(sim.GetTrain(0).BatterySoc[0] > before, "Batterie lädt in der Station");
+	Expect(sim.GetBatteryVoltage(0, 0) > 24.0 && sim.GetBatteryVoltage(0, 0) < 30.0, "Batteriespannung plausibel");
+	sim.SetPassengers(0, 200);
+	sim.SetPassengers(1, 0);
+	sim.PressStart();
+	RunUntil(sim, [&] { return sim.GetVelocity() > 5.0; }, 60.0);
+	Expect(sim.GetChargingRailVoltage() == 0.0, "keine Ladeschiene während der Fahrt");
+	Expect(sim.GetDriveTorquePercent() > 50.0, Fmt("Drehmoment bergwärts positiv (%.0f %%)", sim.GetDriveTorquePercent()));
+	Expect(sim.GetDriveTorquePercent() < 260.0, "Drehmoment unter 260 %");
+	sim.Announce(Announcement::Tueren);
+	Expect(sim.GetFaults().Log().back().Text.find("Durchsage") != std::string::npos, "Durchsage im Protokoll");
+}
+
 void TestModeLock()
 {
 	std::printf("Test: Betriebsartwahl nur im Stillstand\n");
@@ -349,6 +370,7 @@ int main()
 	TestRevision();
 	TestAutomatic();
 	TestModeLock();
+	TestEnergyAndPanel();
 
 	std::printf("\n%d Prüfungen, %d Fehler\n", Checks, Failures);
 	return Failures == 0 ? 0 : 1;

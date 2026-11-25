@@ -30,6 +30,7 @@ public:
 private:
 	AGERailwayActor* FindOrSpawnRailway();
 	void TogglePanel();
+	void ToggleFreyPanel();
 
 	TWeakObjectPtr<AGERailwayActor> Railway;
 	int32 CameraMode = 0;
@@ -38,4 +39,6 @@ private:
 	bool bAppliedDefaultView = false;
 	TSharedPtr<SWidget> RootWidget;
 	TSharedPtr<SWidget> PanelWidget;
+	TSharedPtr<SWidget> FreyOverlay;
+	bool bFreyVisible = false;
 };

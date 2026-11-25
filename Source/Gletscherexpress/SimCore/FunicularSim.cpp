@@ -485,6 +485,45 @@ void FunicularSim::SetTrainingFault(TrainingFault fault, bool active)
 	Info(std::string(active ? "Übungsfehler eingespielt: " : "Übungsfehler behoben: ") + ToText(fault));
 }
 
+void FunicularSim::Announce(Announcement kind)
+{
+	Info(ToText(kind));
+}
+
+double FunicularSim::GetChargingRailVoltage() const
+{
+	return (State == OpState::Stillstand && IsAtStation()) ? P.ChargingRailVoltage : 0.0;
+}
+
+bool FunicularSim::IsBatteryCharging(int train) const
+{
+	(void)train;
+	return GetChargingRailVoltage() > 0.0 || std::fabs(V) > 2.0;
+}
+
+double FunicularSim::GetBatteryVoltage(int train, int system) const
+{
+	const double soc = Trains[train].BatterySoc[system];
+	const double rest = 23.6 + 3.4 * soc;  // Ruhespannung Blei-Gel 24 V (vereinfacht)
+	return rest + (IsBatteryCharging(train) ? 1.2 : 0.0);
+}
+
+void FunicularSim::UpdateEnergy(double h)
+{
+	const double rail = GetChargingRailVoltage() > 0.0 ? P.ChargingRailW : 0.0;
+	const double generator = std::fabs(V) > 2.0 ? P.GeneratorWPerMs * std::fabs(V) : 0.0;
+	for (TrainState& train : Trains)
+	{
+		for (int s = 0; s < 4; ++s)
+		{
+			const double load = P.BatteryLoadW * (0.9 + 0.05 * s);
+			const double net = rail + generator - load;
+			double& soc = train.BatterySoc[s];
+			soc = ClampValue(soc + net * h / (P.BatteryCapacityWh * 3600.0), 0.0, 1.0);
+		}
+	}
+}
+
 void FunicularSim::ApplyRandomLoads()
 {
 	for (TrainState& train : Trains)
@@ -644,6 +683,7 @@ void FunicularSim::Step(double h)
 	UpdateControl(h);
 	UpdateBrakes(h);
 	UpdatePhysics(h);
+	UpdateEnergy(h);
 }
 
 void FunicularSim::UpdateDoors(double h)

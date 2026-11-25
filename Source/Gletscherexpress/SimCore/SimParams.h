@@ -30,6 +30,7 @@ struct Params
 	double DriveMaxForce = 380000.0;   // N an der Treibscheibe (Annahme)
 	double DriveMaxPower = 3.6e6;      // W (Annahme, 4 Motoren)
 	double DriveInertiaMass = 25000.0; // kg, auf Seil reduzierte Drehmasse (Annahme)
+	double DriveNominalForce = 150000.0; // N, entspricht 100 % Drehmoment am FREY-Panel (Annahme)
 	double RollingResistance = 0.0025; // Rollwiderstandsbeiwert
 	double AeroCoeff = 60.0;           // N/(m/s)^2 je Zug im Tunnel (Annahme)
 	double SpeedCtrlKp = 1.5;          // 1/s
@@ -73,6 +74,13 @@ struct Params
 	double DwellTime = 45.0;           // s Fahrgastwechsel
 	double DepartureWarnTime = 5.0;    // s Abfahrtssignal
 	double HandStopDelay = 2.0;        // s Stillstand mit Hebel 0 -> Bremse fällt ein
+
+	// --- Energie-Management Fahrzeug (4 Batteriesysteme 24 VDC je Fahrzeug, Generatoren, Ladeschiene) ---
+	double BatteryCapacityWh = 2400.0;  // Wh je System (Annahme)
+	double BatteryLoadW = 420.0;        // W Verbrauch je System (Licht, Heizung, Infotainment; Annahme)
+	double GeneratorWPerMs = 85.0;      // W Ladeleistung je System pro m/s Fahrgeschwindigkeit (Annahme)
+	double ChargingRailW = 900.0;       // W je System über die Ladeschiene in der Station (Annahme)
+	double ChargingRailVoltage = 28.8;  // V
 
 	double Gravity = 9.81;
 };

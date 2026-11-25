@@ -86,6 +86,19 @@ constexpr int Umrichter = 601;
 constexpr int Prellbock = 901;
 } // namespace FaultCode
 
+enum class Announcement
+{
+	Tueren,
+	Stoerung
+};
+
+inline const char* ToText(Announcement value)
+{
+	return value == Announcement::Tueren
+		? "Durchsage: Bitte die Türen freigeben, der Zug fährt gleich ab."
+		: "Durchsage: Wegen einer technischen Störung verzögert sich die Weiterfahrt.";
+}
+
 inline const char* ToText(Mode value)
 {
 	switch (value)
