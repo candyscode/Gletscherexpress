@@ -21,6 +21,7 @@ PREVIEW_COLORS = {
     "MI_Stainless": (0.8, 0.8, 0.8, 1),
     "MI_Rubber": (0.03, 0.03, 0.03, 1),
     "MI_Bogie": (0.07, 0.07, 0.08, 1),
+    "MI_TrainGrey": (0.2, 0.21, 0.22, 1),
     "MI_WhiteLine": (0.95, 0.95, 0.95, 1),
     "MI_LedWarm": (1.0, 0.6, 0.2, 1),
     "MI_LedWhite": (1, 1, 1, 1),

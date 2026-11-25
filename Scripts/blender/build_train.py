@@ -20,7 +20,7 @@ LENGTH = 29.0
 HALF = LENGTH / 2
 N = 8
 CL = LENGTH / N
-NOSE = 1.5
+NOSE = 1.30
 UE = HALF - NOSE
 SA, CA = gx.SIN_A, gx.COS_A
 P = gx.shear_point
@@ -108,42 +108,155 @@ def body_material(um, j):
     return PAINT
 
 
-def nose_material(j):
-    if j in (2, 3, 7, 8):
-        return GLASS
-    if j in (0, 10, 11):
-        return BLACK
-    return PAINT
+# ---------------------------------------------------------------------------
+# Kanzel (Kommandostand-Haube): Schulterring bei u = UE, Frontebene mit geneigter Scheibe,
+# sechseckiger Umriss von vorn, Pufferkasten mit LED-Leisten. Alle Punkte als (u, y, z) für das Bergende,
+# das Talende wird gespiegelt (sign = -1).
+# ---------------------------------------------------------------------------
+GREY = "MI_TrainGrey"
+SILL_U = HALF - 0.20      # Unterkante Frontscheibe
+SILL_Z = 1.30
+WS_SLOPE = 0.42           # Rücksprung der Frontscheibe je Meter Höhe
+NOSE_C = (HALF - 0.9, 0.0, 1.9)
+CAB_LEN = 1.5                                  # Länge des Kommandostands im Endabteil
+CAB_FLOOR_TAL = (-HALF + CAB_LEN) * SA + 0.5   # Fußboden talseitiger Kommandostand
 
 
-def front_ring(sign, prof):
-    """Stirnring: Frontscheibe nach hinten geneigt, oben schmaler (facettierte Kanzel)."""
-    ring = []
-    for (y, z) in prof:
-        if z <= 1.30:
-            uf = HALF
+def ws_u(z):
+    if z <= SILL_Z + 1e-6:
+        return SILL_U - 0.25
+    return SILL_U - (z - SILL_Z) * WS_SLOPE
+
+
+def ws_scale(z):
+    if z <= SILL_Z + 1e-6:
+        return 0.93
+    t = (z - SILL_Z) / (3.55 - SILL_Z)
+    return 0.95 - 0.22 * t
+
+
+def front_ring_pts():
+    return [(ws_u(z), y * ws_scale(z), z) for (y, z) in PROFILE]
+
+
+def to_world(p, sign):
+    u, y, z = p
+    return P(sign * u, y, z)
+
+
+def emit(builder, pts, mat, sign, center=NOSE_C, both=False, inner_mat=None):
+    """Fläche aus (u, y, z)-Punkten, nach außen (weg von center) orientiert."""
+    w = [to_world(p, sign) for p in pts]
+    c = to_world(center, sign)
+    n = Vector()
+    centroid = sum(w, Vector()) / len(w)
+    for i in range(len(w)):
+        n += (w[i] - centroid).cross(w[(i + 1) % len(w)] - centroid)
+    if n.dot(centroid - c) < 0:
+        w.reverse()
+    builder.face(w, mat)
+    if both:
+        builder.face_rev(w, mat)
+    elif inner_mat:
+        builder.face_rev(w, inner_mat)
+
+
+def inset(pts, d):
+    """Ebenes, konvexes Polygon (u, y, z) um d nach innen versetzen."""
+    vs = [Vector(p) for p in pts]
+    c = sum(vs, Vector()) / len(vs)
+    n = Vector()
+    for i in range(len(vs)):
+        n += (vs[i] - c).cross(vs[(i + 1) % len(vs)] - c)
+    n.normalize()
+    out = []
+    for i in range(len(vs)):
+        p0, p1, p2 = vs[i - 1], vs[i], vs[(i + 1) % len(vs)]
+        e1 = (p1 - p0).normalized()
+        e2 = (p2 - p1).normalized()
+        n1 = n.cross(e1)
+        n2 = n.cross(e2)
+        if n1.dot(c - p1) < 0:
+            n1 = -n1
+        if n2.dot(c - p1) < 0:
+            n2 = -n2
+        m = (n1 + n2) / (1.0 + n1.dot(n2))
+        out.append(tuple(p1 + m * d))
+    return out
+
+
+def framed(body, glass, pts, d, sign):
+    """Scheibe mit schwarzem Rahmen der Breite d."""
+    inner = inset(pts, d)
+    k = len(pts)
+    for i in range(k):
+        emit(body, [pts[i], pts[(i + 1) % k], inner[(i + 1) % k], inner[i]], BLACK, sign, both=True)
+    emit(glass, inner, GLASS, sign, both=True)
+
+
+def build_nose(body, glass, sign):
+    shoulder = [(UE, y, z) for (y, z) in PROFILE]
+    front = front_ring_pts()
+    for j in range(NP):
+        jn = (j + 1) % NP
+        quad = [shoulder[j], front[j], front[jn], shoulder[jn]]
+        if j in (2, 8):
+            framed(body, glass, quad, 0.075, sign)                 # Eckscheiben
+        elif j in (0, 3, 7, 10, 11):
+            emit(body, quad, BLACK, sign, inner_mat=INTERIOR)       # Rahmen/Stirnkante/Unterseite
         else:
-            uf = HALF - 0.12 - (z - 1.30) / (3.55 - 1.30) * 1.18
-        s = 1.0 - 0.16 * max(0.0, min(1.0, (z - 0.42) / 3.13))
-        ring.append((sign * uf, y * s, z))
-    return ring
+            emit(body, quad, PAINT, sign, inner_mat=INTERIOR)       # Seitenwand unten, Dach
+    # Frontscheibe (eben, nach hinten geneigt) mit dickem Rahmen
+    framed(body, glass, [front[k] for k in (2, 3, 4, 5, 6, 7, 8, 9)], 0.11, sign)
+    # Frontblech unter der Scheibe
+    emit(body, [front[k] for k in (9, 10, 11, 0, 1, 2)], GREY, sign, inner_mat=INTERIOR)
+    # Fensterbank
+    body.box(to_world((SILL_U - 0.12, 0.0, SILL_Z - 0.02), sign), (0.30, 1.85, 0.05), BLACK)
+    # Pufferkasten mit abgeschrägten Ecken
+    bump = [(-0.98, 0.42), (-0.98, 1.10), (-0.86, 1.22), (0.86, 1.22), (0.98, 1.10), (0.98, 0.42),
+            (0.86, 0.30), (-0.86, 0.30)]
+    ub, uf = SILL_U - 0.40, HALF + 0.06
+    back = [(ub, y, z) for (y, z) in bump]
+    frontb = [(uf, y * 0.86, z) for (y, z) in bump]
+    bc = (HALF - 0.3, 0.0, 0.8)
+    for j in range(len(bump)):
+        jn = (j + 1) % len(bump)
+        emit(body, [back[j], frontb[j], frontb[jn], back[jn]], GREY, sign, center=bc)
+    emit(body, frontb, GREY, sign, center=bc)
+    # LED-Leisten, Lüftungsgitter, Kupplungsöse
+    for ys in (-0.52, 0.52):
+        body.box(to_world((uf + 0.012, ys, 0.56), sign), (0.03, 0.46, 0.055), "MI_LedWhite")
+        body.box(to_world((uf + 0.006, ys, 0.56), sign), (0.03, 0.52, 0.10), BLACK)
+    body.box(to_world((uf + 0.01, 0.0, 0.88), sign), (0.03, 0.62, 0.10), BLACK)
+    body.box(to_world((uf + 0.08, 0.0, 0.36), sign), (0.16, 0.30, 0.10), "MI_Bogie")
+    # Scheibenwischer
+    def ws_point(y, z, out=0.03):
+        return to_world((ws_u(z) + out, y, z), sign)
+    body.cylinder(ws_point(0.25, SILL_Z + 0.12), ws_point(-0.35, SILL_Z + 0.95), 0.012, BLACK, segs=6)
+    body.cylinder(ws_point(0.25, SILL_Z + 0.10, 0.04), ws_point(0.25, SILL_Z + 0.16, 0.04), 0.03, BLACK, segs=8)
+    # Fahrertür-Kontur hinter der Kanzel (linke Seite, -Y), mit Griff
+    yd = -(1.05 + 0.02)
+    u0, u1 = UE - 0.95, UE - 0.10
+    for (ua, ub2, za, zb) in ((u0, u0 + 0.05, 0.75, 2.90), (u1 - 0.05, u1, 0.75, 2.90), (u0, u1, 2.85, 2.90),
+                              (u0, u1, 0.75, 0.80)):
+        corners = [[[to_world((uu, yy, zz), sign) for zz in (za, zb)] for yy in (yd - 0.01, yd + 0.01)]
+                   for uu in ((ua, ub2) if sign > 0 else (ub2, ua))]
+        body.hexa(corners, BLACK)
+    body.box(to_world((u1 - 0.16, yd - 0.03, 1.62), sign), (0.16, 0.03, 0.03), "MI_Stainless")
 
 
 def build_body(body, glass):
     us = ring_positions()
-    # Ringliste in aufsteigender u-Reihenfolge: Front hinten, Hauptteil, Front vorn
-    rings_out = [front_ring(-1, PROFILE)] + [[(u, y, z) for (y, z) in PROFILE] for u in us] + [front_ring(1, PROFILE)]
-    rings_in = [[(u + (WALL if i == 0 else -WALL if i == len(rings_out) - 1 else 0), y, z) for (u, y, z) in r]
-                for i, r in enumerate([front_ring(-1, INNER)] + [[(u, y, z) for (y, z) in INNER] for u in us] + [front_ring(1, INNER)])]
+    rings_out = [[(u, y, z) for (y, z) in PROFILE] for u in us]
+    rings_in = [[(u, y, z) for (y, z) in INNER] for u in us]
 
     for i in range(len(rings_out) - 1):
         a, b = rings_out[i], rings_out[i + 1]
         ai, bi = rings_in[i], rings_in[i + 1]
-        nose = i == 0 or i == len(rings_out) - 2
         um = 0.5 * (a[0][0] + b[0][0])
         for j in range(NP):
             jn = (j + 1) % NP
-            m = nose_material(j) if nose else body_material(um, j)
+            m = body_material(um, j)
             if m is None:
                 continue
             quad = [P(*a[j]), P(*b[j]), P(*b[jn]), P(*a[jn])]
@@ -156,26 +269,8 @@ def build_body(body, glass):
                 if j != 11:
                     body.face_rev(quad_in, INTERIOR)
 
-    # Stirnflächen: unten Frontblech, oben Frontscheibe
-    lower = [0, 1, 2, 9, 10, 11]
-    upper = [2, 3, 4, 5, 6, 7, 8, 9]
-    for ring, ring_in, sign in ((rings_out[-1], rings_in[-1], 1), (rings_out[0], rings_in[0], -1)):
-        lo = [P(*ring[k]) for k in lower]
-        lo_in = [P(*ring_in[k]) for k in lower]
-        up = [P(*ring[k]) for k in upper]
-        if sign > 0:
-            body.face_rev(lo, PAINT)
-            body.face(lo_in, INTERIOR)
-        else:
-            body.face(lo, PAINT)
-            body.face_rev(lo_in, INTERIOR)
-        glass.face(up, GLASS)
-        glass.face_rev(up, GLASS)
-        # LED-Scheinwerferleisten und Frontrahmen
-        uf = sign * (HALF + 0.012)
-        for ys in (-0.55, 0.55):
-            body.box(P(uf, ys, 0.62), (0.03, 0.62, 0.07), "MI_LedWhite")
-        body.box(P(uf, 0.0, 1.28), (0.03, 2.0, 0.05), BLACK)
+    build_nose(body, glass, 1)
+    build_nose(body, glass, -1)
 
 
 def build_interior(body):
@@ -185,8 +280,12 @@ def build_interior(body):
     for k in range(N):
         b0, b1 = bnds[k], bnds[k + 1]
         zf = floors[k]
-        # Fußboden (waagrecht)
-        body.box(((b0 + b1) * 0.5 * CA, 0, zf - 0.04), (CL * CA - 0.02, 1.98, 0.08), "MI_InteriorFloor")
+        # Fußboden (waagrecht); im talseitigen Abteil liegt der Kommandostand eine Stufe tiefer
+        fb0 = b0 + CAB_LEN if k == 0 else b0
+        body.box(((fb0 + b1) * 0.5 * CA, 0, zf - 0.04), ((b1 - fb0) * CA - 0.02, 1.98, 0.08), "MI_InteriorFloor")
+        if k == 0:
+            body.box(((b0 + fb0) * 0.5 * CA, 0, CAB_FLOOR_TAL - 0.04), (CAB_LEN * CA, 1.98, 0.08), "MI_InteriorFloor")
+            body.box((fb0 * CA, 0, (CAB_FLOOR_TAL + zf) * 0.5), (0.05, 1.98, zf - CAB_FLOOR_TAL), INTERIOR)
         if k > 0:
             zl = floors[k - 1]
             x = b0 * CA
@@ -229,8 +328,8 @@ def build_interior(body):
 
     # Kommandostände an beiden Enden (Pult mit Tastern, Touchpanel, Monitor)
     for sign, k in ((1, N - 1), (-1, 0)):
-        zf = floors[k]
-        x = sign * (HALF - 1.05) * CA
+        zf = floors[k] if sign > 0 else CAB_FLOOR_TAL
+        x = sign * (HALF - 0.95) * CA
         rot = Matrix.Rotation(sign * math.radians(-22), 3, "Y")
         body.box((x, 0.1, zf + 0.92), (0.62, 1.55, 0.06), "MI_Interior", rot)
         body.box((x - sign * 0.08, 0.1, zf + 0.45), (0.45, 1.55, 0.9), BLACK)
@@ -370,7 +469,9 @@ def main():
     prev = os.path.join(OUT, "preview")
     os.makedirs(prev, exist_ok=True)
     gx.render_preview([body_obj, glass_obj], (-9, 22, 6), (2, 0, 1), os.path.join(prev, "train_side.png"))
-    gx.render_preview([body_obj, glass_obj], (24, -9, 10), (12, 0, 4), os.path.join(prev, "train_front.png"))
+    gx.render_preview([body_obj, glass_obj], (20.5, -5.5, 7.0), (13.6, 0, 5.4), os.path.join(prev, "train_front.png"), lens=28)
+    gx.render_preview([body_obj, glass_obj], (-19.5, 4.5, -2.6), (-13.6, 0, -2.4), os.path.join(prev, "train_rear.png"), lens=28)
+    gx.render_preview([body_obj, glass_obj], (14.0, -6.5, 5.2), (13.4, 0, 5.0), os.path.join(prev, "train_cabside.png"), lens=28)
     gx.render_preview([body_obj], (2.2, 0.35, 2.8), (6, 0.0, 3.2), os.path.join(prev, "train_inside.png"), lens=18)
 
 

@@ -42,7 +42,9 @@ Ziel und Vorbild: siehe `PROJEKT-BRIEFING.md`. Realistischer Standseilbahn-Simul
 - Zug nach Carvatech-Design (Kanzel, gestufte Abteile, Glas, EXPRESS-/Steinbock-Linien, Innenraum, Kommandostände),
   Spritzbeton- und Wellblechröhre, Felskaverne an der Ausweiche, Talstation (Putz/Holz), Bergstation (Felskaverne),
   Bahnsteigtreppen mit Sperren. Lumen mit Hardware-Raytracing (SM6), Volumennebel, Post-Process im Actor.
-- Offen: Kanzel feiner modellieren, FREY-Touchpanel im Fahrstand nachbauen, Türanimation am Zug prüfen, Sound.
+- Kanzel: eigene Konstruktion in `build_nose()` (Schulterring, geneigte gerahmte Frontscheibe, Eckscheiben,
+  Pufferkasten mit LED, Wischer, Fahrertür); talseitiger Kommandostand liegt eine Stufe tiefer (`CAB_FLOOR_TAL`).
+- Offen: FREY-Touchpanel im Fahrstand nachbauen, Kalkflecken in der Bergkaverne weicher (Material-Blend), Sound.
 
 ## Fallstricke
 - Eingabemodus GameAndUI: `SetHideCursorDuringCapture(false)` lassen, sonst geht jeder zweite Pult-Klick verloren.

@@ -296,6 +296,7 @@ def main():
     solid("MI_Stainless", (0.75, 0.75, 0.74), metallic=1.0, roughness=0.18)
     solid("MI_Rubber", (0.03, 0.03, 0.03), roughness=0.8)
     solid("MI_Bogie", (0.06, 0.06, 0.065), metallic=0.6, roughness=0.55)
+    solid("MI_TrainGrey", (0.16, 0.165, 0.175), metallic=0.65, roughness=0.32)
     solid("MI_WhiteLine", (0.85, 0.85, 0.85), roughness=0.35, emissive=(1, 1, 1), strength=0.15)
     solid("MI_LedWarm", (1, 0.9, 0.75), emissive=(1.0, 0.78, 0.5), strength=25.0)
     solid("MI_LedWhite", (1, 1, 1), emissive=(1.0, 0.97, 0.92), strength=60.0)

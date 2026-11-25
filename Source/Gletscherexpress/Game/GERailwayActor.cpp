@@ -580,9 +580,9 @@ void AGERailwayActor::UpdateDynamic()
 	{
 		const bool bTrainGoesUp = (CabTrain == 0) == (Sim->GetDirection() == gex::Direction::Berg);
 		const double Sign = bTrainGoesUp ? 1.0 : -1.0;
-		const double Bnd = bTrainGoesUp ? TrainHalf : -TrainHalf + Cl;   // Abteilgrenze für Fußbodenhöhe
-		const double Floor = Bnd * F.Z + 0.5;
-		const double Ueye = Sign * (TrainHalf - 1.55);
+		// Fußboden des Kommandostands (bergseitig = Abteilboden, talseitig eine Stufe tiefer, siehe build_train.py)
+		const double Floor = bTrainGoesUp ? TrainHalf * F.Z + 0.5 : (-TrainHalf + 1.5) * F.Z + 0.5;
+		const double Ueye = Sign * (TrainHalf - 1.25);
 		const FVector Local(Ueye * F.X * CmPerM, 0.25 * CmPerM, (Floor + 1.7) * CmPerM);
 		const FTransform Tf = TrainTransform(CabTrain);
 		const FRotator Look(Sign * SlopeDeg * 0.85 + CabPitch, (bTrainGoesUp ? 0.0 : 180.0) + CabYaw, 0.0);
