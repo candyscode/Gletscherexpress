@@ -35,6 +35,7 @@ private:
 	int32 CameraMode = 0;
 	float FlySpeed = 1500.0f; // cm/s
 	bool bPanelVisible = true;
+	bool bAppliedDefaultView = false;
 	TSharedPtr<SWidget> RootWidget;
 	TSharedPtr<SWidget> PanelWidget;
 };

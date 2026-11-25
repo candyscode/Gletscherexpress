@@ -1,4 +1,6 @@
 // Strecke, Stationen, Züge und Fahrstandskamera. Hält den Steuerungskern (SimCore) und stellt ihn dar.
+// Die Geometrie stammt aus Blender (Scripts/blender, importiert nach /Game/Art/Meshes); Module sind bereits
+// geneigt modelliert und werden nur verschoben und um die Hochachse gedreht.
 #pragma once
 
 #include "CoreMinimal.h"
@@ -8,10 +10,13 @@
 #include "GERailwayActor.generated.h"
 
 class UCameraComponent;
+class UExponentialHeightFogComponent;
 class UInstancedStaticMeshComponent;
 class UMaterialInterface;
+class UPostProcessComponent;
 class USpotLightComponent;
 class UStaticMesh;
+class UStaticMeshComponent;
 
 UCLASS()
 class GLETSCHEREXPRESS_API AGERailwayActor : public AActor
@@ -37,31 +42,35 @@ public:
 	void AddCabLook(float DeltaYaw, float DeltaPitch);
 	FTransform GetDefaultViewpoint() const;
 
-	/** Weltpunkt auf der Strecke: X = Streckenposition [m], Lateral = seitlich [m], Height = senkrecht zur Gleisebene [m]. */
+	/** Weltpunkt auf der Strecke: X = Streckenposition [m], Lateral = seitlich [m] (Unreal-Y), Height = senkrecht zur Gleisebene [m]. */
 	FVector TrackPoint(double X, double Lateral, double Height) const;
 	/** Halber Gleisabstand in der Ausweiche an Position X [m]. */
 	double LoopOffset(double X) const;
 	/** Seitliche Lage des Gleises von Zug TrainIndex an Position X [m]. */
 	double TrainLateral(int32 TrainIndex, double X) const;
+	/** Gierwinkel [Grad] eines Gleises an Position X (aus der seitlichen Verschiebung). */
+	double TrainYaw(int32 TrainIndex, double X) const;
 
 private:
-	UInstancedStaticMeshComponent* CreateIsm(FName Name, bool bCylinder);
-	void ApplyColor(UInstancedStaticMeshComponent* Ism, const FLinearColor& Color, float Roughness = 0.7f);
-	void AddBeam(UInstancedStaticMeshComponent* Ism, double X0, double Lat0, double X1, double Lat1, double HeightCenter,
-		double Width, double Thickness);
-	void AddPointLight(const FVector& Location, float Lumen, float RadiusMeters, const FLinearColor& Color);
+	UInstancedStaticMeshComponent* CreateIsm(FName Name, const TCHAR* MeshPath, bool bShadows = true);
+	UStaticMeshComponent* CreateMeshComponent(FName Name, const TCHAR* MeshPath);
+	void AddPointLight(USceneComponent* Parent, const FVector& Location, float Lumen, float RadiusMeters,
+		const FLinearColor& Color, bool bShadows = false, float SourceRadius = 5.0f);
 	void AddSign(const FVector& Location, const FRotator& Rotation, const FString& Text, float SizeCm, const FColor& Color);
+	void AddModule(UInstancedStaticMeshComponent* Ism, double X, double Lateral, double YawDeg, const FVector& Scale = FVector::OneVector,
+		double ExtraZ = 0.0);
 
 	void BuildStatic();
-	void BuildTrack();
-	void BuildTunnel();
-	void BuildStation(bool bTop);
-	void BuildDynamicInstances();
+	void BuildTrackAndTunnel();
+	void BuildStations();
+	void BuildTrains();
+	void BuildAtmosphere();
 	void UpdateDynamic();
 
-	double CompartmentLength() const;
+	FTransform TrainTransform(int32 TrainIndex) const;
 	FVector TrackUp() const;
 	FVector TrackForward() const;
+	bool IsLoopZone(double X) const;
 
 	TUniquePtr<gex::FunicularSim> Sim;
 	int32 CabTrain = -1;
@@ -74,43 +83,34 @@ private:
 	TObjectPtr<USceneComponent> SceneRoot;
 
 	UPROPERTY()
-	TObjectPtr<UStaticMesh> CubeMesh;
+	TObjectPtr<UMaterialInterface> RopeMaterial;
 
 	UPROPERTY()
-	TObjectPtr<UStaticMesh> CylinderMesh;
+	TObjectPtr<UInstancedStaticMeshComponent> TunnelBoredIsm;
 
 	UPROPERTY()
-	TObjectPtr<UMaterialInterface> BaseMaterial;
+	TObjectPtr<UInstancedStaticMeshComponent> TunnelCorrIsm;
 
 	UPROPERTY()
-	TObjectPtr<UInstancedStaticMeshComponent> TunnelIsm;
+	TObjectPtr<UInstancedStaticMeshComponent> TunnelLoopIsm;
 
 	UPROPERTY()
-	TObjectPtr<UInstancedStaticMeshComponent> RailIsm;
+	TObjectPtr<UInstancedStaticMeshComponent> LoopPortalIsm;
 
 	UPROPERTY()
-	TObjectPtr<UInstancedStaticMeshComponent> SleeperIsm;
+	TObjectPtr<UInstancedStaticMeshComponent> TrackIsm;
 
 	UPROPERTY()
-	TObjectPtr<UInstancedStaticMeshComponent> StationIsm;
+	TObjectPtr<UInstancedStaticMeshComponent> StairIsm;
 
 	UPROPERTY()
-	TObjectPtr<UInstancedStaticMeshComponent> PlatformIsm;
+	TObjectPtr<UInstancedStaticMeshComponent> FlightIsm;
 
 	UPROPERTY()
-	TObjectPtr<UInstancedStaticMeshComponent> LampIsm;
+	TObjectPtr<UInstancedStaticMeshComponent> GatePostIsm;
 
 	UPROPERTY()
-	TObjectPtr<UInstancedStaticMeshComponent> PlatformDoorIsm;
-
-	UPROPERTY()
-	TObjectPtr<UInstancedStaticMeshComponent> BodyIsm;
-
-	UPROPERTY()
-	TObjectPtr<UInstancedStaticMeshComponent> WindowIsm;
-
-	UPROPERTY()
-	TObjectPtr<UInstancedStaticMeshComponent> ChassisIsm;
+	TObjectPtr<UInstancedStaticMeshComponent> GateArmIsm;
 
 	UPROPERTY()
 	TObjectPtr<UInstancedStaticMeshComponent> TrainDoorIsm;
@@ -119,8 +119,23 @@ private:
 	TObjectPtr<UInstancedStaticMeshComponent> RopeIsm;
 
 	UPROPERTY()
+	TObjectPtr<UStaticMeshComponent> TalHall;
+
+	UPROPERTY()
+	TObjectPtr<UStaticMeshComponent> BergCavern;
+
+	UPROPERTY()
+	TArray<TObjectPtr<UStaticMeshComponent>> TrainBodies;
+
+	UPROPERTY()
+	TArray<TObjectPtr<UStaticMeshComponent>> TrainGlass;
+
+	UPROPERTY()
 	TObjectPtr<UCameraComponent> CabCamera;
 
 	UPROPERTY()
-	TArray<TObjectPtr<USpotLightComponent>> HeadLights;
+	TObjectPtr<UExponentialHeightFogComponent> Fog;
+
+	UPROPERTY()
+	TObjectPtr<UPostProcessComponent> PostProcess;
 };

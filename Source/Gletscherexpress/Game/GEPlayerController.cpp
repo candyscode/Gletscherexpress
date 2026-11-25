@@ -100,7 +100,7 @@ void AGEPlayerController::BeginPlay()
 						FText Cam = WeakThis.IsValid() ? WeakThis->GetCameraName() : FText::GetEmpty();
 						return FText::Format(NSLOCTEXT("GE", "Help",
 							"Ansicht: {0}   [C] wechseln   [Tab] Pult ein/aus\n"
-							"Rechte Maustaste halten: umsehen   WASD/QE: fliegen   Umschalt: schnell   Mausrad: Tempo"), Cam);
+							"Rechte Maustaste oder Pfeiltasten: umsehen   WASD/QE: fliegen   Umschalt: schnell   Mausrad: Tempo"), Cam);
 					})
 				]
 			];
@@ -163,6 +163,15 @@ void AGEPlayerController::PlayerTick(float DeltaTime)
 {
 	Super::PlayerTick(DeltaTime);
 
+	// Startansicht erst nach dem Spawn setzen (GameMode überschreibt die Drehung beim Neustart des Spielers)
+	if (!bAppliedDefaultView && GetPawn() && Railway.IsValid())
+	{
+		bAppliedDefaultView = true;
+		const FTransform View = Railway->GetDefaultViewpoint();
+		GetPawn()->SetActorLocation(View.GetLocation());
+		SetControlRotation(View.Rotator());
+	}
+
 	if (WasInputKeyJustPressed(EKeys::C))
 	{
 		CycleCamera();
@@ -183,8 +192,14 @@ void AGEPlayerController::PlayerTick(float DeltaTime)
 	float MouseDx = 0.0f;
 	float MouseDy = 0.0f;
 	GetInputMouseDelta(MouseDx, MouseDy);
-	const bool bLook = IsInputKeyDown(EKeys::RightMouseButton);
+	bool bLook = IsInputKeyDown(EKeys::RightMouseButton);
 	const float Sensitivity = 1.0f;
+	// Pfeiltasten: umsehen ohne Maus
+	const float KeyTurn = 70.0f * DeltaTime;
+	if (IsInputKeyDown(EKeys::Left)) { MouseDx -= KeyTurn; bLook = true; }
+	if (IsInputKeyDown(EKeys::Right)) { MouseDx += KeyTurn; bLook = true; }
+	if (IsInputKeyDown(EKeys::Up)) { MouseDy += KeyTurn; bLook = true; }
+	if (IsInputKeyDown(EKeys::Down)) { MouseDy -= KeyTurn; bLook = true; }
 
 	if (CameraMode != 0)
 	{

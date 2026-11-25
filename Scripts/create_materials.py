@@ -18,6 +18,8 @@ EAL = unreal.EditorAssetLibrary
 # ---------------------------------------------------------------------------
 def import_textures():
     tasks = []
+    if EAL.does_directory_exist(TEX_DST) and len(EAL.list_assets(TEX_DST)) >= 30:
+        return  # schon importiert
     for name in sorted(os.listdir(TEX_SRC)):
         if not name.lower().endswith((".jpg", ".png")):
             continue
@@ -53,9 +55,11 @@ def tex(name):
 # Hilfen
 # ---------------------------------------------------------------------------
 def new_material(name):
+    """Legt ein Master-Material an. Existiert es schon, wird None geliefert (Masters werden nicht neu gebaut,
+    damit Referenzen in Meshes erhalten bleiben)."""
     path = MAT_DST + "/" + name
     if EAL.does_asset_exist(path):
-        EAL.delete_asset(path)
+        return None
     return AT.create_asset(name, MAT_DST, unreal.Material, unreal.MaterialFactoryNew())
 
 
@@ -102,6 +106,8 @@ def finish(mat):
 def build_surface_master():
     """PBR mit Farb-, Normal- und ARM-Textur (AO/Roughness/Metallic), Kachelung in Metern."""
     mat = new_material("M_Surface")
+    if mat is None:
+        return unreal.load_asset(MAT_DST + "/M_Surface")
     uv = MEL.create_material_expression(mat, unreal.MaterialExpressionTextureCoordinate, -1400, 0)
     tiling = scalar(mat, "Tiling", 0.5, -1400, 120)
     uv_scaled = multiply(mat, uv, "", tiling, "", -1200, 60)
@@ -151,6 +157,8 @@ def build_surface_master():
 def build_solid_master():
     """Einfarbig mit Metallic/Roughness, optional leichtes Rauschen (Sprenkel)."""
     mat = new_material("M_Solid")
+    if mat is None:
+        return unreal.load_asset(MAT_DST + "/M_Solid")
     color = vector(mat, "Color", (0.5, 0.5, 0.5, 1), -900, -200)
     noise = MEL.create_material_expression(mat, unreal.MaterialExpressionNoise, -1100, 0)
     noise.set_editor_property("scale", 40.0)
@@ -179,6 +187,8 @@ def build_solid_master():
 def build_carpaint():
     """Anthrazit-Metalliclack mit Klarlack (Clear Coat)."""
     mat = new_material("M_CarPaint")
+    if mat is None:
+        return unreal.load_asset(MAT_DST + "/M_CarPaint")
     # Clear Coat: Python-API kennt MP_CUSTOM_DATA0 nicht -> vorerst Default Lit mit glatter Rauheit (TODO)
     MEL.connect_material_property(vector(mat, "Color", (0.035, 0.038, 0.045, 1), -600, -200), "",
                                   unreal.MaterialProperty.MP_BASE_COLOR)
@@ -196,6 +206,8 @@ def build_carpaint():
 def build_glass():
     """Getöntes Glas, transluzent mit Oberflächenbeleuchtung (Lumen-Spiegelungen)."""
     mat = new_material("M_Glass")
+    if mat is None:
+        return unreal.load_asset(MAT_DST + "/M_Glass")
     mat.set_editor_property("blend_mode", unreal.BlendMode.BLEND_TRANSLUCENT)
     try:
         mat.set_editor_property("translucency_lighting_mode", unreal.TranslucencyLightingMode.TLM_SURFACE_PER_PIXEL_LIGHTING)
@@ -226,8 +238,9 @@ def build_glass():
 def instance(name, parent, scalars=None, vectors=None, textures=None):
     path = MAT_DST + "/" + name
     if EAL.does_asset_exist(path):
-        EAL.delete_asset(path)
-    mi = AT.create_asset(name, MAT_DST, unreal.MaterialInstanceConstant, unreal.MaterialInstanceConstantFactoryNew())
+        mi = unreal.load_asset(path)
+    else:
+        mi = AT.create_asset(name, MAT_DST, unreal.MaterialInstanceConstant, unreal.MaterialInstanceConstantFactoryNew())
     MEL.set_material_instance_parent(mi, parent)
     for key, value in (scalars or {}).items():
         MEL.set_material_instance_scalar_parameter_value(mi, key, value)
@@ -264,6 +277,7 @@ def main():
     # Fels, Beton, Metall (Kachelung: 1/Größe der Textur in m)
     surface("MI_Rock", "rock_wall_10", 0.25, tint=(0.95, 0.92, 0.88, 1))
     surface("MI_RockDark", "rock_wall_08", 0.3, tint=(0.8, 0.78, 0.75, 1))
+    surface("MI_Shotcrete", "concrete_wall_008", 0.3, tint=(0.6, 0.58, 0.55, 1), rough=1.0, normal=1.0)
     surface("MI_Corrugated", "worn_corrugated_iron", 0.5, tint=(0.95, 0.93, 0.88, 1))
     surface("MI_Concrete", "concrete_wall_008", 0.35)
     surface("MI_ConcreteSteps", "concrete_floor_worn_001", 0.6, tint=(0.9, 0.9, 0.85, 1))

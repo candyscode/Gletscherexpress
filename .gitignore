@@ -26,3 +26,6 @@ __pycache__/
 
 # Quelltexturen (Poly Haven CC0, per Skript neu ladbar)
 SourceArt/Textures/
+
+# Generierte FBX/Vorschauen (per Scriptsuild_art.ps1 neu erzeugbar)
+SourceArt/Meshes/

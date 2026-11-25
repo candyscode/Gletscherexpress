@@ -1,0 +1,82 @@
+# Importiert alle FBX aus SourceArt/Meshes nach /Game/Art/Meshes, aktiviert Nanite (außer transluzenten/
+# kleinen bewegten Teilen) und ordnet Materialien über die Slot-Namen (= Namen der Materialinstanzen) zu.
+import os
+import unreal
+
+PROJECT_DIR = unreal.Paths.convert_relative_path_to_full(unreal.Paths.project_dir())
+SRC = os.path.join(PROJECT_DIR, "SourceArt", "Meshes")
+DST = "/Game/Art/Meshes"
+MAT_DST = "/Game/Art/Materials"
+NO_NANITE = {"SM_TrainGlass", "SM_TrainDoor", "SM_GateArm"}
+
+AT = unreal.AssetToolsHelpers.get_asset_tools()
+EAL = unreal.EditorAssetLibrary
+
+
+def import_fbx(path):
+    task = unreal.AssetImportTask()
+    task.filename = path
+    task.destination_path = DST
+    task.automated = True
+    task.replace_existing = True
+    task.save = False
+    ui = unreal.FbxImportUI()
+    ui.import_mesh = True
+    ui.import_as_skeletal = False
+    ui.import_materials = False
+    ui.import_textures = False
+    ui.import_animations = False
+    ui.mesh_type_to_import = unreal.FBXImportType.FBXIT_STATIC_MESH
+    data = ui.static_mesh_import_data
+    data.combine_meshes = True
+    data.generate_lightmap_u_vs = False
+    data.auto_generate_collision = False
+    data.remove_degenerates = True
+    data.convert_scene = True
+    data.force_front_x_axis = False
+    task.options = ui
+    AT.import_asset_tasks([task])
+
+
+def configure(name):
+    mesh = unreal.load_asset(DST + "/" + name)
+    if mesh is None:
+        unreal.log_error("Mesh fehlt nach Import: " + name)
+        return
+    for i, sm in enumerate(mesh.get_editor_property("static_materials")):
+        slot = str(sm.get_editor_property("material_slot_name"))
+        mi = unreal.load_asset(MAT_DST + "/" + slot)
+        if mi is None:
+            unreal.log_warning("%s: kein Material fuer Slot %s" % (name, slot))
+            continue
+        mesh.set_material(i, mi)
+    settings = mesh.get_editor_property("nanite_settings")
+    settings.set_editor_property("enabled", name not in NO_NANITE)
+    try:
+        unreal.get_editor_subsystem(unreal.StaticMeshEditorSubsystem).set_nanite_settings(mesh, settings, True)
+    except Exception:
+        mesh.set_editor_property("nanite_settings", settings)
+    box = mesh.get_bounding_box()
+    unreal.log("MESHINFO %s min=(%.0f %.0f %.0f) max=(%.0f %.0f %.0f) nanite=%s" % (
+        name, box.min.x, box.min.y, box.min.z, box.max.x, box.max.y, box.max.z, name not in NO_NANITE))
+    EAL.save_loaded_asset(mesh)
+
+
+def main():
+    unreal.SystemLibrary.execute_console_command(None, "Interchange.FeatureFlags.Import.FBX False")
+    names = []
+    for f in sorted(os.listdir(SRC)):
+        if f.lower().endswith(".fbx"):
+            import_fbx(os.path.join(SRC, f))
+            names.append(os.path.splitext(f)[0])
+    for n in names:
+        configure(n)
+    # Von einem Import automatisch angelegte Materialien im Mesh-Ordner entfernen
+    for path in EAL.list_assets(DST, recursive=True):
+        asset = unreal.load_asset(path)
+        if isinstance(asset, (unreal.Material, unreal.MaterialInstance, unreal.Texture)):
+            EAL.delete_asset(path)
+    unreal.log("Mesh-Import fertig: %d Meshes" % len(names))
+
+
+main()

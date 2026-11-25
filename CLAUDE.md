@@ -8,7 +8,12 @@ Ziel und Vorbild: siehe `PROJEKT-BRIEFING.md`. Realistischer Standseilbahn-Simul
   - `SimParams.h` – alle Parameter (SI-Einheiten); „Annahme“ = nicht recherchiert.
   - `FunicularSim.*` – Kern. Koordinate `s` = Position Zug 1 ab Haltepunkt Tal; Zug 2 bei `L - s`.
   - `Faults.*` – Störcodes, Quittieren, Störprotokoll.
-- `Source/Gletscherexpress/Game/` – dünne UE-Schicht: Strecke/Züge aus Grundformen, Kameras, Steuerpult (Slate, rein C++).
+- `Source/Gletscherexpress/Game/` – dünne UE-Schicht: platziert die Blender-Modelle, Licht/Nebel/Post-Process, Kameras,
+  Steuerpult (Slate, rein C++).
+- `Scripts/blender/` – **Modelle per Python in Blender** (`build_train.py`, `build_world.py`, Hilfen `gx_blender.py`).
+  Materialslots heißen wie die Unreal-Materialinstanzen (`MI_*`) und werden beim Import automatisch zugeordnet.
+- `Scripts/create_materials.py` – Materialbibliothek (`/Game/Art/Materials`); `Scripts/import_meshes.py` – FBX-Import mit Nanite.
+- `References/` – Fotos/Screenshots des echten Gletscherexpress (Vorbild für Modelle und Fahrstand).
 - `Tests/` – Kern-Tests mit MSVC, ohne Unreal: `powershell -ExecutionPolicy Bypass -File Tests\run_tests.ps1`
 - `Scripts/` – Python-Editor-Skripte (Level-Aufbau) und Build-Skripte.
 
@@ -23,7 +28,9 @@ Ziel und Vorbild: siehe `PROJEKT-BRIEFING.md`. Realistischer Standseilbahn-Simul
 - Engine: `C:\Program Files\Epic Games\UE_5.8`
 - Build: `powershell -ExecutionPolicy Bypass -File Scripts\build.ps1`
 - Level neu erzeugen: `powershell -ExecutionPolicy Bypass -File Scripts\make_level.ps1`
-- Spiel starten: `powershell -ExecutionPolicy Bypass -File Scripts\run.ps1`
+- Spiel starten: `powershell -ExecutionPolicy Bypass -File Scripts\run.ps1 -Windowed`
+- Grafik neu erzeugen (Blender → Materialien → Import): `powershell -ExecutionPolicy Bypass -File Scripts\build_art.ps1`
+  (Texturen vorher einmal per `Scripts\fetch_textures.ps1`; Blender 5.3 liegt unter `C:\Program Files\Blender Foundation`)
 
 ## Stand (2026-11-25)
 - MVP spielbar: Berg-/Talfahrt, Ausweiche, 2 Züge am Seil, Steuerpult (Slate), Fahrstand + freie Kamera.
@@ -31,7 +38,18 @@ Ziel und Vorbild: siehe `PROJEKT-BRIEFING.md`. Realistischer Standseilbahn-Simul
 - Im Spiel getestet: Start, Not-Halt, Quittieren, Zeitraffer, Kreuzung in der Ausweiche, Halt Bergstation.
 - Nicht im Spiel getestet: Umsehen mit rechter Maustaste, Automatik-Umlauf, Übungsfehler (nur Kern-Tests).
 
+## Grafik (Stand 2026-11-25)
+- Zug nach Carvatech-Design (Kanzel, gestufte Abteile, Glas, EXPRESS-/Steinbock-Linien, Innenraum, Kommandostände),
+  Spritzbeton- und Wellblechröhre, Felskaverne an der Ausweiche, Talstation (Putz/Holz), Bergstation (Felskaverne),
+  Bahnsteigtreppen mit Sperren. Lumen mit Hardware-Raytracing (SM6), Volumennebel, Post-Process im Actor.
+- Offen: Kanzel feiner modellieren, FREY-Touchpanel im Fahrstand nachbauen, Türanimation am Zug prüfen, Sound.
+
 ## Fallstricke
 - Eingabemodus GameAndUI: `SetHideCursorDuringCapture(false)` lassen, sonst geht jeder zweite Pult-Klick verloren.
-- Geometrie ist reine Grundform-Instanzierung (ISM) zur Laufzeit; im Editor ist der Actor daher leer.
+- Geometrie wird zur Laufzeit platziert (ISM in BeginPlay); im Editor ist der Actor daher leer.
+- FBX-Import spiegelt Blender-Y: Blender +Y = Unreal -Y. Bahnsteig, Zugtüren und Wartungstreppe liegen auf Unreal -Y.
+- Streckenmodule sind in Blender schon geneigt modelliert (Ursprung auf der Schienenlinie) → in Unreal nur verschieben/gieren.
+- Materialskript baut Master-Materialien nicht neu, wenn sie existieren (Referenzen bleiben); Instanzen werden aktualisiert.
+- Erster Start nach Shader-Änderungen dauert (SM6/Raytracing), das Fenster bleibt so lange schwarz.
+- Python für Hilfsskripte liegt unter `%LOCALAPPDATA%\Programs\Python\Python312\python.exe` (nicht im PATH der Bash).
 - Fahrzeit bei 12 m/s ≈ 6 min (Quelle sagt ~8 min → v_max ggf. niedriger, im Briefing als unsicher markiert).
