@@ -34,7 +34,7 @@ Ziel und Vorbild: siehe `PROJEKT-BRIEFING.md`. Realistischer Standseilbahn-Simul
 
 ## Stand (2026-11-25)
 - MVP spielbar: Berg-/Talfahrt, Ausweiche, 2 Züge am Seil, Steuerpult (Slate), Fahrstand + freie Kamera.
-- Steuerungskern: 107 Testprüfungen grün. UE-Build per `Scripts\build.ps1` sauber (UE 5.8.4).
+- Steuerungskern: 109 Testprüfungen grün. UE-Build per `Scripts\build.ps1` sauber (UE 5.8.4).
 - Im Spiel getestet: Start, Not-Halt, Quittieren, Zeitraffer, Kreuzung in der Ausweiche, Halt Bergstation.
 - Nicht im Spiel getestet: Umsehen mit rechter Maustaste, Automatik-Umlauf, Übungsfehler (nur Kern-Tests).
 
@@ -48,6 +48,21 @@ Ziel und Vorbild: siehe `PROJEKT-BRIEFING.md`. Realistischer Standseilbahn-Simul
   Kommandoständen (FWidgetRenderer -> Render-Target -> `M_ScreenRT`) und als bedienbare Großansicht auf Taste F
   (Navigation, Durchsagen). Energiemodell (4 Batteriesysteme, Generator, Ladeschiene), Drehmoment in % im SimCore.
 - Offen: Kalkflecken in der Bergkaverne weicher (Material-Blend), Sound/Durchsagen hörbar, Gegensprechanlage.
+
+## Stand 2026-11-25 (Abend)
+- Zu Fuß gehen (`Game/GEWalker.*`, Standardfigur): Treppen, Einsteigen, Mitfahren auf dem Wagenboden
+  (eigene Mitnahme in `GEPlayerController::TickWalk`, da die Engine-Basisbewegung bei teleportierten Zügen nicht greift).
+  Bahnsteigstufen liegen auf mittlerer Türbodenhöhe (`StepAboveRail = 1.28`), Türen 1,91 m hoch, Figur 1,75 m.
+- Zug neu: gestufter Wagenkasten (Fenster/Unterkante je Abteil waagrecht), Kanzelzone grau mit Fahrertüren,
+  Kommandostand als eigener Raum (Trennwand mit verschlossener Tür), Pult `SM_CabConsole` (`build_cab.py`).
+- Bedienelemente im 3D-Fahrstand (`Game/GECabControls.*`): Taster/Leuchtmelder/Not-Halt/Schlüssel/Fahrhebel,
+  Klick per Linienzug (Glas ignoriert Sichtbarkeitskanal), FREY-Bildschirm per unsichtbarem Klick-Quader + `ClickAt`.
+- Bahnsteigsperren: Sockel + LED (rot/grün per Station-MID) + Schrankenbaum mit senkrechten Gitterstäben, Zaunfelder.
+- Ton: synthetisch (`Scripts/make_sounds.py`) + Durchsagen per Windows-Sprachausgabe Hedda (`make_announcements.ps1`),
+  Import `import_sounds.py`; Ereignisse aus `FunicularSim::PopEvents()` lösen Töne aus.
+- Bergkaverne: Material `M_RockWhitewash` (weltfestes Rauschen mischt Fels/Kalk).
+- Offen/ungeprüft: Ton nicht angehört; Kameramonitor (Szenen-Capture) zeigt noch kein klares Bild; [E] an der
+  Fahrertür im Spiel nicht getestet.
 
 ## Fallstricke
 - Eingabemodus GameAndUI: `SetHideCursorDuringCapture(false)` lassen, sonst geht jeder zweite Pult-Klick verloren.

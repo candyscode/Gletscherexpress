@@ -1,4 +1,4 @@
-// Bedienung: Steuerpult (Slate), freie Kamera und Fahrstandsansicht.
+// Bedienung: Steuerpult (Slate), zu Fuß gehen, freie Kamera, Fahrstand mit anklickbaren Bedienelementen.
 #pragma once
 
 #include "CoreMinimal.h"
@@ -6,7 +6,9 @@
 
 #include "GEPlayerController.generated.h"
 
+class AGEFlyPawn;
 class AGERailwayActor;
+class AGEWalker;
 class SWidget;
 
 UCLASS()
@@ -19,26 +21,46 @@ public:
 
 	virtual void BeginPlay() override;
 	virtual void EndPlay(const EEndPlayReason::Type EndPlayReason) override;
-	virtual void OnPossess(APawn* InPawn) override;
 	virtual void PlayerTick(float DeltaTime) override;
 
-	/** Frei -> Fahrstand Zug 1 -> Fahrstand Zug 2 -> Frei */
+	/** Zu Fuß -> Freie Kamera -> Fahrstand Zug 1 -> Fahrstand Zug 2 -> Zu Fuß */
 	void CycleCamera();
 	FText GetCameraName() const;
+	FText GetHelpText() const;
 	AGERailwayActor* GetRailway() const { return Railway.Get(); }
 
 private:
+	enum class EViewMode : uint8
+	{
+		Walk,
+		Fly,
+		Cab1,
+		Cab2
+	};
+
 	AGERailwayActor* FindOrSpawnRailway();
 	void TogglePanel();
 	void ToggleFreyPanel();
+	void SetViewMode(EViewMode NewMode);
+	void EnterCab(int32 Train);
+	void ExitCab();
+	void TickWalk(float DeltaTime, float LookDx, float LookDy, bool bLook);
+	void TickFly(float DeltaTime, float LookDx, float LookDy, bool bLook);
+	void TickCab(float DeltaTime, float LookDx, float LookDy, bool bLook);
 
 	TWeakObjectPtr<AGERailwayActor> Railway;
-	int32 CameraMode = 0;
+	TWeakObjectPtr<AGEWalker> Walker;
+	TWeakObjectPtr<AGEFlyPawn> FlyPawn;
+	EViewMode ViewMode = EViewMode::Walk;
 	float FlySpeed = 1500.0f; // cm/s
 	bool bPanelVisible = true;
-	bool bAppliedDefaultView = false;
+	bool bFreyVisible = false;
+	bool bPlacedWalker = false;
+	// Mitfahren: Zugkörper, auf dem die Figur steht, und dessen Lage im letzten Bild
+	TWeakObjectPtr<UPrimitiveComponent> RideBase;
+	FTransform RideBaseLast;
+	FString FloorName;
 	TSharedPtr<SWidget> RootWidget;
 	TSharedPtr<SWidget> PanelWidget;
 	TSharedPtr<SWidget> FreyOverlay;
-	bool bFreyVisible = false;
 };

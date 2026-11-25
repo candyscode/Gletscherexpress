@@ -1,20 +1,26 @@
 #include "Game/GERailwayActor.h"
 
 #include "Camera/CameraComponent.h"
+#include "Components/AudioComponent.h"
 #include "Components/ExponentialHeightFogComponent.h"
 #include "Components/InstancedStaticMeshComponent.h"
 #include "Components/PointLightComponent.h"
 #include "Components/PostProcessComponent.h"
+#include "Components/SceneCaptureComponent2D.h"
 #include "Components/SpotLightComponent.h"
 #include "Components/StaticMeshComponent.h"
 #include "Components/TextRenderComponent.h"
+#include "Engine/HitResult.h"
 #include "Engine/StaticMesh.h"
 #include "Engine/TextureRenderTarget2D.h"
 #include "Game/GEFreyPanel.h"
+#include "Kismet/GameplayStatics.h"
 #include "Materials/MaterialInstanceDynamic.h"
+#include "Materials/MaterialInterface.h"
 #include "RenderDeferredCleanup.h"
 #include "Slate/WidgetRenderer.h"
-#include "Materials/MaterialInterface.h"
+#include "Sound/SoundAttenuation.h"
+#include "Sound/SoundBase.h"
 #include "UObject/ConstructorHelpers.h"
 
 // Hinweis Koordinaten: Blender (rechtshändig) +Y wird beim FBX-Import zu Unreal -Y.
@@ -28,9 +34,13 @@ constexpr double BergCavernStart = 36.0; // m vor dem Haltepunkt Berg
 constexpr double LoopMargin = 15.0;      // m Felskaverne über die Weichen hinaus
 constexpr double RopeHeight = 0.085;     // m über Schienenoberkante (auf den Seilrollen)
 constexpr double PlatformEdge = 1.30;    // m von Gleismitte
-constexpr double StepAboveRail = 0.95;   // m, mittlere Stufenhöhe über der Schienenlinie
-constexpr double LightSpacing = 30.0;    // m
+constexpr double FenceLine = 1.42;       // m von Gleismitte (Bahnsteigseite = Unreal -Y)
+constexpr double StepAboveRail = 1.28;   // m, mittlere Stufenhöhe über der Schienenlinie (= Abteilboden an den Türen)
 constexpr double TrainHalf = 14.5;       // m
+constexpr double FloorOff = 0.75;        // m, Abteilboden über Schienenlinie am bergseitigen Abteilende (build_train.py)
+constexpr double CabLen = 2.15;          // m, Länge des Kommandostands (build_train.py)
+constexpr double ConsoleU = 13.30;       // m, Pultvorderkante ab Zugmitte
+constexpr int32 PicketsPerGate = 7;
 
 double SmoothStep(double T)
 {
@@ -48,16 +58,25 @@ double DoorCenter(int32 K, int32 Count, double CompartmentLength)
 	double C = -TrainHalf + (K + 0.5) * CompartmentLength;
 	if (K == 0)
 	{
-		C += 0.35;
+		C += 0.85;
 	}
 	else if (K == Count - 1)
 	{
-		C -= 0.35;
+		C -= 0.85;
 	}
 	return C;
 }
 
+double FloorOf(int32 K, double CompartmentLength, double SinA)
+{
+	return (-TrainHalf + (K + 1) * CompartmentLength) * SinA + FloorOff;
+}
+
 const FVector HiddenScale(0.0001, 0.0001, 0.0001);
+
+const TCHAR* SoundNames[] = {TEXT("Rolling"), TEXT("Hum"), TEXT("Chime"), TEXT("DoorMotor"), TEXT("GateBeep"), TEXT("Brake"),
+	TEXT("Alarm"), TEXT("Click"), TEXT("Horn"), TEXT("Ann_Abfahrt"), TEXT("Ann_Berg"), TEXT("Ann_Tal"), TEXT("Ann_Tueren"),
+	TEXT("Ann_Stoerung")};
 } // namespace GERailway
 
 AGERailwayActor::AGERailwayActor()
@@ -68,16 +87,19 @@ AGERailwayActor::AGERailwayActor()
 	SceneRoot = CreateDefaultSubobject<USceneComponent>(TEXT("Root"));
 	RootComponent = SceneRoot;
 
-	static ConstructorHelpers::FObjectFinder<UMaterialInterface> RopeFinder(TEXT("/Game/Art/Materials/MI_RopeSteel.MI_RopeSteel"));
-	RopeMaterial = RopeFinder.Object;
-	static ConstructorHelpers::FObjectFinder<UMaterialInterface> ScreenFinder(TEXT("/Game/Art/Materials/M_ScreenRT.M_ScreenRT"));
-	ScreenMaterial = ScreenFinder.Object;
-	static ConstructorHelpers::FObjectFinder<UMaterialInterface> BezelFinder(TEXT("/Game/Art/Materials/MI_FrameBlack.MI_FrameBlack"));
-	BezelMaterial = BezelFinder.Object;
-	static ConstructorHelpers::FObjectFinder<UStaticMesh> PlaneFinder(TEXT("/Engine/BasicShapes/Plane.Plane"));
-	PlaneMesh = PlaneFinder.Object;
-	static ConstructorHelpers::FObjectFinder<UStaticMesh> CubeFinder(TEXT("/Engine/BasicShapes/Cube.Cube"));
-	CubeMesh = CubeFinder.Object;
+	auto LoadMat = [](const TCHAR* Path) { return ConstructorHelpers::FObjectFinder<UMaterialInterface>(Path).Object; };
+	auto LoadMesh = [](const TCHAR* Path) { return ConstructorHelpers::FObjectFinder<UStaticMesh>(Path).Object; };
+	RopeMaterial = LoadMat(TEXT("/Game/Art/Materials/MI_RopeSteel.MI_RopeSteel"));
+	ScreenMaterial = LoadMat(TEXT("/Game/Art/Materials/M_ScreenRT.M_ScreenRT"));
+	BezelMaterial = LoadMat(TEXT("/Game/Art/Materials/MI_FrameBlack.MI_FrameBlack"));
+	EmissiveMaterial = LoadMat(TEXT("/Game/Art/Materials/MI_LedWhite.MI_LedWhite"));
+	MetalMaterial = LoadMat(TEXT("/Game/Art/Materials/MI_BrushedAlu.MI_BrushedAlu"));
+	YellowMaterial = LoadMat(TEXT("/Game/Art/Materials/MI_YellowMark.MI_YellowMark"));
+	PlaneMesh = LoadMesh(TEXT("/Engine/BasicShapes/Plane.Plane"));
+	CubeMesh = LoadMesh(TEXT("/Engine/BasicShapes/Cube.Cube"));
+	CylinderMesh = LoadMesh(TEXT("/Engine/BasicShapes/Cylinder.Cylinder"));
+	SphereMesh = LoadMesh(TEXT("/Engine/BasicShapes/Sphere.Sphere"));
+	ConsoleMesh = LoadMesh(TEXT("/Game/Art/Meshes/SM_CabConsole.SM_CabConsole"));
 
 	TunnelBoredIsm = CreateIsm(TEXT("TunnelBored"), TEXT("/Game/Art/Meshes/SM_TunnelBored.SM_TunnelBored"));
 	TunnelCorrIsm = CreateIsm(TEXT("TunnelCorrugated"), TEXT("/Game/Art/Meshes/SM_TunnelCorrugated.SM_TunnelCorrugated"));
@@ -86,10 +108,14 @@ AGERailwayActor::AGERailwayActor()
 	TrackIsm = CreateIsm(TEXT("Track"), TEXT("/Game/Art/Meshes/SM_TrackSingle.SM_TrackSingle"));
 	StairIsm = CreateIsm(TEXT("Stairs"), TEXT("/Game/Art/Meshes/SM_StairRun.SM_StairRun"));
 	FlightIsm = CreateIsm(TEXT("PlatformFlights"), TEXT("/Game/Art/Meshes/SM_PlatformFlight.SM_PlatformFlight"));
-	GatePostIsm = CreateIsm(TEXT("GatePosts"), TEXT("/Game/Art/Meshes/SM_PlatformGate.SM_PlatformGate"));
-	GateArmIsm = CreateIsm(TEXT("GateArms"), TEXT("/Game/Art/Meshes/SM_GateArm.SM_GateArm"));
+	GatePedestalIsm = CreateIsm(TEXT("GatePedestals"), TEXT("/Game/Art/Meshes/SM_GatePedestal.SM_GatePedestal"));
+	GateLedIsm.Add(CreateIsm(TEXT("GateLedTal"), TEXT("/Game/Art/Meshes/SM_GateLed.SM_GateLed"), false, false));
+	GateLedIsm.Add(CreateIsm(TEXT("GateLedBerg"), TEXT("/Game/Art/Meshes/SM_GateLed.SM_GateLed"), false, false));
+	GateBoomIsm = CreateIsm(TEXT("GateBooms"), TEXT("/Game/Art/Meshes/SM_GateBoom.SM_GateBoom"));
+	GatePicketIsm = CreateIsm(TEXT("GatePickets"), TEXT("/Game/Art/Meshes/SM_GatePicket.SM_GatePicket"));
+	FenceIsm = CreateIsm(TEXT("Fences"), TEXT("/Game/Art/Meshes/SM_Fence.SM_Fence"));
 	TrainDoorIsm = CreateIsm(TEXT("TrainDoors"), TEXT("/Game/Art/Meshes/SM_TrainDoor.SM_TrainDoor"));
-	RopeIsm = CreateIsm(TEXT("Rope"), TEXT("/Engine/BasicShapes/Cylinder.Cylinder"), false);
+	RopeIsm = CreateIsm(TEXT("Rope"), TEXT("/Engine/BasicShapes/Cylinder.Cylinder"), false, false);
 	if (RopeMaterial)
 	{
 		RopeIsm->SetMaterial(0, RopeMaterial);
@@ -105,12 +131,20 @@ AGERailwayActor::AGERailwayActor()
 			TEXT("/Game/Art/Meshes/SM_TrainGlass.SM_TrainGlass"));
 		Glass->SetupAttachment(TrainBodies[Train]);
 		Glass->SetCastShadow(false);
+		Glass->SetCollisionResponseToChannel(ECC_Visibility, ECR_Ignore);   // Klicks gehen durch Scheiben, Figur nicht
 		TrainGlass.Add(Glass);
 	}
 
 	CabCamera = CreateDefaultSubobject<UCameraComponent>(TEXT("CabCamera"));
 	CabCamera->SetupAttachment(SceneRoot);
-	CabCamera->SetFieldOfView(85.0f);
+	CabCamera->SetFieldOfView(80.0f);
+
+	TrackCamera = CreateDefaultSubobject<USceneCaptureComponent2D>(TEXT("TrackCamera"));
+	TrackCamera->SetupAttachment(SceneRoot);
+	TrackCamera->bCaptureEveryFrame = false;
+	TrackCamera->bCaptureOnMovement = false;
+	TrackCamera->FOVAngle = 72.0f;
+	TrackCamera->CaptureSource = ESceneCaptureSource::SCS_FinalColorLDR;
 
 	Fog = CreateDefaultSubobject<UExponentialHeightFogComponent>(TEXT("Fog"));
 	Fog->SetupAttachment(SceneRoot);
@@ -118,27 +152,57 @@ AGERailwayActor::AGERailwayActor()
 	PostProcess->SetupAttachment(SceneRoot);
 }
 
-UInstancedStaticMeshComponent* AGERailwayActor::CreateIsm(FName Name, const TCHAR* MeshPath, bool bShadows)
+UInstancedStaticMeshComponent* AGERailwayActor::CreateIsm(FName Name, const TCHAR* MeshPath, bool bShadows, bool bCollision)
 {
 	ConstructorHelpers::FObjectFinder<UStaticMesh> Finder(MeshPath);
 	UInstancedStaticMeshComponent* Ism = CreateDefaultSubobject<UInstancedStaticMeshComponent>(Name);
 	Ism->SetupAttachment(SceneRoot);
 	Ism->SetStaticMesh(Finder.Object);
 	Ism->SetMobility(EComponentMobility::Movable);
-	Ism->SetCollisionEnabled(ECollisionEnabled::NoCollision);
+	Ism->SetCollisionEnabled(bCollision ? ECollisionEnabled::QueryAndPhysics : ECollisionEnabled::NoCollision);
+	if (bCollision)
+	{
+		Ism->SetCollisionProfileName(UCollisionProfile::BlockAll_ProfileName);
+	}
 	Ism->SetCastShadow(bShadows);
 	return Ism;
 }
 
-UStaticMeshComponent* AGERailwayActor::CreateMeshComponent(FName Name, const TCHAR* MeshPath)
+UStaticMeshComponent* AGERailwayActor::CreateMeshComponent(FName Name, const TCHAR* MeshPath, bool bCollision)
 {
 	ConstructorHelpers::FObjectFinder<UStaticMesh> Finder(MeshPath);
 	UStaticMeshComponent* Mesh = CreateDefaultSubobject<UStaticMeshComponent>(Name);
 	Mesh->SetupAttachment(SceneRoot);
 	Mesh->SetStaticMesh(Finder.Object);
 	Mesh->SetMobility(EComponentMobility::Movable);
-	Mesh->SetCollisionEnabled(ECollisionEnabled::NoCollision);
+	Mesh->SetCollisionEnabled(bCollision ? ECollisionEnabled::QueryAndPhysics : ECollisionEnabled::NoCollision);
+	if (bCollision)
+	{
+		Mesh->SetCollisionProfileName(UCollisionProfile::BlockAll_ProfileName);
+	}
 	return Mesh;
+}
+
+UStaticMeshComponent* AGERailwayActor::AddMeshComponent(USceneComponent* Parent, UStaticMesh* Mesh, UMaterialInterface* Material,
+	const FVector& Location, const FRotator& Rotation, const FVector& Scale, bool bCollision)
+{
+	UStaticMeshComponent* C = NewObject<UStaticMeshComponent>(this);
+	C->SetupAttachment(Parent);
+	C->SetStaticMesh(Mesh);
+	C->SetMobility(EComponentMobility::Movable);
+	if (Material)
+	{
+		C->SetMaterial(0, Material);
+	}
+	C->SetCollisionEnabled(bCollision ? ECollisionEnabled::QueryAndPhysics : ECollisionEnabled::NoCollision);
+	if (bCollision)
+	{
+		C->SetCollisionProfileName(UCollisionProfile::BlockAll_ProfileName);
+	}
+	C->RegisterComponent();
+	C->SetRelativeLocationAndRotation(Location, Rotation);
+	C->SetRelativeScale3D(Scale);
+	return C;
 }
 
 // ---------------------------------------------------------------------------
@@ -199,6 +263,13 @@ bool AGERailwayActor::IsLoopZone(double X) const
 	return FMath::Abs(X - 0.5 * P.TrackLength) <= Half;
 }
 
+double AGERailwayActor::CabFloor(bool bUphillEnd) const
+{
+	const double SinA = TrackForward().Z;
+	return bUphillEnd ? GERailway::TrainHalf * SinA + GERailway::FloorOff
+					  : (-GERailway::TrainHalf + GERailway::CabLen) * SinA + GERailway::FloorOff;
+}
+
 void AGERailwayActor::AddModule(UInstancedStaticMeshComponent* Ism, double X, double Lateral, double YawDeg, const FVector& Scale,
 	double ExtraZ)
 {
@@ -252,7 +323,7 @@ void AGERailwayActor::BeginPlay()
 	Super::BeginPlay();
 	BuildStatic();
 	bBuilt = true;
-	UpdateDynamic();
+	UpdateDynamic(0.0f);
 }
 
 void AGERailwayActor::BuildStatic()
@@ -260,8 +331,9 @@ void AGERailwayActor::BuildStatic()
 	BuildTrackAndTunnel();
 	BuildStations();
 	BuildTrains();
+	BuildCabs();
 	BuildAtmosphere();
-	BuildCabScreens();
+	BuildSound();
 }
 
 void AGERailwayActor::EndPlay(const EEndPlayReason::Type EndPlayReason)
@@ -273,85 +345,6 @@ void AGERailwayActor::EndPlay(const EEndPlayReason::Type EndPlayReason)
 	}
 	FreyScreenWidget.Reset();
 	Super::EndPlay(EndPlayReason);
-}
-
-void AGERailwayActor::BuildCabScreens()
-{
-	using namespace GERailway;
-	if (!ScreenMaterial || !PlaneMesh)
-	{
-		return;
-	}
-	ScreenTarget = NewObject<UTextureRenderTarget2D>(this);
-	ScreenTarget->RenderTargetFormat = RTF_RGBA8_SRGB;
-	ScreenTarget->ClearColor = FLinearColor::Black;
-	ScreenTarget->InitAutoFormat(static_cast<uint32>(SGEFreyPanel::BaseWidth), static_cast<uint32>(SGEFreyPanel::BaseHeight));
-	ScreenTarget->UpdateResourceImmediate(true);
-	ScreenRenderer = new FWidgetRenderer(true, true);
-	FreyScreenWidget = SNew(SGEFreyPanel).Railway(this).Interactive(false);
-
-	ScreenMid = UMaterialInstanceDynamic::Create(ScreenMaterial, this);
-	ScreenMid->SetTextureParameterValue(TEXT("ScreenTex"), ScreenTarget);
-	ScreenMid->SetScalarParameterValue(TEXT("Brightness"), 0.65f);
-	ScreenMid->SetScalarParameterValue(TEXT("Roughness"), 0.45f);
-
-	const FVector F = TrackForward();
-	const double ScreenW = 0.36;
-	const double ScreenH = 0.225;
-	for (UStaticMeshComponent* Body : TrainBodies)
-	{
-		for (const double Sign : {1.0, -1.0})
-		{
-			// Pultmonitor im Kommandostand, leicht nach hinten geneigt, zum Fahrer gedreht
-			const double U = Sign * (TrainHalf - 0.72);
-			const double Floor = Sign > 0.0 ? TrainHalf * F.Z + 0.5 : (-TrainHalf + 1.5) * F.Z + 0.5;
-			const FVector Pos(U * F.X * CmPerM, -0.05 * CmPerM, (U * F.Z + 0.0) * CmPerM + (Floor - U * F.Z + 1.52) * CmPerM);
-			const FRotator Rot(62.0, Sign > 0.0 ? 0.0 : 180.0, 0.0);
-
-			UStaticMeshComponent* Screen = NewObject<UStaticMeshComponent>(this);
-			Screen->SetupAttachment(Body);
-			Screen->SetStaticMesh(PlaneMesh);
-			Screen->SetMobility(EComponentMobility::Movable);
-			Screen->SetCollisionEnabled(ECollisionEnabled::NoCollision);
-			Screen->SetCastShadow(false);
-			Screen->SetMaterial(0, ScreenMid);
-			Screen->RegisterComponent();
-			// Ebene um ihre Normale drehen, damit die Bild-U-Achse seitlich (Fahrersicht: nach rechts) liegt
-			const FQuat ScreenQuat = Rot.Quaternion() * FQuat(FVector::UpVector, FMath::DegreesToRadians(90.0));
-			Screen->SetRelativeLocationAndRotation(Pos, ScreenQuat);
-			Screen->SetRelativeScale3D(FVector(ScreenW, ScreenH, 1.0));
-			CabScreens.Add(Screen);
-
-			UStaticMeshComponent* Bezel = NewObject<UStaticMeshComponent>(this);
-			Bezel->SetupAttachment(Screen);
-			Bezel->SetStaticMesh(CubeMesh);
-			Bezel->SetMobility(EComponentMobility::Movable);
-			Bezel->SetCollisionEnabled(ECollisionEnabled::NoCollision);
-			Bezel->SetMaterial(0, BezelMaterial);
-			Bezel->RegisterComponent();
-			// Würfel 100 cm: relativ zur (skalierten) Ebene etwas größer und dahinter
-			Bezel->SetRelativeLocation(FVector(0.0, 0.0, -1.6));
-			Bezel->SetRelativeScale3D(FVector(1.06, 1.09, 0.025));
-		}
-	}
-}
-
-void AGERailwayActor::RenderCabScreens(float DeltaSeconds)
-{
-	if (!ScreenRenderer || !ScreenTarget || !FreyScreenWidget.IsValid())
-	{
-		return;
-	}
-	// Im Fahrstand mit 30 Hz, sonst mit 5 Hz aktualisieren
-	ScreenTimer += DeltaSeconds;
-	const float Interval = CabTrain >= 0 ? 1.0f / 30.0f : 0.2f;
-	if (ScreenTimer < Interval)
-	{
-		return;
-	}
-	ScreenRenderer->DrawWidget(ScreenTarget, FreyScreenWidget.ToSharedRef(),
-		FVector2D(SGEFreyPanel::BaseWidth, SGEFreyPanel::BaseHeight), ScreenTimer);
-	ScreenTimer = 0.0f;
 }
 
 void AGERailwayActor::BuildTrackAndTunnel()
@@ -367,8 +360,6 @@ void AGERailwayActor::BuildTrackAndTunnel()
 	{
 		const double Xc = X0 + 0.5 * SegmentLength;
 		const bool bLoopTrack = LoopOffset(X0) > 0.01 || LoopOffset(X0 + SegmentLength) > 0.01;
-
-		// Gleis
 		if (bLoopTrack)
 		{
 			for (int32 Branch = 0; Branch < 2; ++Branch)
@@ -381,7 +372,6 @@ void AGERailwayActor::BuildTrackAndTunnel()
 			AddModule(TrackIsm, Xc, 0.0, 0.0);
 		}
 
-		// Tunnelröhre und Wartungstreppe nur zwischen den Stationen
 		if (X0 < TalHallEnd - 0.01 || X0 >= L - BergCavernStart)
 		{
 			continue;
@@ -412,7 +402,6 @@ void AGERailwayActor::BuildTrackAndTunnel()
 			AddModule(StairIsm, Xc, 0.0, 0.0);
 		}
 
-		// Tunnelleuchten (Leuchtenkörper sind Teil der Module, hier nur das Licht)
 		if (Index % 3 == 0)
 		{
 			if (bLoopZone)
@@ -435,7 +424,6 @@ void AGERailwayActor::BuildTrackAndTunnel()
 		AddModule(LoopPortalIsm, LoopMax, 0.0, 0.0);
 	}
 
-	// Streckenkilometer-Tafeln an der linken Tunnelwand
 	for (int32 Meter = 500; Meter < static_cast<int32>(L); Meter += 500)
 	{
 		const double Lat = IsLoopZone(Meter) ? 4.2 : 1.75;
@@ -454,23 +442,49 @@ void AGERailwayActor::BuildStations()
 	TalHall->SetWorldLocationAndRotation(TrackPoint(0.0, 0.0, 0.0), FRotator::ZeroRotator);
 	BergCavern->SetWorldLocationAndRotation(TrackPoint(L, 0.0, 0.0), FRotator::ZeroRotator);
 
-	for (const double Us : {0.0, L})
+	for (int32 Station = 0; Station < 2; ++Station)
 	{
+		const double Us = Station == 0 ? 0.0 : L;
 		for (const double M : {-25.0, -15.0, -5.0, 5.0, 15.0, 25.0, 31.0})
 		{
 			AddModule(FlightIsm, Us + M, -PlatformEdge, 0.0);
 			AddModule(FlightIsm, Us + M, PlatformEdge, 0.0, FVector(1.0, -0.333, 1.0));
 		}
-		// Bahnsteigsperren je Abteiltür
+		// Bahnsteigsperren (Schranke je Fahrgasttür) und feste Zaunfelder dazwischen
+		TArray<TPair<double, double>> Gaps;
 		for (int32 K = 0; K < P.Compartments; ++K)
 		{
-			const double U = Us + DoorCenter(K, P.Compartments, Cl) - 0.6;
-			AddModule(GatePostIsm, U, -1.45, 0.0, FVector::OneVector, StepAboveRail - 0.05);
-			GateArmIsm->AddInstance(FTransform(FRotator::ZeroRotator, TrackPoint(U, -1.45, 0.0), FVector::OneVector), true);
+			const double C = Us + DoorCenter(K, P.Compartments, Cl);
+			const double Up = C - 0.62;
+			AddModule(GatePedestalIsm, Up, -FenceLine, 0.0, FVector::OneVector, StepAboveRail - 0.09);
+			AddModule(GateLedIsm[Station], Up, -FenceLine, 0.0, FVector::OneVector, StepAboveRail - 0.09);
+			GateBoomIsm->AddInstance(FTransform(FRotator::ZeroRotator, GetActorLocation(), HiddenScale), true);
+			for (int32 I = 0; I < PicketsPerGate; ++I)
+			{
+				GatePicketIsm->AddInstance(FTransform(FRotator::ZeroRotator, GetActorLocation(), HiddenScale), true);
+			}
+			Gaps.Add(TPair<double, double>(C - 0.74, C + 0.72));
 		}
+		for (double U = Us - 20.0; U < Us + 20.0; U += 1.0)
+		{
+			const double Uc = U + 0.5;
+			bool bGap = false;
+			for (const TPair<double, double>& G : Gaps)
+			{
+				bGap = bGap || (U + 1.0 > G.Key && U < G.Value);
+			}
+			if (!bGap)
+			{
+				AddModule(FenceIsm, Uc, -FenceLine, 0.0, FVector::OneVector, StepAboveRail - 0.09);
+			}
+			AddModule(FenceIsm, Uc, FenceLine, 0.0, FVector::OneVector, StepAboveRail - 0.09);
+		}
+		// LED-Köpfe der Sperren: eigene Materialinstanz je Station (rot geschlossen, grün offen)
+		UMaterialInstanceDynamic* Mid = UMaterialInstanceDynamic::Create(GateLedIsm[Station]->GetMaterial(0), this);
+		GateLedIsm[Station]->SetMaterial(0, Mid);
+		GateLedMid.Add(Mid);
 	}
 
-	// Hallenbeleuchtung Talstation (Pendelleuchten aus dem Modell)
 	for (const double Lat : {1.6, -2.8, -5.8})
 	{
 		for (double U = -21.0; U < 34.0; U += 7.5)
@@ -479,7 +493,6 @@ void AGERailwayActor::BuildStations()
 			AddPointLight(nullptr, Pos, 4500.0f, 18.0f, FLinearColor(1.0f, 0.95f, 0.88f), FMath::IsNearlyEqual(Lat, -2.8), 12.0f);
 		}
 	}
-	// Kavernenbeleuchtung Bergstation
 	for (const double Lat : {0.0, -3.5})
 	{
 		for (double U = -30.0; U < 23.0; U += 8.0)
@@ -489,7 +502,6 @@ void AGERailwayActor::BuildStations()
 		}
 	}
 
-	// Stationstafeln
 	AddSign(TrackPoint(-23.4, -1.0, 4.2), FRotator(0.0, 0.0, 0.0), TEXT("TALSTATION  1.740 m"), 70.0f, FColor(255, 255, 255));
 	AddSign(TrackPoint(L + 25.4, 1.5, 4.2), FRotator(0.0, 180.0, 0.0), TEXT("BERGSTATION  2.840 m"), 70.0f, FColor(255, 255, 255));
 }
@@ -513,14 +525,17 @@ void AGERailwayActor::BuildTrains()
 
 	for (UStaticMeshComponent* Body : TrainBodies)
 	{
-		// Innenbeleuchtung (warme LED-Bänder, Licht zusätzlich zum Emissive)
 		for (const double U : {-10.0, -3.5, 3.5, 10.0})
 		{
-			AddPointLight(Body, FVector(U * F.X, 0.0, U * F.Z + 2.9) * CmPerM, 650.0f, 5.0f, FLinearColor(1.0f, 0.72f, 0.45f), false, 30.0f);
+			AddPointLight(Body, FVector(U * F.X, 0.0, U * F.Z + 3.2) * CmPerM, 650.0f, 5.0f, FLinearColor(1.0f, 0.72f, 0.45f), false, 30.0f);
 		}
-		// Scheinwerfer an beiden Enden (mit Schatten)
 		for (const double Sign : {1.0, -1.0})
 		{
+			// Kabinenlicht im Kommandostand
+			const double Uc = Sign * (TrainHalf - 1.1);
+			AddPointLight(Body, FVector(Uc * F.X, 0.0, (CabFloor(Sign > 0.0) + 2.3) * 1.0) * CmPerM, 350.0f, 3.5f,
+				FLinearColor(1.0f, 0.95f, 0.9f), false, 20.0f);
+
 			USpotLightComponent* Spot = NewObject<USpotLightComponent>(this);
 			Spot->SetupAttachment(Body);
 			Spot->SetMobility(EComponentMobility::Movable);
@@ -535,8 +550,95 @@ void AGERailwayActor::BuildTrains()
 			Spot->LightColor = FColor(255, 246, 232);
 			Spot->RegisterComponent();
 			const double U = Sign * (TrainHalf + 0.15);
-			Spot->SetRelativeLocationAndRotation(FVector(U * F.X, 0.0, U * F.Z + 0.75) * CmPerM,
+			Spot->SetRelativeLocationAndRotation(FVector(U * F.X, 0.0, U * F.Z + 0.6) * CmPerM,
 				FRotator(Sign * SlopeDeg, Sign > 0.0 ? 0.0 : 180.0, 0.0));
+		}
+	}
+}
+
+void AGERailwayActor::BuildCabs()
+{
+	using namespace GERailway;
+	const FVector F = TrackForward();
+
+	// FREY-Panel: Slate-Widget -> Render-Target, Kamera-Monitor: Szenen-Capture -> Render-Target
+	ScreenRenderer = new FWidgetRenderer(true, true);
+	FreyScreenWidget = SNew(SGEFreyPanel).Railway(this).Interactive(false);
+	FreyTarget = NewObject<UTextureRenderTarget2D>(this);
+	FreyTarget->RenderTargetFormat = RTF_RGBA8_SRGB;
+	FreyTarget->ClearColor = FLinearColor::Black;
+	FreyTarget->InitAutoFormat(static_cast<uint32>(SGEFreyPanel::BaseWidth), static_cast<uint32>(SGEFreyPanel::BaseHeight));
+	FreyTarget->UpdateResourceImmediate(true);
+	CameraTarget = NewObject<UTextureRenderTarget2D>(this);
+	CameraTarget->RenderTargetFormat = RTF_RGBA8_SRGB;
+	CameraTarget->ClearColor = FLinearColor::Black;
+	CameraTarget->InitAutoFormat(640, 360);
+	CameraTarget->UpdateResourceImmediate(true);
+	TrackCamera->TextureTarget = CameraTarget;
+	TrackCamera->ShowFlags.SetMotionBlur(false);
+	TrackCamera->PostProcessSettings.bOverride_DynamicGlobalIlluminationMethod = true;
+	TrackCamera->PostProcessSettings.DynamicGlobalIlluminationMethod = EDynamicGlobalIlluminationMethod::None;
+	TrackCamera->PostProcessSettings.bOverride_ReflectionMethod = true;
+	TrackCamera->PostProcessSettings.ReflectionMethod = EReflectionMethod::None;
+	TrackCamera->PostProcessSettings.bOverride_AutoExposureBias = true;
+	TrackCamera->PostProcessSettings.AutoExposureBias = 1.5f;
+
+	UMaterialInstanceDynamic* FreyMid = UMaterialInstanceDynamic::Create(ScreenMaterial, this);
+	FreyMid->SetTextureParameterValue(TEXT("ScreenTex"), FreyTarget);
+	FreyMid->SetScalarParameterValue(TEXT("Brightness"), 1.6f);
+	FreyMid->SetScalarParameterValue(TEXT("Roughness"), 0.85f);
+	UMaterialInstanceDynamic* CamMid = UMaterialInstanceDynamic::Create(ScreenMaterial, this);
+	CamMid->SetTextureParameterValue(TEXT("ScreenTex"), CameraTarget);
+	CamMid->SetScalarParameterValue(TEXT("Brightness"), 1.6f);
+	CamMid->SetScalarParameterValue(TEXT("Roughness"), 0.85f);
+
+	FGECabAssets Assets;
+	Assets.Cylinder = CylinderMesh;
+	Assets.Cube = CubeMesh;
+	Assets.Sphere = SphereMesh;
+	Assets.Emissive = EmissiveMaterial;
+	Assets.Dark = BezelMaterial;
+	Assets.Metal = MetalMaterial;
+	Assets.Yellow = YellowMaterial;
+
+	CabControls.SetNum(4);
+	for (int32 Train = 0; Train < 2; ++Train)
+	{
+		for (const bool bUp : {true, false})
+		{
+			const double Sign = bUp ? 1.0 : -1.0;
+			const FVector Loc(Sign * ConsoleU * F.X * CmPerM, 0.0, CabFloor(bUp) * CmPerM);
+			UStaticMeshComponent* Console = AddMeshComponent(TrainBodies[Train], ConsoleMesh, nullptr, Loc,
+				FRotator(0.0, bUp ? 0.0 : 180.0, 0.0), FVector::OneVector, true);
+			Consoles.Add(Console);
+
+			// Bildschirme: Ebene um ihre Normale drehen, damit die Bild-U-Achse für den Fahrer nach rechts zeigt
+			auto AddScreen = [&](UMaterialInterface* Mat, const FVector& Pos, double LeanDeg, double W, double H, bool bClickable)
+			{
+				const FQuat Q = FRotator(90.0 - LeanDeg, 0.0, 0.0).Quaternion() * FQuat(FVector::UpVector, FMath::DegreesToRadians(90.0));
+				UStaticMeshComponent* Screen = AddMeshComponent(Console, PlaneMesh, Mat, Pos, Q.Rotator(), FVector(W, H, 1.0), false);
+				Screen->SetCastShadow(false);
+				if (bClickable)
+				{
+					// Die Engine-Ebene hat keine Kollision: unsichtbarer, flacher Klick-Quader mit gleichen Koordinaten (-50..50)
+					UStaticMeshComponent* Touch = AddMeshComponent(Screen, CubeMesh, nullptr, FVector::ZeroVector, FRotator::ZeroRotator,
+						FVector(1.0, 1.0, 0.02), false);
+					Touch->SetHiddenInGame(true);
+					Touch->SetCastShadow(false);
+					Touch->SetCollisionEnabled(ECollisionEnabled::QueryOnly);
+					Touch->SetCollisionResponseToAllChannels(ECR_Ignore);
+					Touch->SetCollisionResponseToChannel(ECC_Visibility, ECR_Block);
+					Touch->ComponentTags.Add(TEXT("GE:SCREEN"));
+				}
+				UStaticMeshComponent* Bezel = AddMeshComponent(Screen, CubeMesh, BezelMaterial, FVector(0.0, 0.0, -1.6), FRotator::ZeroRotator,
+					FVector(1.06, 1.09, 0.025), false);
+				Bezel->SetCastShadow(false);
+			};
+			AddScreen(FreyMid, FVector(50.0, 30.0, 120.0), 20.0, 0.36, 0.225, true);
+			AddScreen(CamMid, FVector(42.0, -80.0, 128.0), 14.0, 0.42, 0.26, false);
+
+			FGECabControls& Controls = CabControls[CabIndex(Train, bUp)];
+			Controls.Build(this, Console, Assets, 3);
 		}
 	}
 }
@@ -544,7 +646,6 @@ void AGERailwayActor::BuildTrains()
 void AGERailwayActor::BuildAtmosphere()
 {
 	const gex::Params& P = Sim->GetParams();
-	// Gleichmäßiger, leichter Tunnelnebel mit Volumennebel (Lichtkegel der Scheinwerfer und Lampen)
 	Fog->SetWorldLocation(GetActorLocation() + FVector(0.0, 0.0, 0.5 * P.HeightDiff * GERailway::CmPerM));
 	Fog->SetFogDensity(0.035f);
 	Fog->SetFogHeightFalloff(0.0005f);
@@ -557,7 +658,6 @@ void AGERailwayActor::BuildAtmosphere()
 	PostProcess->bUnbound = true;
 	FPostProcessSettings& S = PostProcess->Settings;
 	S.bOverride_AutoExposureMinBrightness = true;
-	// Untergrenze hoch: im dunklen Tunnel nicht aufhellen, damit Lichtinseln und Dunkelheit erhalten bleiben
 	S.AutoExposureMinBrightness = 1.0f;
 	S.bOverride_AutoExposureMaxBrightness = true;
 	S.AutoExposureMaxBrightness = 7.0f;
@@ -589,6 +689,55 @@ void AGERailwayActor::BuildAtmosphere()
 	S.LumenSceneViewDistance = 40000.0f;
 }
 
+void AGERailwayActor::BuildSound()
+{
+	using namespace GERailway;
+	for (const TCHAR* Name : SoundNames)
+	{
+		const FString Path = FString::Printf(TEXT("/Game/Art/Sounds/SW_%s.SW_%s"), Name, Name);
+		if (USoundBase* S = LoadObject<USoundBase>(nullptr, *Path, nullptr, LOAD_NoWarn | LOAD_Quiet))
+		{
+			Sounds.Add(FName(Name), S);
+		}
+	}
+	NearAttenuation = NewObject<USoundAttenuation>(this);
+	NearAttenuation->Attenuation.bAttenuate = true;
+	NearAttenuation->Attenuation.bSpatialize = true;
+	NearAttenuation->Attenuation.AttenuationShape = EAttenuationShape::Sphere;
+	NearAttenuation->Attenuation.AttenuationShapeExtents = FVector(500.0f);
+	NearAttenuation->Attenuation.FalloffDistance = 3500.0f;
+	FarAttenuation = NewObject<USoundAttenuation>(this);
+	FarAttenuation->Attenuation = NearAttenuation->Attenuation;
+	FarAttenuation->Attenuation.AttenuationShapeExtents = FVector(2000.0f);
+	FarAttenuation->Attenuation.FalloffDistance = 12000.0f;
+
+	auto MakeLoop = [this](USceneComponent* Parent, FName Name, const FVector& Rel, USoundAttenuation* Att) -> UAudioComponent*
+	{
+		TObjectPtr<USoundBase>* S = Sounds.Find(Name);
+		if (!S)
+		{
+			return nullptr;
+		}
+		UAudioComponent* A = NewObject<UAudioComponent>(this);
+		A->SetupAttachment(Parent);
+		A->bAutoActivate = false;
+		A->SetSound(*S);
+		A->AttenuationSettings = Att;
+		A->RegisterComponent();
+		A->SetRelativeLocation(Rel);
+		A->SetVolumeMultiplier(0.0f);
+		A->Play();
+		return A;
+	};
+	for (UStaticMeshComponent* Body : TrainBodies)
+	{
+		RollingAudio.Add(MakeLoop(Body, TEXT("Rolling"), FVector(0.0, 0.0, 120.0), NearAttenuation));
+	}
+	// Antrieb (Treibscheibe und Getriebe) in der Bergstation
+	DriveAudio = MakeLoop(SceneRoot, TEXT("Hum"), TrackPoint(Sim->GetParams().TrackLength + 20.0, 0.0, 4.0) - GetActorLocation(),
+		FarAttenuation);
+}
+
 // ---------------------------------------------------------------------------
 // Laufzeit
 // ---------------------------------------------------------------------------
@@ -596,13 +745,15 @@ void AGERailwayActor::BuildAtmosphere()
 void AGERailwayActor::Tick(float DeltaSeconds)
 {
 	Super::Tick(DeltaSeconds);
+	RealTime += DeltaSeconds;
 	Sim->Advance(static_cast<double>(DeltaSeconds) * FMath::Max(0.0f, TimeScale));
-	// Im Zeitraffer würde die Bewegungsunschärfe alles verwischen
 	PostProcess->Settings.MotionBlurAmount = TimeScale > 1.01f ? 0.0f : 0.25f;
+	LampTestTimer = FMath::Max(0.0f, LampTestTimer - DeltaSeconds);
 	if (bBuilt)
 	{
-		UpdateDynamic();
-		RenderCabScreens(DeltaSeconds);
+		UpdateDynamic(DeltaSeconds);
+		UpdateMonitors(DeltaSeconds);
+		UpdateSound();
 	}
 }
 
@@ -612,7 +763,22 @@ FTransform AGERailwayActor::TrainTransform(int32 TrainIndex) const
 	return FTransform(FRotator(0.0, TrainYaw(TrainIndex, Xc), 0.0), TrackPoint(Xc, TrainLateral(TrainIndex, Xc), 0.0));
 }
 
-void AGERailwayActor::UpdateDynamic()
+int32 AGERailwayActor::ActiveCabIndex() const
+{
+	if (CabTrain < 0)
+	{
+		return -1;
+	}
+	const bool bTrainGoesUp = (CabTrain == 0) == (Sim->GetDirection() == gex::Direction::Berg);
+	return CabIndex(CabTrain, bTrainGoesUp);
+}
+
+UPrimitiveComponent* AGERailwayActor::GetTrainBody(int32 TrainIndex) const
+{
+	return TrainBodies.IsValidIndex(TrainIndex) ? TrainBodies[TrainIndex].Get() : nullptr;
+}
+
+void AGERailwayActor::UpdateDynamic(float DeltaSeconds)
 {
 	using namespace GERailway;
 	const gex::Params& P = Sim->GetParams();
@@ -620,40 +786,55 @@ void AGERailwayActor::UpdateDynamic()
 	const double Cl = P.TrainLength / P.Compartments;
 	const double SlopeDeg = FMath::RadiansToDegrees(FMath::Asin(F.Z));
 
-	// Züge und Türen
+	// Züge und Fahrgasttüren (waagrechte Schiebetüren, öffnen zur Zugmitte)
 	TArray<FTransform> Doors;
 	Doors.Reserve(2 * P.Compartments);
 	for (int32 Train = 0; Train < 2; ++Train)
 	{
 		const FTransform Tf = TrainTransform(Train);
 		TrainBodies[Train]->SetWorldTransform(Tf);
-		const double Slide = Sim->GetTrain(Train).DoorProgress * 0.95;
+		const double Slide = Sim->GetTrain(Train).DoorProgress * 0.95 * F.X;
 		for (int32 K = 0; K < P.Compartments; ++K)
 		{
-			const double U = DoorCenter(K, P.Compartments, Cl) + Slide;
-			const FVector Local(U * F.X * CmPerM, 0.0, U * F.Z * CmPerM);
+			const double C = DoorCenter(K, P.Compartments, Cl);
+			const double Dir = C > 0.0 ? -1.0 : 1.0;
+			const FVector Local((C * F.X + Dir * Slide) * CmPerM, 0.0, FloorOf(K, Cl, F.Z) * CmPerM);
 			Doors.Add(FTransform(Tf.GetRotation(), Tf.TransformPosition(Local)));
 		}
 	}
 	TrainDoorIsm->BatchUpdateInstancesTransforms(0, Doors, true, true, true);
 
-	// Bahnsteigsperren: Schwenkarm öffnet zur Bahnsteigseite
-	TArray<FTransform> Arms;
-	Arms.Reserve(2 * P.Compartments);
+	// Bahnsteigsperren: Schrankenbaum schwenkt hoch, Gitterstäbe bleiben senkrecht, LED rot/grün
+	TArray<FTransform> Booms;
+	TArray<FTransform> Pickets;
 	for (int32 Station = 0; Station < 2; ++Station)
 	{
 		const double Us = Station == 0 ? 0.0 : P.TrackLength;
-		const double Yaw = -90.0 * Sim->GetStation(Station).DoorProgress;
+		const double Progress = Sim->GetStation(Station).DoorProgress;
+		const double Pitch = SlopeDeg + 62.0 * Progress;
+		const FVector BoomDir = FRotator(Pitch, 0.0, 0.0).Vector();
 		for (int32 K = 0; K < P.Compartments; ++K)
 		{
-			const double U = Us + DoorCenter(K, P.Compartments, Cl) - 0.6;
-			const FVector Pivot = TrackPoint(U, -1.45, 0.0) + FVector(0.0, 0.0, (StepAboveRail + 0.85) * CmPerM);
-			Arms.Add(FTransform(FRotator(0.0, Yaw, 0.0), Pivot));
+			const double Up = Us + DoorCenter(K, P.Compartments, Cl) - 0.62;
+			const FVector Pivot = TrackPoint(Up, -FenceLine + 0.18, 0.0) + FVector(0.0, 0.0, (StepAboveRail - 0.09 + 0.95) * CmPerM);
+			Booms.Add(FTransform(FRotator(Pitch, 0.0, 0.0), Pivot));
+			for (int32 I = 0; I < PicketsPerGate; ++I)
+			{
+				Pickets.Add(FTransform(FRotator::ZeroRotator, Pivot + BoomDir * (18.0 + I * 17.0)));
+			}
+		}
+		if (GateLedMid.IsValidIndex(Station))
+		{
+			const bool bOpen = Progress > 0.05;
+			const FLinearColor Col = bOpen ? FLinearColor(0.1f, 1.0f, 0.35f) : FLinearColor(1.0f, 0.06f, 0.04f);
+			GateLedMid[Station]->SetVectorParameterValue(TEXT("Color"), Col);
+			GateLedMid[Station]->SetVectorParameterValue(TEXT("EmissiveColor"), Col);
 		}
 	}
-	GateArmIsm->BatchUpdateInstancesTransforms(0, Arms, true, true, true);
+	GateBoomIsm->BatchUpdateInstancesTransforms(0, Booms, true, true, true);
+	GatePicketIsm->BatchUpdateInstancesTransforms(0, Pickets, true, true, true);
 
-	// Seile: vom bergseitigen Zugende über die Seilrollen bis zur Bergstation
+	// Seile
 	TArray<FTransform> Rope;
 	Rope.Reserve(2 * RopeSegments);
 	const double RopeEnd = P.TrackLength + BergCavernStart - 12.0;
@@ -674,25 +855,256 @@ void AGERailwayActor::UpdateDynamic()
 			const FVector Pa = TrackPoint(A, TrainLateral(Train, A) + Shift, RopeHeight);
 			const FVector Pb = TrackPoint(B, TrainLateral(Train, B) + Shift, RopeHeight);
 			const FVector D = Pb - Pa;
-			const FRotator Rot = FRotationMatrix::MakeFromZ(D.GetSafeNormal()).Rotator();
-			Rope.Add(FTransform(Rot, 0.5 * (Pa + Pb), FVector(0.026, 0.026, D.Size() / CmPerM)));
+			Rope.Add(FTransform(FRotationMatrix::MakeFromZ(D.GetSafeNormal()).Rotator(), 0.5 * (Pa + Pb),
+				FVector(0.026, 0.026, D.Size() / CmPerM)));
 		}
 	}
 	RopeIsm->BatchUpdateInstancesTransforms(0, Rope, true, true, true);
 
-	// Fahrstandskamera im vorderen Kommandostand (in Fahrtrichtung)
-	if (CabTrain >= 0)
+	// Bedienelemente aller Kommandostände
+	for (FGECabControls& Controls : CabControls)
 	{
-		const bool bTrainGoesUp = (CabTrain == 0) == (Sim->GetDirection() == gex::Direction::Berg);
-		const double Sign = bTrainGoesUp ? 1.0 : -1.0;
-		// Fußboden des Kommandostands (bergseitig = Abteilboden, talseitig eine Stufe tiefer, siehe build_train.py)
-		const double Floor = bTrainGoesUp ? TrainHalf * F.Z + 0.5 : (-TrainHalf + 1.5) * F.Z + 0.5;
-		const double Ueye = Sign * (TrainHalf - 1.25);
-		const FVector Local(Ueye * F.X * CmPerM, 0.25 * CmPerM, (Floor + 1.7) * CmPerM);
-		const FTransform Tf = TrainTransform(CabTrain);
-		const FRotator Look(Sign * SlopeDeg * 0.85 - 9.0 + CabPitch, (bTrainGoesUp ? 0.0 : 180.0) + CabYaw, 0.0);
-		CabCamera->SetWorldLocationAndRotation(Tf.TransformPosition(Local), Tf.GetRotation() * Look.Quaternion());
+		Controls.Update(*Sim, DeltaSeconds, RealTime, LampTestTimer > 0.0f, CameraSource);
 	}
+
+	// Fahrstandskamera: Fahrersitz im Kommandostand in Fahrtrichtung
+	const int32 Cab = ActiveCabIndex();
+	if (Cab >= 0 && Consoles.IsValidIndex(Cab))
+	{
+		const bool bUp = (Cab % 2) == 0;
+		const FTransform Ct = Consoles[Cab]->GetComponentTransform();
+		const FVector Eye = Ct.TransformPosition(FVector(-42.0, 0.0, 128.0));
+		const FRotator Look(bUp ? -6.0f + CabPitch : -16.0f + CabPitch, CabYaw, 0.0f);
+		CabCamera->SetWorldLocationAndRotation(Eye, Ct.GetRotation() * Look.Quaternion());
+	}
+}
+
+void AGERailwayActor::UpdateMonitors(float DeltaSeconds)
+{
+	using namespace GERailway;
+	const bool bInCab = CabTrain >= 0;
+	MonitorTimer += DeltaSeconds;
+	if (ScreenRenderer && FreyTarget && FreyScreenWidget.IsValid() && MonitorTimer >= (bInCab ? 1.0f / 30.0f : 0.25f))
+	{
+		ScreenRenderer->DrawWidget(FreyTarget, FreyScreenWidget.ToSharedRef(),
+			FVector2D(SGEFreyPanel::BaseWidth, SGEFreyPanel::BaseHeight), MonitorTimer);
+		MonitorTimer = 0.0f;
+	}
+
+	CaptureTimer += DeltaSeconds;
+	if (!bInCab || CaptureTimer < 0.2f)
+	{
+		return;
+	}
+	CaptureTimer = 0.0f;
+	const gex::Params& P = Sim->GetParams();
+	const FVector F = TrackForward();
+	FVector Loc;
+	FRotator Rot;
+	if (CameraSource == 0)
+	{
+		// Frontkamera des eigenen Zuges in Fahrtrichtung
+		const bool bUp = (ActiveCabIndex() % 2) == 0;
+		const double Sign = bUp ? 1.0 : -1.0;
+		const FTransform Tf = TrainTransform(CabTrain);
+		const double U = Sign * (TrainHalf + 0.4);
+		Loc = Tf.TransformPosition(FVector(U * F.X, 0.0, U * F.Z + 1.1) * CmPerM);
+		Rot = (Tf.GetRotation() * FRotator(Sign * FMath::RadiansToDegrees(FMath::Asin(F.Z)) - 3.0, bUp ? 0.0 : 180.0, 0.0).Quaternion()).Rotator();
+	}
+	else
+	{
+		// Bahnsteigkameras Tal (1) und Berg (2)
+		const double Us = CameraSource == 1 ? 0.0 : P.TrackLength;
+		Loc = TrackPoint(Us + 24.0, -3.2, 5.2);
+		Rot = (TrackPoint(Us - 4.0, 0.0, 1.5) - Loc).Rotation();
+	}
+	TrackCamera->SetWorldLocationAndRotation(Loc, Rot);
+	TrackCamera->CaptureScene();
+}
+
+void AGERailwayActor::PlayAt(USoundBase* Sound, USceneComponent* AttachTo, const FVector& Location, float Volume)
+{
+	if (!Sound)
+	{
+		return;
+	}
+	if (AttachTo)
+	{
+		UGameplayStatics::SpawnSoundAttached(Sound, AttachTo, NAME_None, Location, EAttachLocation::KeepRelativeOffset, true, Volume, 1.0f,
+			0.0f, NearAttenuation);
+	}
+	else
+	{
+		UGameplayStatics::PlaySoundAtLocation(this, Sound, Location, Volume, 1.0f, 0.0f, NearAttenuation);
+	}
+}
+
+void AGERailwayActor::UpdateSound()
+{
+	using namespace GERailway;
+	const gex::Params& P = Sim->GetParams();
+	const double V = FMath::Abs(Sim->GetVelocity());
+	const float Speed01 = static_cast<float>(FMath::Clamp(V / P.VMax, 0.0, 1.2));
+	for (UAudioComponent* A : RollingAudio)
+	{
+		if (A)
+		{
+			A->SetVolumeMultiplier(FMath::Pow(Speed01, 0.7f) * 0.9f);
+			A->SetPitchMultiplier(0.55f + 0.6f * Speed01);
+		}
+	}
+	if (DriveAudio)
+	{
+		DriveAudio->SetVolumeMultiplier(0.15f + 0.85f * Speed01);
+		DriveAudio->SetPitchMultiplier(0.6f + 0.55f * Speed01);
+	}
+
+	auto S = [this](const TCHAR* Name) -> USoundBase*
+	{
+		TObjectPtr<USoundBase>* Found = Sounds.Find(FName(Name));
+		return Found ? Found->Get() : nullptr;
+	};
+	const FVector InTrain(0.0, 0.0, 250.0);
+	for (const gex::SimEvent Ev : Sim->PopEvents())
+	{
+		for (int32 Train = 0; Train < 2; ++Train)
+		{
+			USceneComponent* Body = TrainBodies[Train];
+			const bool bAtBerg = Sim->GetTrainPosition(Train) > 0.5 * P.TrackLength;
+			switch (Ev)
+			{
+			case gex::SimEvent::TuerenOeffnen:
+				PlayAt(S(TEXT("Chime")), Body, InTrain);
+				PlayAt(S(TEXT("DoorMotor")), Body, FVector(0.0, -110.0, 150.0), 0.7f);
+				break;
+			case gex::SimEvent::TuerenSchliessen:
+				PlayAt(S(TEXT("Ann_Abfahrt")), Body, InTrain);
+				PlayAt(S(TEXT("DoorMotor")), Body, FVector(0.0, -110.0, 150.0), 0.7f);
+				break;
+			case gex::SimEvent::Abfahrtssignal:
+				PlayAt(S(TEXT("Chime")), Body, InTrain);
+				break;
+			case gex::SimEvent::AnkunftBerg:
+			case gex::SimEvent::AnkunftTal:
+				PlayAt(S(bAtBerg ? TEXT("Ann_Berg") : TEXT("Ann_Tal")), Body, InTrain);
+				break;
+			case gex::SimEvent::Sicherheitsbremse:
+			case gex::SimEvent::Schienenbremse:
+				PlayAt(S(TEXT("Brake")), Body, FVector(0.0, 0.0, 50.0));
+				break;
+			case gex::SimEvent::NotHalt:
+				PlayAt(S(TEXT("Alarm")), Body, InTrain, 0.8f);
+				break;
+			case gex::SimEvent::DurchsageTueren:
+				PlayAt(S(TEXT("Ann_Tueren")), Body, InTrain);
+				break;
+			case gex::SimEvent::DurchsageStoerung:
+				PlayAt(S(TEXT("Ann_Stoerung")), Body, InTrain);
+				break;
+			default:
+				break;
+			}
+		}
+		// Sperren piepen beim Öffnen und Schließen
+		if (Ev == gex::SimEvent::TuerenOeffnen || Ev == gex::SimEvent::TuerenSchliessen)
+		{
+			PlayAt(S(TEXT("GateBeep")), nullptr, TrackPoint(0.0, -FenceLine, 2.0), 0.8f);
+			PlayAt(S(TEXT("GateBeep")), nullptr, TrackPoint(P.TrackLength, -FenceLine, 2.0), 0.8f);
+		}
+	}
+}
+
+// ---------------------------------------------------------------------------
+// Bedienung
+// ---------------------------------------------------------------------------
+
+bool AGERailwayActor::HandleControlHit(const FHitResult& Hit)
+{
+	UPrimitiveComponent* Comp = Hit.GetComponent();
+	const FName Id = FGECabControls::IdFromComponent(Comp);
+	if (Id.IsNone())
+	{
+		return false;
+	}
+	const int32 Cab = ActiveCabIndex();
+	if (CabControls.IsValidIndex(Cab))
+	{
+		CabControls[Cab].Press(Id);
+	}
+	TObjectPtr<USoundBase>* Click = Sounds.Find(TEXT("Click"));
+	PlayAt(Click ? Click->Get() : nullptr, nullptr, Hit.ImpactPoint, 0.6f);
+
+	gex::FunicularSim& S = *Sim;
+	const FString Name = Id.ToString();
+	if (Name == TEXT("SCREEN"))
+	{
+		// Trefferpunkt -> Bildkoordinaten des FREY-Panels (Ebene 100 x 100 Einheiten, um die Normale gedreht)
+		const FVector Local = Comp->GetComponentTransform().InverseTransformPosition(Hit.ImpactPoint);
+		const FVector2f Uv((Local.X + 50.0f) / 100.0f, (Local.Y + 50.0f) / 100.0f);
+		UE_LOG(LogTemp, Log, TEXT("GECab: Bildschirm lokal=%s UV=%s"), *Local.ToString(), *Uv.ToString());
+		if (FreyScreenWidget.IsValid())
+		{
+			FreyScreenWidget->ClickAt(FVector2f(Uv.X * SGEFreyPanel::BaseWidth, Uv.Y * SGEFreyPanel::BaseHeight));
+		}
+	}
+	else if (Name == TEXT("START")) S.PressStart();
+	else if (Name == TEXT("HALT")) S.PressHalt();
+	else if (Name == TEXT("QUITT")) S.Acknowledge();
+	else if (Name == TEXT("TUER_AUF")) S.DoorsOpen();
+	else if (Name == TEXT("TUER_ZU")) S.DoorsClose();
+	else if (Name == TEXT("RICHTUNG")) S.ToggleDirection();
+	else if (Name == TEXT("DS_TUER")) S.Announce(gex::Announcement::Tueren);
+	else if (Name == TEXT("DS_STOER")) S.Announce(gex::Announcement::Stoerung);
+	else if (Name == TEXT("LAMPTEST")) LampTestTimer = 2.5f;
+	else if (Name == TEXT("NOTHALT")) S.ToggleNotHalt();
+	else if (Name == TEXT("KEY_MODE")) S.SetMode(static_cast<gex::Mode>((static_cast<int32>(S.GetMode()) + 1) % 4));
+	else if (Name == TEXT("KNOB_CAM")) CameraSource = (CameraSource + 1) % 3;
+	else if (Name == TEXT("LEVER")) S.SetLever(0.0);
+	else if (Name == TEXT("HUPE"))
+	{
+		TObjectPtr<USoundBase>* Horn = Sounds.Find(TEXT("Horn"));
+		const int32 Train = FMath::Max(0, CabTrain);
+		PlayAt(Horn ? Horn->Get() : nullptr, TrainBodies[Train], FVector(0.0, 0.0, 100.0));
+	}
+	return true;
+}
+
+void AGERailwayActor::AdjustLever(float Delta)
+{
+	Sim->SetLever(Sim->GetLever() + Delta);
+}
+
+bool AGERailwayActor::FindNearbyCab(const FVector& Position, int32& OutTrain) const
+{
+	using namespace GERailway;
+	const FVector F = TrackForward();
+	for (int32 Train = 0; Train < 2; ++Train)
+	{
+		const FTransform Tf = TrainTransform(Train);
+		for (const bool bUp : {true, false})
+		{
+			const double U = (bUp ? 1.0 : -1.0) * (TrainHalf - 1.7);
+			const FVector Door = Tf.TransformPosition(FVector(U * F.X * CmPerM, -115.0, (CabFloor(bUp) + 1.0) * CmPerM));
+			if (FVector::Dist(Door, Position) < 220.0)
+			{
+				OutTrain = Train;
+				return true;
+			}
+		}
+	}
+	return false;
+}
+
+FVector AGERailwayActor::GetCabExitPoint(int32 TrainIndex) const
+{
+	using namespace GERailway;
+	const gex::Params& P = Sim->GetParams();
+	const FVector F = TrackForward();
+	const double Cl = P.TrainLength / P.Compartments;
+	const bool bTrainGoesUp = (TrainIndex == 0) == (Sim->GetDirection() == gex::Direction::Berg);
+	const double U = (bTrainGoesUp ? 1.0 : -1.0) * (TrainHalf - CabLen - 1.0);
+	const int32 K = bTrainGoesUp ? P.Compartments - 1 : 0;
+	return TrainTransform(TrainIndex).TransformPosition(FVector(U * F.X * CmPerM, 0.0, (FloorOf(K, Cl, F.Z) + 1.0) * CmPerM));
 }
 
 void AGERailwayActor::SetCabTrain(int32 TrainIndex)
@@ -702,7 +1114,7 @@ void AGERailwayActor::SetCabTrain(int32 TrainIndex)
 	CabPitch = 0.0f;
 	if (bBuilt)
 	{
-		UpdateDynamic();
+		UpdateDynamic(0.0f);
 	}
 }
 
@@ -714,8 +1126,16 @@ void AGERailwayActor::AddCabLook(float DeltaYaw, float DeltaPitch)
 
 FTransform AGERailwayActor::GetDefaultViewpoint() const
 {
-	// Blick vom Bahnsteig der Talstation schräg auf die Kanzel von Zug 1
 	const FVector Pos = TrackPoint(22.0, -4.2, 2.6);
 	const FVector Target = TrackPoint(9.0, 0.0, 1.8);
 	return FTransform((Target - Pos).Rotation(), Pos);
+}
+
+FTransform AGERailwayActor::GetWalkStart() const
+{
+	// Bahnsteig Talstation vor der Tür von Abteil 5 (Zug 1), Blick zum Zug
+	const gex::Params& P = Sim->GetParams();
+	const double U = GERailway::DoorCenter(4, P.Compartments, P.TrainLength / P.Compartments);
+	const FVector Pos = TrackPoint(U, -2.7, 0.0) + FVector(0.0, 0.0, (GERailway::StepAboveRail + 1.0) * GERailway::CmPerM);
+	return FTransform(FRotator(0.0, 90.0, 0.0), Pos);
 }

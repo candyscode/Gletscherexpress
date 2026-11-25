@@ -7,7 +7,7 @@ PROJECT_DIR = unreal.Paths.convert_relative_path_to_full(unreal.Paths.project_di
 SRC = os.path.join(PROJECT_DIR, "SourceArt", "Meshes")
 DST = "/Game/Art/Meshes"
 MAT_DST = "/Game/Art/Materials"
-NO_NANITE = {"SM_TrainGlass", "SM_TrainDoor", "SM_GateArm"}
+NO_NANITE = {"SM_TrainGlass", "SM_TrainDoor", "SM_GateBoom", "SM_GatePicket", "SM_GateLed"}
 
 AT = unreal.AssetToolsHelpers.get_asset_tools()
 EAL = unreal.EditorAssetLibrary
@@ -56,6 +56,12 @@ def configure(name):
         unreal.get_editor_subsystem(unreal.StaticMeshEditorSubsystem).set_nanite_settings(mesh, settings, True)
     except Exception:
         mesh.set_editor_property("nanite_settings", settings)
+    # Kollision: Dreiecksnetz direkt verwenden (Treppen, Wände, Zug begehbar bzw. blockierend)
+    body = mesh.get_editor_property("body_setup")
+    if body is not None:
+        body.set_editor_property("collision_trace_flag", unreal.CollisionTraceFlag.CTF_USE_COMPLEX_AS_SIMPLE)
+    else:
+        unreal.log_warning("%s: kein BodySetup fuer Kollision" % name)
     box = mesh.get_bounding_box()
     unreal.log("MESHINFO %s min=(%.0f %.0f %.0f) max=(%.0f %.0f %.0f) nanite=%s" % (
         name, box.min.x, box.min.y, box.min.z, box.max.x, box.max.y, box.max.z, name not in NO_NANITE))
@@ -71,6 +77,12 @@ def main():
             names.append(os.path.splitext(f)[0])
     for n in names:
         configure(n)
+    # Nicht mehr erzeugte Meshes entfernen
+    for path in EAL.list_assets(DST, recursive=False):
+        base = path.split("/")[-1].split(".")[0]
+        if base.startswith("SM_") and base not in names:
+            EAL.delete_asset(path)
+            unreal.log("Veraltetes Mesh entfernt: " + base)
     # Von einem Import automatisch angelegte Materialien im Mesh-Ordner entfernen
     for path in EAL.list_assets(DST, recursive=True):
         asset = unreal.load_asset(path)

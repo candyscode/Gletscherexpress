@@ -33,6 +33,9 @@ public:
 	virtual FVector2D ComputeDesiredSize(float LayoutScaleMultiplier) const override;
 	virtual FReply OnMouseButtonDown(const FGeometry& MyGeometry, const FPointerEvent& MouseEvent) override;
 
+	/** Tippen auf das Panel in Basiskoordinaten (1280 x 800), z. B. vom 3D-Bildschirm im Fahrstand. */
+	void ClickAt(const FVector2f& BasePos);
+
 	static constexpr float BaseWidth = 1280.0f;
 	static constexpr float BaseHeight = 800.0f;
 

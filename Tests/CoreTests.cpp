@@ -339,7 +339,13 @@ void TestEnergyAndPanel()
 	Expect(sim.GetChargingRailVoltage() == 0.0, "keine Ladeschiene während der Fahrt");
 	Expect(sim.GetDriveTorquePercent() > 50.0, Fmt("Drehmoment bergwärts positiv (%.0f %%)", sim.GetDriveTorquePercent()));
 	Expect(sim.GetDriveTorquePercent() < 260.0, "Drehmoment unter 260 %");
+	sim.PopEvents();
 	sim.Announce(Announcement::Tueren);
+	{
+		const std::vector<SimEvent> ev = sim.PopEvents();
+		Expect(ev.size() == 1 && ev[0] == SimEvent::DurchsageTueren, "Ereignis Durchsage");
+		Expect(sim.PopEvents().empty(), "Ereignisliste nach Abholen leer");
+	}
 	Expect(sim.GetFaults().Log().back().Text.find("Durchsage") != std::string::npos, "Durchsage im Protokoll");
 }
 

@@ -1,0 +1,174 @@
+# Erzeugt die Geräusche des Simulators synthetisch (nur Python-Standardbibliothek) nach SourceArt/Sounds.
+# Aufruf: python Scripts/make_sounds.py
+import math
+import os
+import random
+import struct
+import wave
+
+RATE = 44100
+OUT = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "SourceArt", "Sounds")
+random.seed(7)
+
+
+def write(name, samples):
+    os.makedirs(OUT, exist_ok=True)
+    peak = max(1e-9, max(abs(s) for s in samples))
+    scale = 0.85 / peak
+    path = os.path.join(OUT, "SW_%s.wav" % name)
+    with wave.open(path, "wb") as w:
+        w.setnchannels(1)
+        w.setsampwidth(2)
+        w.setframerate(RATE)
+        w.writeframes(b"".join(struct.pack("<h", int(max(-1.0, min(1.0, s * scale)) * 32767)) for s in samples))
+    print("geschrieben:", path)
+
+
+def lowpass(x, cutoff):
+    a = 1.0 - math.exp(-2.0 * math.pi * cutoff / RATE)
+    y, out = 0.0, []
+    for v in x:
+        y += a * (v - y)
+        out.append(y)
+    return out
+
+
+def noise(n):
+    return [random.uniform(-1.0, 1.0) for _ in range(n)]
+
+
+def loop_seamless(x, fade=0.3):
+    """Schleife ohne Knacks: Ende weich in den Anfang überblenden."""
+    nf = int(fade * RATE)
+    body = x[:-nf]
+    tail = x[-nf:]
+    for i in range(nf):
+        t = i / nf
+        body[i] = body[i] * t + tail[i] * (1.0 - t)
+    return body
+
+
+def rolling():
+    n = int(6.3 * RATE)
+    rumble = lowpass(lowpass(noise(n), 140.0), 140.0)
+    hiss = lowpass(noise(n), 2200.0)
+    out = []
+    for i in range(n):
+        t = i / RATE
+        thump = 0.0
+        ph = (t % 0.9) / 0.9        # Seilrollen/Schienenstöße
+        if ph < 0.06:
+            thump = math.sin(2 * math.pi * 55 * t) * (1.0 - ph / 0.06)
+        tone = 0.25 * math.sin(2 * math.pi * 92 * t) + 0.12 * math.sin(2 * math.pi * 184 * t)
+        out.append(2.2 * rumble[i] + 0.08 * hiss[i] + 0.6 * thump + tone * 0.5)
+    return loop_seamless(out)
+
+
+def hum():
+    n = int(4.3 * RATE)
+    nz = lowpass(noise(n), 400.0)
+    out = []
+    for i in range(n):
+        t = i / RATE
+        mod = 1.0 + 0.08 * math.sin(2 * math.pi * 0.7 * t)
+        v = (0.6 * math.sin(2 * math.pi * 50 * t) + 0.35 * math.sin(2 * math.pi * 100 * t)
+             + 0.2 * math.sin(2 * math.pi * 150 * t) + 0.12 * math.sin(2 * math.pi * 620 * t)
+             + 0.05 * math.sin(2 * math.pi * 1240 * t))
+        out.append(v * mod + 0.6 * nz[i])
+    return loop_seamless(out)
+
+
+def tone(freq, dur, decay, harmonics=((1, 1.0), (2, 0.35), (3, 0.15), (4.2, 0.08))):
+    n = int(dur * RATE)
+    return [sum(a * math.sin(2 * math.pi * freq * h * i / RATE) for h, a in harmonics) * math.exp(-i / RATE / decay)
+            * min(1.0, i / 200.0) for i in range(n)]
+
+
+def chime():
+    a = tone(784.0, 1.6, 0.55)
+    b = tone(659.3, 1.8, 0.6)
+    off = int(0.45 * RATE)
+    out = [0.0] * (off + len(b))
+    for i, v in enumerate(a):
+        out[i] += v
+    for i, v in enumerate(b):
+        out[off + i] += v
+    return out
+
+
+def door_motor():
+    n = int(2.2 * RATE)
+    nz = lowpass(noise(n), 900.0)
+    out = []
+    for i in range(n):
+        t = i / RATE
+        env = min(1.0, t / 0.2) * (1.0 if t < 1.7 else max(0.0, 1.0 - (t - 1.7) / 0.3))
+        whine = math.sin(2 * math.pi * (180 + 60 * t) * t)
+        thunk = 0.0
+        if t > 1.75:
+            thunk = math.sin(2 * math.pi * 70 * (t - 1.75)) * math.exp(-(t - 1.75) / 0.08) * 2.0
+        out.append(env * (0.5 * nz[i] * 3 + 0.25 * whine) + thunk)
+    return out
+
+
+def gate_beep():
+    out = []
+    for k in range(3):
+        out += [math.sin(2 * math.pi * 1800 * i / RATE) * min(1.0, i / 100.0) for i in range(int(0.14 * RATE))]
+        out += [0.0] * int(0.12 * RATE)
+    return out
+
+
+def brake():
+    n = int(1.8 * RATE)
+    nz = lowpass(noise(n), 5000.0)
+    out = []
+    for i in range(n):
+        t = i / RATE
+        thud = math.sin(2 * math.pi * 48 * t) * math.exp(-t / 0.18) * 2.5
+        hiss = nz[i] * math.exp(-t / 0.7) * 1.2
+        out.append(thud + hiss)
+    return out
+
+
+def alarm():
+    out = []
+    for k in range(8):
+        f = 960.0 if k % 2 == 0 else 770.0
+        out += [0.7 * math.sin(2 * math.pi * f * i / RATE) + 0.2 * math.sin(2 * math.pi * 3 * f * i / RATE)
+                for i in range(int(0.25 * RATE))]
+    return out
+
+
+def click():
+    n = int(0.03 * RATE)
+    return [math.exp(-i / 90.0) * random.uniform(-1, 1) + 0.6 * math.sin(2 * math.pi * 2400 * i / RATE) * math.exp(-i / 60.0)
+            for i in range(n)]
+
+
+def horn():
+    n = int(1.6 * RATE)
+    out = []
+    for i in range(n):
+        t = i / RATE
+        env = min(1.0, t / 0.05) * min(1.0, (1.6 - t) / 0.15)
+        v = 0.0
+        for f in (370.0, 466.2):
+            v += sum(a * math.sin(2 * math.pi * f * h * t) for h, a in ((1, 1.0), (2, 0.5), (3, 0.3), (4, 0.15)))
+        out.append(v * env)
+    return out
+
+
+def main():
+    write("Rolling", rolling())
+    write("Hum", hum())
+    write("Chime", chime())
+    write("DoorMotor", door_motor())
+    write("GateBeep", gate_beep())
+    write("Brake", brake())
+    write("Alarm", alarm())
+    write("Click", click())
+    write("Horn", horn())
+
+
+main()

@@ -86,6 +86,22 @@ constexpr int Umrichter = 601;
 constexpr int Prellbock = 901;
 } // namespace FaultCode
 
+// Ereignisse für Ton und Animation (werden von der Darstellung abgeholt)
+enum class SimEvent
+{
+	TuerenOeffnen,
+	TuerenSchliessen,
+	Abfahrtssignal,
+	Abfahrt,
+	AnkunftBerg,
+	AnkunftTal,
+	Sicherheitsbremse,
+	Schienenbremse,
+	NotHalt,
+	DurchsageTueren,
+	DurchsageStoerung
+};
+
 enum class Announcement
 {
 	Tueren,

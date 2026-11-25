@@ -29,3 +29,6 @@ SourceArt/Textures/
 
 # Generierte FBX/Vorschauen (per Scriptsuild_art.ps1 neu erzeugbar)
 SourceArt/Meshes/
+
+# Generierte Töne (Scripts\make_sounds.py, make_announcements.ps1)
+SourceArt/Sounds/

@@ -320,6 +320,7 @@ void FunicularSim::PressStart()
 			Phase = AutoPhase::Abfahrtssignal;
 			PhaseTimer = P.DepartureWarnTime;
 			Info("Abfahrtssignal");
+			Events.push_back(SimEvent::Abfahrtssignal);
 		}
 		return;
 	}
@@ -356,6 +357,10 @@ void FunicularSim::PressHalt()
 void FunicularSim::ToggleNotHalt()
 {
 	NotHaltPressed = !NotHaltPressed;
+	if (NotHaltPressed)
+	{
+		Events.push_back(SimEvent::NotHalt);
+	}
 	if (!NotHaltPressed)
 	{
 		Info("Not-Halt entriegelt");
@@ -414,6 +419,7 @@ void FunicularSim::DoorsOpen()
 		CommandOpen(station.PlatformDoor);
 	}
 	Info("Türen öffnen");
+	Events.push_back(SimEvent::TuerenOeffnen);
 }
 
 void FunicularSim::DoorsClose()
@@ -432,6 +438,7 @@ void FunicularSim::DoorsClose()
 	if (any)
 	{
 		Info("Türen schließen");
+		Events.push_back(SimEvent::TuerenSchliessen);
 	}
 }
 
@@ -488,6 +495,14 @@ void FunicularSim::SetTrainingFault(TrainingFault fault, bool active)
 void FunicularSim::Announce(Announcement kind)
 {
 	Info(ToText(kind));
+	Events.push_back(kind == Announcement::Tueren ? SimEvent::DurchsageTueren : SimEvent::DurchsageStoerung);
+}
+
+std::vector<SimEvent> FunicularSim::PopEvents()
+{
+	std::vector<SimEvent> out;
+	out.swap(Events);
+	return out;
 }
 
 double FunicularSim::GetChargingRailVoltage() const
@@ -560,6 +575,7 @@ void FunicularSim::BeginTrip()
 		Phase = AutoPhase::Fahrt;
 	}
 	Info(std::string(ToText(Dir)) + " gestartet (" + ToText(CurrentMode) + ")");
+	Events.push_back(SimEvent::Abfahrt);
 }
 
 void FunicularSim::BeginStop()
@@ -583,6 +599,7 @@ void FunicularSim::FinishStop()
 		std::snprintf(buffer, sizeof(buffer), "Zug 1 in Station %s, Fahrzeit %.0f s, Haltegenauigkeit %.2f m",
 			Dir == Direction::Berg ? "Berg" : "Tal", TripTime, DistanceToGo(S, Dir));
 		Info(buffer);
+		Events.push_back(Dir == Direction::Berg ? SimEvent::AnkunftBerg : SimEvent::AnkunftTal);
 		Dir = Opposite(Dir);
 		if (CurrentMode == Mode::Automatik && AutoRunning)
 		{
@@ -632,12 +649,17 @@ void FunicularSim::React(int code)
 		break;
 	case Reaction::Schienenbremse:
 		TrackBrakeTripped = true;
+		Events.push_back(SimEvent::Schienenbremse);
 		for (TrainState& train : Trains)
 		{
 			train.TrackBrake.Commanded = true;
 		}
 		[[fallthrough]];
 	case Reaction::Sicherheitsbremse:
+		if (!SafetyTripped)
+		{
+			Events.push_back(SimEvent::Sicherheitsbremse);
+		}
 		SafetyTripped = true;
 		SafetyBrake.Commanded = true;
 		DriveOn = false;
@@ -773,6 +795,7 @@ void FunicularSim::UpdateAutomatic(double h)
 			Phase = AutoPhase::Abfahrtssignal;
 			PhaseTimer = P.DepartureWarnTime;
 			Info("Abfahrtssignal");
+			Events.push_back(SimEvent::Abfahrtssignal);
 		}
 		else if (Hint.empty() || Time - HintTime > 10.0)
 		{

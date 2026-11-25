@@ -1,12 +1,19 @@
 #include "Game/GEPlayerController.h"
 
+#include "Camera/CameraComponent.h"
+#include "CollisionQueryParams.h"
 #include "Engine/Engine.h"
 #include "Engine/GameViewportClient.h"
+#include "Engine/HitResult.h"
+#include "Engine/World.h"
 #include "EngineUtils.h"
 #include "Framework/Application/SlateApplication.h"
 #include "Game/GEControlPanel.h"
+#include "Game/GEFlyPawn.h"
 #include "Game/GEFreyPanel.h"
 #include "Game/GERailwayActor.h"
+#include "Game/GEWalker.h"
+#include "GameFramework/CharacterMovementComponent.h"
 #include "InputCoreTypes.h"
 #include "Widgets/Layout/SBorder.h"
 #include "Widgets/Layout/SBox.h"
@@ -40,17 +47,6 @@ AGERailwayActor* AGEPlayerController::FindOrSpawnRailway()
 	Params.SpawnCollisionHandlingOverride = ESpawnActorCollisionHandlingMethod::AlwaysSpawn;
 	Railway = World->SpawnActor<AGERailwayActor>(FVector::ZeroVector, FRotator::ZeroRotator, Params);
 	return Railway.Get();
-}
-
-void AGEPlayerController::OnPossess(APawn* InPawn)
-{
-	Super::OnPossess(InPawn);
-	if (AGERailwayActor* Rail = FindOrSpawnRailway())
-	{
-		const FTransform View = Rail->GetDefaultViewpoint();
-		InPawn->SetActorLocation(View.GetLocation());
-		SetControlRotation(View.Rotator());
-	}
 }
 
 void AGEPlayerController::BeginPlay()
@@ -114,14 +110,23 @@ void AGEPlayerController::BeginPlay()
 					SNew(STextBlock)
 					.Font(HelpFont)
 					.ColorAndOpacity(FLinearColor(0.9f, 0.9f, 0.9f))
-					.Text_Lambda([WeakThis]()
-					{
-						FText Cam = WeakThis.IsValid() ? WeakThis->GetCameraName() : FText::GetEmpty();
-						return FText::Format(NSLOCTEXT("GE", "Help",
-							"Ansicht: {0}   [C] wechseln   [Tab] Pult ein/aus   [F] FREY-Panel\n"
-							"Rechte Maustaste oder Pfeiltasten: umsehen   WASD/QE: fliegen   Umschalt: schnell   Mausrad: Tempo"), Cam);
-					})
+					.Text_Lambda([WeakThis]() { return WeakThis.IsValid() ? WeakThis->GetHelpText() : FText::GetEmpty(); })
 				]
+			]
+			+ SOverlay::Slot()
+			.HAlign(HAlign_Center)
+			.VAlign(VAlign_Center)
+			.Padding(FMargin(0.0f, 0.0f, 560.0f, 0.0f))
+			[
+				// Fadenkreuz zu Fuß
+				SNew(STextBlock)
+				.Text(FText::FromString(TEXT("+")))
+				.Font(FCoreStyle::GetDefaultFontStyle("Regular", 14))
+				.ColorAndOpacity(FLinearColor(1.0f, 1.0f, 1.0f, 0.6f))
+				.Visibility_Lambda([WeakThis]()
+				{
+					return WeakThis.IsValid() && WeakThis->ViewMode == EViewMode::Walk ? EVisibility::HitTestInvisible : EVisibility::Collapsed;
+				})
 			];
 		GEngine->GameViewport->AddViewportWidgetContent(RootWidget.ToSharedRef(), 10);
 	}
@@ -157,34 +162,115 @@ void AGEPlayerController::ToggleFreyPanel()
 	}
 }
 
-void AGEPlayerController::CycleCamera()
+void AGEPlayerController::SetViewMode(EViewMode NewMode)
 {
 	AGERailwayActor* Rail = Railway.Get();
-	CameraMode = (CameraMode + 1) % 3;
-	if (CameraMode == 0 || !Rail)
+	AGEWalker* W = Walker.Get();
+	ViewMode = NewMode;
+	switch (NewMode)
 	{
-		CameraMode = 0;
+	case EViewMode::Walk:
 		if (Rail)
 		{
 			Rail->SetCabTrain(-1);
 		}
-		SetViewTargetWithBlend(GetPawn(), 0.0f);
-		return;
+		if (W && GetPawn() != W)
+		{
+			Possess(W);
+		}
+		SetViewTargetWithBlend(W ? static_cast<AActor*>(W) : GetPawn(), 0.0f);
+		break;
+	case EViewMode::Fly:
+	{
+		if (Rail)
+		{
+			Rail->SetCabTrain(-1);
+		}
+		const FVector Eye = W ? W->Camera->GetComponentLocation() : GetPawn() ? GetPawn()->GetActorLocation() : FVector::ZeroVector;
+		const FRotator Rot = GetControlRotation();
+		if (!FlyPawn.IsValid())
+		{
+			FActorSpawnParameters Params;
+			Params.SpawnCollisionHandlingOverride = ESpawnActorCollisionHandlingMethod::AlwaysSpawn;
+			FlyPawn = GetWorld()->SpawnActor<AGEFlyPawn>(Eye, Rot, Params);
+		}
+		if (FlyPawn.IsValid())
+		{
+			FlyPawn->SetActorLocation(Eye);
+			Possess(FlyPawn.Get());
+			SetControlRotation(Rot);
+			SetViewTargetWithBlend(FlyPawn.Get(), 0.0f);
+		}
+		break;
 	}
-	Rail->SetCabTrain(CameraMode - 1);
-	SetViewTargetWithBlend(Rail, 0.0f);
+	case EViewMode::Cab1:
+	case EViewMode::Cab2:
+		if (Rail)
+		{
+			Rail->SetCabTrain(NewMode == EViewMode::Cab1 ? 0 : 1);
+			SetViewTargetWithBlend(Rail, 0.0f);
+		}
+		break;
+	}
+}
+
+void AGEPlayerController::CycleCamera()
+{
+	switch (ViewMode)
+	{
+	case EViewMode::Walk: SetViewMode(EViewMode::Fly); break;
+	case EViewMode::Fly: SetViewMode(EViewMode::Cab1); break;
+	case EViewMode::Cab1: SetViewMode(EViewMode::Cab2); break;
+	default: SetViewMode(EViewMode::Walk); break;
+	}
+}
+
+void AGEPlayerController::EnterCab(int32 Train)
+{
+	SetViewMode(Train == 0 ? EViewMode::Cab1 : EViewMode::Cab2);
+}
+
+void AGEPlayerController::ExitCab()
+{
+	AGERailwayActor* Rail = Railway.Get();
+	AGEWalker* W = Walker.Get();
+	if (Rail && W)
+	{
+		const int32 Train = ViewMode == EViewMode::Cab1 ? 0 : 1;
+		W->TeleportTo(Rail->GetCabExitPoint(Train), W->GetActorRotation());
+	}
+	SetViewMode(EViewMode::Walk);
 }
 
 FText AGEPlayerController::GetCameraName() const
 {
-	switch (CameraMode)
+	switch (ViewMode)
 	{
-	case 1:
-		return NSLOCTEXT("GE", "CamCab1", "Fahrstand Zug 1");
-	case 2:
-		return NSLOCTEXT("GE", "CamCab2", "Fahrstand Zug 2");
+	case EViewMode::Fly: return NSLOCTEXT("GE", "CamFree", "Freie Kamera");
+	case EViewMode::Cab1: return NSLOCTEXT("GE", "CamCab1", "Fahrstand Zug 1");
+	case EViewMode::Cab2: return NSLOCTEXT("GE", "CamCab2", "Fahrstand Zug 2");
+	default: return NSLOCTEXT("GE", "CamWalk", "Zu Fuß");
+	}
+}
+
+FText AGEPlayerController::GetHelpText() const
+{
+	const FText Cam = GetCameraName();
+	switch (ViewMode)
+	{
+	case EViewMode::Walk:
+		return FText::Format(NSLOCTEXT("GE", "HelpWalk",
+			"Ansicht: {0}   [C] wechseln   [Tab] Pult   [F] FREY-Panel   Untergrund: {1}\n"
+			"WASD gehen   Umschalt rennen   Leertaste springen   Maus rechts/Pfeile umsehen   [E] an der Fahrertür: Fahrstand"),
+			Cam, FText::FromString(FloorName));
+	case EViewMode::Fly:
+		return FText::Format(NSLOCTEXT("GE", "HelpFly",
+			"Ansicht: {0}   [C] wechseln   [Tab] Pult   [F] FREY-Panel\n"
+			"WASD/QE fliegen   Umschalt schnell   Mausrad Tempo   Maus rechts/Pfeile umsehen"), Cam);
 	default:
-		return NSLOCTEXT("GE", "CamFree", "Freie Kamera");
+		return FText::Format(NSLOCTEXT("GE", "HelpCab",
+			"Ansicht: {0}   [C] wechseln   [E] aussteigen   [Tab] Pult   [F] FREY-Panel\n"
+			"Linksklick: Taster, Schalter und Touchpanel bedienen   W/S Fahrhebel   X Fahrhebel 0   Maus rechts/Pfeile umsehen"), Cam);
 	}
 }
 
@@ -192,13 +278,19 @@ void AGEPlayerController::PlayerTick(float DeltaTime)
 {
 	Super::PlayerTick(DeltaTime);
 
-	// Startansicht erst nach dem Spawn setzen (GameMode überschreibt die Drehung beim Neustart des Spielers)
-	if (!bAppliedDefaultView && GetPawn() && Railway.IsValid())
+	// Spielfigur nach dem Spawn auf den Bahnsteig stellen und nach dem Zug ticken lassen (fährt auf dem Wagenboden mit)
+	if (!bPlacedWalker && Railway.IsValid())
 	{
-		bAppliedDefaultView = true;
-		const FTransform View = Railway->GetDefaultViewpoint();
-		GetPawn()->SetActorLocation(View.GetLocation());
-		SetControlRotation(View.Rotator());
+		if (AGEWalker* W = Cast<AGEWalker>(GetPawn()))
+		{
+			bPlacedWalker = true;
+			Walker = W;
+			const FTransform Start = Railway->GetWalkStart();
+			W->TeleportTo(Start.GetLocation(), Start.Rotator());
+			SetControlRotation(Start.Rotator());
+			W->AddTickPrerequisiteActor(Railway.Get());
+			W->GetCharacterMovement()->PrimaryComponentTick.AddPrerequisite(Railway.Get(), Railway->PrimaryActorTick);
+		}
 	}
 
 	if (WasInputKeyJustPressed(EKeys::C))
@@ -213,6 +305,105 @@ void AGEPlayerController::PlayerTick(float DeltaTime)
 	{
 		ToggleFreyPanel();
 	}
+
+	float MouseDx = 0.0f;
+	float MouseDy = 0.0f;
+	GetInputMouseDelta(MouseDx, MouseDy);
+	bool bLook = IsInputKeyDown(EKeys::RightMouseButton);
+	const float KeyTurn = 70.0f * DeltaTime;
+	if (IsInputKeyDown(EKeys::Left)) { MouseDx -= KeyTurn; bLook = true; }
+	if (IsInputKeyDown(EKeys::Right)) { MouseDx += KeyTurn; bLook = true; }
+	if (IsInputKeyDown(EKeys::Up)) { MouseDy += KeyTurn; bLook = true; }
+	if (IsInputKeyDown(EKeys::Down)) { MouseDy -= KeyTurn; bLook = true; }
+
+	switch (ViewMode)
+	{
+	case EViewMode::Walk: TickWalk(DeltaTime, MouseDx, MouseDy, bLook); break;
+	case EViewMode::Fly: TickFly(DeltaTime, MouseDx, MouseDy, bLook); break;
+	default: TickCab(DeltaTime, MouseDx, MouseDy, bLook); break;
+	}
+}
+
+void AGEPlayerController::TickWalk(float DeltaTime, float LookDx, float LookDy, bool bLook)
+{
+	if (bLook)
+	{
+		FRotator Rot = GetControlRotation();
+		Rot.Yaw += LookDx;
+		Rot.Pitch = FMath::ClampAngle(Rot.Pitch + LookDy, -85.0f, 85.0f);
+		SetControlRotation(Rot);
+	}
+	AGEWalker* W = Walker.Get();
+	if (!W)
+	{
+		return;
+	}
+	// Mitfahren auf dem Wagenboden: Figur folgt der Bewegung des Zugkörpers, auf dem sie steht
+	UCharacterMovementComponent* Move = W->GetCharacterMovement();
+	UPrimitiveComponent* Floor = Move->CurrentFloor.bBlockingHit ? Move->CurrentFloor.HitResult.GetComponent() : nullptr;
+	UPrimitiveComponent* TrainBody = nullptr;
+	if (Floor && Railway.IsValid())
+	{
+		for (int32 T = 0; T < 2; ++T)
+		{
+			UPrimitiveComponent* Body = Railway->GetTrainBody(T);
+			if (Body && (Floor == Body || Floor->IsAttachedTo(Body)))
+			{
+				TrainBody = Body;
+			}
+		}
+	}
+	FloorName = Floor ? Floor->GetName() : FString(TEXT("-"));
+	{
+		static double LastLog = 0.0;
+		const double Now = GetWorld()->GetTimeSeconds();
+		if (Now - LastLog > 0.5)
+		{
+			LastLog = Now;
+			const UPrimitiveComponent* BaseComp = W->GetMovementBase();
+			UE_LOG(LogTemp, Log, TEXT("GEWalk: Boden=%s Basis=%s Pos=%s Mode=%d"), *FloorName,
+				BaseComp ? *BaseComp->GetName() : TEXT("-"), *W->GetActorLocation().ToString(),
+				static_cast<int32>(Move->MovementMode));
+		}
+	}
+	if (TrainBody)
+	{
+		const FTransform Now = TrainBody->GetComponentTransform();
+		if (RideBase.Get() == TrainBody && W->GetMovementBase() != TrainBody)
+		{
+			const FVector Local = RideBaseLast.InverseTransformPosition(W->GetActorLocation());
+			const FVector NewPos = Now.TransformPosition(Local);
+			W->SetActorLocation(NewPos, false, nullptr, ETeleportType::TeleportPhysics);
+		}
+		RideBase = TrainBody;
+		RideBaseLast = Now;
+	}
+	else
+	{
+		RideBase.Reset();
+	}
+	const FRotator Yaw(0.0f, GetControlRotation().Yaw, 0.0f);
+	const FVector Forward = Yaw.Vector();
+	const FVector Right = FRotationMatrix(Yaw).GetUnitAxis(EAxis::Y);
+	if (IsInputKeyDown(EKeys::W)) { W->AddMovementInput(Forward, 1.0f); }
+	if (IsInputKeyDown(EKeys::S)) { W->AddMovementInput(Forward, -1.0f); }
+	if (IsInputKeyDown(EKeys::D)) { W->AddMovementInput(Right, 1.0f); }
+	if (IsInputKeyDown(EKeys::A)) { W->AddMovementInput(Right, -1.0f); }
+	W->SetRunning(IsInputKeyDown(EKeys::LeftShift) || IsInputKeyDown(EKeys::RightShift));
+	if (WasInputKeyJustPressed(EKeys::SpaceBar))
+	{
+		W->Jump();
+	}
+	int32 Train = -1;
+	if (WasInputKeyJustPressed(EKeys::E) && Railway.IsValid() && Railway->FindNearbyCab(W->GetActorLocation(), Train))
+	{
+		EnterCab(Train);
+	}
+	(void)DeltaTime;
+}
+
+void AGEPlayerController::TickFly(float DeltaTime, float LookDx, float LookDy, bool bLook)
+{
 	if (WasInputKeyJustPressed(EKeys::MouseScrollUp))
 	{
 		FlySpeed = FMath::Min(FlySpeed * 1.25f, 20000.0f);
@@ -221,36 +412,13 @@ void AGEPlayerController::PlayerTick(float DeltaTime)
 	{
 		FlySpeed = FMath::Max(FlySpeed / 1.25f, 100.0f);
 	}
-
-	float MouseDx = 0.0f;
-	float MouseDy = 0.0f;
-	GetInputMouseDelta(MouseDx, MouseDy);
-	bool bLook = IsInputKeyDown(EKeys::RightMouseButton);
-	const float Sensitivity = 1.0f;
-	// Pfeiltasten: umsehen ohne Maus
-	const float KeyTurn = 70.0f * DeltaTime;
-	if (IsInputKeyDown(EKeys::Left)) { MouseDx -= KeyTurn; bLook = true; }
-	if (IsInputKeyDown(EKeys::Right)) { MouseDx += KeyTurn; bLook = true; }
-	if (IsInputKeyDown(EKeys::Up)) { MouseDy += KeyTurn; bLook = true; }
-	if (IsInputKeyDown(EKeys::Down)) { MouseDy -= KeyTurn; bLook = true; }
-
-	if (CameraMode != 0)
-	{
-		if (bLook && Railway.IsValid())
-		{
-			Railway->AddCabLook(MouseDx * Sensitivity, MouseDy * Sensitivity);
-		}
-		return;
-	}
-
 	if (bLook)
 	{
 		FRotator Rot = GetControlRotation();
-		Rot.Yaw += MouseDx * Sensitivity;
-		Rot.Pitch = FMath::ClampAngle(Rot.Pitch + MouseDy * Sensitivity, -89.0f, 89.0f);
+		Rot.Yaw += LookDx;
+		Rot.Pitch = FMath::ClampAngle(Rot.Pitch + LookDy, -89.0f, 89.0f);
 		SetControlRotation(Rot);
 	}
-
 	APawn* MyPawn = GetPawn();
 	if (!MyPawn)
 	{
@@ -270,5 +438,52 @@ void AGEPlayerController::PlayerTick(float DeltaTime)
 	{
 		const bool bFast = IsInputKeyDown(EKeys::LeftShift) || IsInputKeyDown(EKeys::RightShift);
 		MyPawn->AddActorWorldOffset(Move.GetSafeNormal() * FlySpeed * (bFast ? 6.0f : 1.0f) * DeltaTime);
+	}
+}
+
+void AGEPlayerController::TickCab(float DeltaTime, float LookDx, float LookDy, bool bLook)
+{
+	AGERailwayActor* Rail = Railway.Get();
+	if (!Rail)
+	{
+		return;
+	}
+	if (bLook)
+	{
+		Rail->AddCabLook(LookDx, LookDy);
+	}
+	// Fahrhebel per Tastatur
+	if (IsInputKeyDown(EKeys::W)) { Rail->AdjustLever(0.35f * DeltaTime); }
+	if (IsInputKeyDown(EKeys::S)) { Rail->AdjustLever(-0.35f * DeltaTime); }
+	if (WasInputKeyJustPressed(EKeys::X)) { Rail->AdjustLever(-1.0f); }
+	if (WasInputKeyJustPressed(EKeys::E))
+	{
+		ExitCab();
+		return;
+	}
+	// Klick auf Bedienelemente im 3D-Fahrstand
+	if (WasInputKeyJustPressed(EKeys::LeftMouseButton))
+	{
+		FVector Origin;
+		FVector Dir;
+		if (DeprojectMousePositionToWorld(Origin, Dir))
+		{
+			FCollisionQueryParams Params(TEXT("GECabClick"), true);
+			if (APawn* MyPawn = GetPawn())
+			{
+				Params.AddIgnoredActor(MyPawn);
+			}
+			if (Walker.IsValid())
+			{
+				Params.AddIgnoredActor(Walker.Get());
+			}
+			FHitResult Hit;
+			if (GetWorld()->LineTraceSingleByChannel(Hit, Origin, Origin + Dir * 300.0f, ECC_Visibility, Params))
+			{
+				const bool bHandled = Rail->HandleControlHit(Hit);
+				UE_LOG(LogTemp, Log, TEXT("GECab: Treffer %s (%s) Abstand %.0f cm"), Hit.GetComponent() ? *Hit.GetComponent()->GetName() : TEXT("-"),
+					bHandled ? TEXT("bedient") : TEXT("kein Bedienelement"), Hit.Distance);
+			}
+		}
 	}
 }

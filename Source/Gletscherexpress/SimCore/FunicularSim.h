@@ -71,6 +71,8 @@ public:
 	void SetPassengers(int train, int count);
 	void SetTrainingFault(TrainingFault fault, bool active);
 	void Announce(Announcement kind);
+	/** Liefert die seit dem letzten Aufruf aufgetretenen Ereignisse und leert die Liste. */
+	std::vector<SimEvent> PopEvents();
 
 	// --- Abfragen ---
 	const Params& GetParams() const { return P; }
@@ -195,6 +197,7 @@ private:
 	std::array<bool, static_cast<int>(TrainingFault::Count)> TrainingFaults{};
 
 	std::vector<CurveSample> TripSamples;
+	std::vector<SimEvent> Events;
 	std::string Hint;
 };
 } // namespace gex

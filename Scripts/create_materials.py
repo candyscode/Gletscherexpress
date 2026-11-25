@@ -232,6 +232,70 @@ def build_glass():
     return mat
 
 
+def build_whitewash():
+    """Fels mit weichen Kalk-/Spritzbetonflecken: weltfestes Rauschen mischt Fels- und Putztextur."""
+    mat = new_material("M_RockWhitewash")
+    if mat is None:
+        return unreal.load_asset(MAT_DST + "/M_RockWhitewash")
+    uv = MEL.create_material_expression(mat, unreal.MaterialExpressionTextureCoordinate, -1600, 0)
+    uvs = multiply(mat, uv, "", scalar(mat, "Tiling", 0.25, -1600, 120), "", -1400, 60)
+
+    def sampler(name, texname, y, kind=None):
+        e = MEL.create_material_expression(mat, unreal.MaterialExpressionTextureSampleParameter2D, -1150, y)
+        e.set_editor_property("parameter_name", name)
+        if kind:
+            e.set_editor_property("sampler_type", kind)
+        e.set_editor_property("texture", tex(texname))
+        MEL.connect_material_expressions(uvs, "", e, "UVs")
+        return e
+
+    lin = unreal.MaterialSamplerType.SAMPLERTYPE_LINEAR_COLOR
+    rock_c = sampler("RockColor", "T_rock_wall_10_diff", -500)
+    rock_n = sampler("RockNormal", "T_rock_wall_10_nor", -250, unreal.MaterialSamplerType.SAMPLERTYPE_NORMAL)
+    rock_a = sampler("RockARM", "T_rock_wall_10_arm", 0, lin)
+    lime_c = sampler("LimeColor", "T_white_plaster_rough_01_diff", 250)
+    lime_a = sampler("LimeARM", "T_white_plaster_rough_01_arm", 500, lin)
+
+    noise = MEL.create_material_expression(mat, unreal.MaterialExpressionNoise, -1150, 760)
+    noise.set_editor_property("scale", 0.0045)
+    noise.set_editor_property("levels", 5)
+    noise.set_editor_property("output_min", 0.0)
+    noise.set_editor_property("output_max", 1.0)
+    sub = MEL.create_material_expression(mat, unreal.MaterialExpressionSubtract, -900, 760)
+    MEL.connect_material_expressions(noise, "", sub, "A")
+    MEL.connect_material_expressions(scalar(mat, "Threshold", 0.62, -1150, 900), "", sub, "B")
+    sharp = multiply(mat, sub, "", scalar(mat, "Sharpness", 5.0, -900, 900), "", -700, 800)
+    mask = MEL.create_material_expression(mat, unreal.MaterialExpressionSaturate, -520, 800)
+    MEL.connect_material_expressions(sharp, "", mask, "")
+
+    def lerp(a, a_out, b2, b_out, y):
+        e = MEL.create_material_expression(mat, unreal.MaterialExpressionLinearInterpolate, -300, y)
+        MEL.connect_material_expressions(a, a_out, e, "A")
+        MEL.connect_material_expressions(b2, b_out, e, "B")
+        MEL.connect_material_expressions(mask, "", e, "Alpha")
+        return e
+
+    rock_tinted = multiply(mat, rock_c, "RGB", vector(mat, "RockTint", (0.95, 0.92, 0.88, 1), -900, -600), "", -700, -520)
+    lime_tinted = multiply(mat, lime_c, "RGB", vector(mat, "LimeTint", (1.0, 1.0, 0.97, 1), -900, 200), "", -700, 260)
+    base = lerp(rock_tinted, "", lime_tinted, "", -400)
+    MEL.connect_material_property(base, "", unreal.MaterialProperty.MP_BASE_COLOR)
+    arm = lerp(rock_a, "RGB", lime_a, "RGB", 0)
+    rough = MEL.create_material_expression(mat, unreal.MaterialExpressionComponentMask, -100, 0)
+    rough.set_editor_property("g", True)
+    MEL.connect_material_expressions(arm, "", rough, "")
+    MEL.connect_material_property(rough, "", unreal.MaterialProperty.MP_ROUGHNESS)
+    ao = MEL.create_material_expression(mat, unreal.MaterialExpressionComponentMask, -100, 120)
+    ao.set_editor_property("r", True)
+    MEL.connect_material_expressions(arm, "", ao, "")
+    MEL.connect_material_property(ao, "", unreal.MaterialProperty.MP_AMBIENT_OCCLUSION)
+    flat = MEL.create_material_expression(mat, unreal.MaterialExpressionConstant3Vector, -700, -200)
+    flat.set_editor_property("constant", unreal.LinearColor(0, 0, 1, 1))
+    nrm = lerp(rock_n, "RGB", flat, "", -250)
+    MEL.connect_material_property(nrm, "", unreal.MaterialProperty.MP_NORMAL)
+    finish(mat)
+    return mat
+
+
 def build_screen():
     """Bildschirm: Render-Target als Selbstleuchten, schwarze glatte Oberfläche (spiegelt etwas)."""
     mat = new_material("M_ScreenRT")
@@ -292,6 +356,7 @@ def main():
     build_carpaint()
     build_glass()
     build_screen()
+    build_whitewash()
 
     # Fels, Beton, Metall (Kachelung: 1/Größe der Textur in m)
     surface("MI_Rock", "rock_wall_10", 0.25, tint=(0.95, 0.92, 0.88, 1))
@@ -315,6 +380,12 @@ def main():
     solid("MI_Stainless", (0.75, 0.75, 0.74), metallic=1.0, roughness=0.18)
     solid("MI_Rubber", (0.03, 0.03, 0.03), roughness=0.8)
     solid("MI_Bogie", (0.06, 0.06, 0.065), metallic=0.6, roughness=0.55)
+    instance("MI_RockWhitewash", unreal.load_asset(MAT_DST + "/M_RockWhitewash"))
+    solid("MI_TrainRoof", (0.10, 0.105, 0.11), metallic=0.4, roughness=0.55, speckle=0.25)
+    solid("MI_DeskSpeckle", (0.60, 0.53, 0.44), roughness=0.6, speckle=0.75)
+    solid("MI_BrushedAlu", (0.66, 0.67, 0.69), metallic=0.35, roughness=0.38)
+    solid("MI_GatePedestal", (0.40, 0.41, 0.43), metallic=0.5, roughness=0.4)
+    solid("MI_LedRed", (1, 0.1, 0.08), emissive=(1.0, 0.06, 0.04), strength=30.0)
     solid("MI_TrainGrey", (0.16, 0.165, 0.175), metallic=0.65, roughness=0.32)
     solid("MI_WhiteLine", (0.85, 0.85, 0.85), roughness=0.35, emissive=(1, 1, 1), strength=0.15)
     solid("MI_LedWarm", (1, 0.9, 0.75), emissive=(1.0, 0.78, 0.5), strength=25.0)

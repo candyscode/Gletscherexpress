@@ -109,15 +109,19 @@ FReply SGEFreyPanel::OnMouseButtonDown(const FGeometry& MyGeometry, const FPoint
 	const float S = FMath::Min(Size.X / BaseWidth, Size.Y / BaseHeight);
 	const FVector2f Origin = (Size - FVector2f(BaseWidth, BaseHeight) * S) * 0.5f;
 	const FVector2f Local = FVector2f(MyGeometry.AbsoluteToLocal(MouseEvent.GetScreenSpacePosition()));
-	const FVector2f P = (Local - Origin) / S;
+	ClickAt((Local - Origin) / S);
+	return FReply::Handled();
+}
 
+void SGEFreyPanel::ClickAt(const FVector2f& P)
+{
 	for (int32 I = 0; I < GEFrey::NavCount; ++I)
 	{
 		const float Y = GEFrey::NavY + I * (GEFrey::NavH + GEFrey::NavGap);
 		if (P.X >= GEFrey::NavX && P.X <= GEFrey::NavX + GEFrey::NavW && P.Y >= Y && P.Y <= Y + GEFrey::NavH)
 		{
 			Page = I;
-			return FReply::Handled();
+			return;
 		}
 	}
 	if (Page == 0)
@@ -134,7 +138,6 @@ FReply SGEFreyPanel::OnMouseButtonDown(const FGeometry& MyGeometry, const FPoint
 			}
 		}
 	}
-	return FReply::Handled();
 }
 
 int32 SGEFreyPanel::OnPaint(const FPaintArgs& Args, const FGeometry& AllottedGeometry, const FSlateRect& MyCullingRect,

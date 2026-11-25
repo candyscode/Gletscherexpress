@@ -176,7 +176,7 @@ def build_stair():
 # Stationen
 # ---------------------------------------------------------------------------
 FLIGHT_W = 6.9
-STEP_ABOVE_RAIL = 0.95
+STEP_ABOVE_RAIL = 1.28
 
 
 def build_platform_flight():
@@ -206,24 +206,56 @@ def build_platform_flight():
 
 
 def build_gate():
-    b = gx.Builder("SM_PlatformGate")
-    b.box((0, 0, 0.52), (0.2, 0.2, 1.04), "MI_Stainless")
-    b.box((0, 0, 1.055), (0.21, 0.21, 0.03), "MI_LedGreen")
-    b.box((0, 0, 0.62), (0.205, 0.205, 0.012), "MI_LedGreen")
-    b.box((0.0, 0.14, 0.72), (0.12, 0.08, 0.36), "MI_Plaster")
-    b.cylinder((0, -0.06, 1.07), (0, -0.06, 3.6), 0.035, "MI_FrameBlack", segs=10)
-    # Rautengitter am Mast
-    for i in range(6):
-        za = 1.15 + i * 0.4
-        b.cylinder((0.0, -0.06, za), (0.28, -0.06, za + 0.2), 0.007, "MI_WhiteLine", segs=5, caps=False)
-        b.cylinder((0.28, -0.06, za + 0.2), (0.0, -0.06, za + 0.4), 0.007, "MI_WhiteLine", segs=5, caps=False)
+    """Bahnsteigsperre: grauer Sockel mit weißem Antriebskopf (zur Gleisseite), LED-Kopf separat."""
+    b = gx.Builder("SM_GatePedestal")
+    b.box((0, 0, 0.49), (0.24, 0.26, 0.98), "MI_GatePedestal")
+    b.box((0, 0.131, 0.49), (0.20, 0.004, 0.90), "MI_FrameBlack")          # Revisionsklappe
+    b.box((0, 0, 0.0075), (0.30, 0.32, 0.015), "MI_FrameBlack")
+    # Antriebskopf (weiße Kappe), schräg zur Schranke hin, Blender -Y = Gleisseite in Unreal
+    b.cylinder((-0.05, -0.18, 0.80), (0.18, -0.18, 0.93), 0.075, "MI_Plaster", segs=20)
+    b.cylinder((0.18, -0.18, 0.93), (0.21, -0.18, 0.947), 0.062, "MI_Plaster", segs=20)
+    b.box((0.06, -0.255, 0.86), (0.12, 0.006, 0.05), "MI_YellowMark")
     return b.finish()
 
 
-def build_gate_arm():
-    b = gx.Builder("SM_GateArm")
-    b.cylinder((0, 0, 0), (0.85, 0, 0), 0.022, "MI_Stainless", segs=10)
-    b.box((0.88, 0, 0), (0.08, 0.06, 0.06), "MI_Plaster")
+def build_gate_led():
+    b = gx.Builder("SM_GateLed")
+    b.box((0, 0, 0.995), (0.245, 0.265, 0.025), "MI_LedGreen")
+    b.box((0, -0.131, 0.90), (0.20, 0.006, 0.02), "MI_LedGreen")
+    return b.finish()
+
+
+def build_gate_boom():
+    """Schrankenbaum, Drehpunkt im Ursprung, Länge 1.35 m entlang +X."""
+    b = gx.Builder("SM_GateBoom")
+    b.cylinder((0, 0, 0), (1.35, 0, 0), 0.032, "MI_FrameBlack", segs=14)
+    b.cylinder((1.35, 0, 0), (1.40, 0, 0), 0.034, "MI_LedRed", segs=14)
+    for i in range(5):
+        x = 0.2 + i * 0.25
+        b.box((x, 0, 0.033), (0.05, 0.01, 0.006), "MI_WhiteLine")
+    return b.finish()
+
+
+def build_gate_picket():
+    b = gx.Builder("SM_GatePicket")
+    b.cylinder((0, 0, 0), (0, 0, -0.80), 0.011, "MI_Stainless", segs=8)
+    b.box((0, 0, -0.01), (0.03, 0.03, 0.03), "MI_Stainless")
+    return b.finish()
+
+
+def build_fence():
+    """1 m Zaunfeld an der Bahnsteigkante, folgt der Treppenneigung, Ursprung auf der Stufenlinie."""
+    b = gx.Builder("SM_Fence")
+    def z(u):
+        return u * SA
+    x0, x1 = -0.5 * CA, 0.5 * CA
+    b.cylinder((x0, 0, z(-0.5) + 1.05), (x1, 0, z(0.5) + 1.05), 0.022, "MI_Stainless", segs=10, caps=False)
+    b.cylinder((x0, 0, z(-0.5) + 0.10), (x1, 0, z(0.5) + 0.10), 0.012, "MI_Stainless", segs=8, caps=False)
+    b.cylinder((x0, 0, z(-0.5) - 0.05), (x0, 0, z(-0.5) + 1.07), 0.024, "MI_Stainless", segs=10)
+    u = -0.5 + 0.125
+    while u < 0.5:
+        b.cylinder((u * CA, 0, z(u) + 0.10), (u * CA, 0, z(u) + 1.05), 0.008, "MI_Stainless", segs=6, caps=False)
+        u += 0.125
     return b.finish()
 
 
@@ -347,7 +379,7 @@ def build_berg_cavern():
         x = u0 + (u1 - u0) * i / nx
         th = 2 * math.pi * j / segs
         v = noise.noise(Vector((x * 0.45, math.cos(th) * 3.5, math.sin(th) * 3.5 + 11.0)))
-        return "MI_Plaster" if v > 0.42 else "MI_Rock"
+        return "MI_RockWhitewash"
 
     verts = b.grid(rows, mat, smooth=True, close=True)
     # Abschluss bergseitig (Maschinenraumwand) und Portal talseitig
@@ -398,7 +430,10 @@ def main():
         "stair": build_stair(),
         "flight": build_platform_flight(),
         "gate": build_gate(),
-        "arm": build_gate_arm(),
+        "gateled": build_gate_led(),
+        "boom": build_gate_boom(),
+        "picket": build_gate_picket(),
+        "fence": build_fence(),
         "tal": build_tal_hall(),
         "berg": build_berg_cavern(),
     }

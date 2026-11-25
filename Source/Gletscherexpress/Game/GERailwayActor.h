@@ -1,26 +1,31 @@
-// Strecke, Stationen, Züge und Fahrstandskamera. Hält den Steuerungskern (SimCore) und stellt ihn dar.
+// Strecke, Stationen, Züge, Kommandostände und Ton. Hält den Steuerungskern (SimCore) und stellt ihn dar.
 // Die Geometrie stammt aus Blender (Scripts/blender, importiert nach /Game/Art/Meshes); Module sind bereits
 // geneigt modelliert und werden nur verschoben und um die Hochachse gedreht.
 #pragma once
 
 #include "CoreMinimal.h"
+#include "Game/GECabControls.h"
 #include "GameFramework/Actor.h"
 #include "SimCore/FunicularSim.h"
 
 #include "GERailwayActor.generated.h"
 
+class FWidgetRenderer;
+class SGEFreyPanel;
+class UAudioComponent;
 class UCameraComponent;
 class UExponentialHeightFogComponent;
 class UInstancedStaticMeshComponent;
+class UMaterialInstanceDynamic;
 class UMaterialInterface;
 class UPostProcessComponent;
-class USpotLightComponent;
+class USceneCaptureComponent2D;
+class USoundAttenuation;
+class USoundBase;
 class UStaticMesh;
 class UStaticMeshComponent;
 class UTextureRenderTarget2D;
-class UMaterialInstanceDynamic;
-class FWidgetRenderer;
-class SWidget;
+struct FHitResult;
 
 UCLASS()
 class GLETSCHEREXPRESS_API AGERailwayActor : public AActor
@@ -41,24 +46,35 @@ public:
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Simulation")
 	float TimeScale = 1.0f;
 
+	// --- Kameras / Bedienung ---
 	/** Fahrstandsansicht: 0 = Zug 1, 1 = Zug 2, -1 = aus. */
 	void SetCabTrain(int32 TrainIndex);
 	int32 GetCabTrain() const { return CabTrain; }
 	void AddCabLook(float DeltaYaw, float DeltaPitch);
 	FTransform GetDefaultViewpoint() const;
+	/** Startpunkt zu Fuß auf dem Bahnsteig der Talstation (Kapselmitte) und Blickrichtung. */
+	FTransform GetWalkStart() const;
+	/** Klick auf ein Bedienelement oder den FREY-Bildschirm im Fahrstand; true, wenn verarbeitet. */
+	bool HandleControlHit(const FHitResult& Hit);
+	/** Fahrhebel im Fahrstand verstellen (Tastatur). */
+	void AdjustLever(float Delta);
+	/** Fahrertür-Bereich in Reichweite? Liefert den Zug. */
+	bool FindNearbyCab(const FVector& Position, int32& OutTrain) const;
+	/** Sicherer Ausstiegspunkt aus dem Fahrstand: im ersten Fahrgastabteil hinter dem Kommandostand. */
+	FVector GetCabExitPoint(int32 TrainIndex) const;
+	UPrimitiveComponent* GetTrainBody(int32 TrainIndex) const;
 
-	/** Weltpunkt auf der Strecke: X = Streckenposition [m], Lateral = seitlich [m] (Unreal-Y), Height = senkrecht zur Gleisebene [m]. */
+	// --- Streckengeometrie ---
 	FVector TrackPoint(double X, double Lateral, double Height) const;
-	/** Halber Gleisabstand in der Ausweiche an Position X [m]. */
 	double LoopOffset(double X) const;
-	/** Seitliche Lage des Gleises von Zug TrainIndex an Position X [m]. */
 	double TrainLateral(int32 TrainIndex, double X) const;
-	/** Gierwinkel [Grad] eines Gleises an Position X (aus der seitlichen Verschiebung). */
 	double TrainYaw(int32 TrainIndex, double X) const;
 
 private:
-	UInstancedStaticMeshComponent* CreateIsm(FName Name, const TCHAR* MeshPath, bool bShadows = true);
-	UStaticMeshComponent* CreateMeshComponent(FName Name, const TCHAR* MeshPath);
+	UInstancedStaticMeshComponent* CreateIsm(FName Name, const TCHAR* MeshPath, bool bShadows = true, bool bCollision = true);
+	UStaticMeshComponent* CreateMeshComponent(FName Name, const TCHAR* MeshPath, bool bCollision = true);
+	UStaticMeshComponent* AddMeshComponent(USceneComponent* Parent, UStaticMesh* Mesh, UMaterialInterface* Material,
+		const FVector& Location, const FRotator& Rotation, const FVector& Scale, bool bCollision);
 	void AddPointLight(USceneComponent* Parent, const FVector& Location, float Lumen, float RadiusMeters,
 		const FLinearColor& Color, bool bShadows = false, float SourceRadius = 5.0f);
 	void AddSign(const FVector& Location, const FRotator& Rotation, const FString& Text, float SizeCm, const FColor& Color);
@@ -69,12 +85,18 @@ private:
 	void BuildTrackAndTunnel();
 	void BuildStations();
 	void BuildTrains();
+	void BuildCabs();
 	void BuildAtmosphere();
-	void BuildCabScreens();
-	void RenderCabScreens(float DeltaSeconds);
-	void UpdateDynamic();
+	void BuildSound();
+	void UpdateDynamic(float DeltaSeconds);
+	void UpdateMonitors(float DeltaSeconds);
+	void UpdateSound();
+	void PlayAt(USoundBase* Sound, USceneComponent* AttachTo, const FVector& Location, float Volume = 1.0f);
 
 	FTransform TrainTransform(int32 TrainIndex) const;
+	int32 CabIndex(int32 Train, bool bUphillEnd) const { return Train * 2 + (bUphillEnd ? 0 : 1); }
+	int32 ActiveCabIndex() const;
+	double CabFloor(bool bUphillEnd) const;
 	FVector TrackUp() const;
 	FVector TrackForward() const;
 	bool IsLoopZone(double X) const;
@@ -84,91 +106,111 @@ private:
 	float CabYaw = 0.0f;
 	float CabPitch = 0.0f;
 	int32 RopeSegments = 0;
+	int32 CameraSource = 0;
+	float LampTestTimer = 0.0f;
+	float MonitorTimer = 0.0f;
+	float CaptureTimer = 0.0f;
+	double RealTime = 0.0;
 	bool bBuilt = false;
+	TArray<FGECabControls> CabControls;
+	TSharedPtr<SGEFreyPanel> FreyScreenWidget;
+	FWidgetRenderer* ScreenRenderer = nullptr;
+	gex::DoorState LastStationDoor[2] = {gex::DoorState::Zu, gex::DoorState::Zu};
 
 	UPROPERTY()
 	TObjectPtr<USceneComponent> SceneRoot;
 
+	// Grundformen und Materialien
+	UPROPERTY()
+	TObjectPtr<UStaticMesh> PlaneMesh;
+	UPROPERTY()
+	TObjectPtr<UStaticMesh> CubeMesh;
+	UPROPERTY()
+	TObjectPtr<UStaticMesh> CylinderMesh;
+	UPROPERTY()
+	TObjectPtr<UStaticMesh> SphereMesh;
+	UPROPERTY()
+	TObjectPtr<UStaticMesh> ConsoleMesh;
 	UPROPERTY()
 	TObjectPtr<UMaterialInterface> RopeMaterial;
+	UPROPERTY()
+	TObjectPtr<UMaterialInterface> ScreenMaterial;
+	UPROPERTY()
+	TObjectPtr<UMaterialInterface> BezelMaterial;
+	UPROPERTY()
+	TObjectPtr<UMaterialInterface> EmissiveMaterial;
+	UPROPERTY()
+	TObjectPtr<UMaterialInterface> MetalMaterial;
+	UPROPERTY()
+	TObjectPtr<UMaterialInterface> YellowMaterial;
 
+	// Strecke und Stationen
 	UPROPERTY()
 	TObjectPtr<UInstancedStaticMeshComponent> TunnelBoredIsm;
-
 	UPROPERTY()
 	TObjectPtr<UInstancedStaticMeshComponent> TunnelCorrIsm;
-
 	UPROPERTY()
 	TObjectPtr<UInstancedStaticMeshComponent> TunnelLoopIsm;
-
 	UPROPERTY()
 	TObjectPtr<UInstancedStaticMeshComponent> LoopPortalIsm;
-
 	UPROPERTY()
 	TObjectPtr<UInstancedStaticMeshComponent> TrackIsm;
-
 	UPROPERTY()
 	TObjectPtr<UInstancedStaticMeshComponent> StairIsm;
-
 	UPROPERTY()
 	TObjectPtr<UInstancedStaticMeshComponent> FlightIsm;
-
 	UPROPERTY()
-	TObjectPtr<UInstancedStaticMeshComponent> GatePostIsm;
-
+	TObjectPtr<UInstancedStaticMeshComponent> GatePedestalIsm;
 	UPROPERTY()
-	TObjectPtr<UInstancedStaticMeshComponent> GateArmIsm;
-
+	TArray<TObjectPtr<UInstancedStaticMeshComponent>> GateLedIsm;
+	UPROPERTY()
+	TArray<TObjectPtr<UMaterialInstanceDynamic>> GateLedMid;
+	UPROPERTY()
+	TObjectPtr<UInstancedStaticMeshComponent> GateBoomIsm;
+	UPROPERTY()
+	TObjectPtr<UInstancedStaticMeshComponent> GatePicketIsm;
+	UPROPERTY()
+	TObjectPtr<UInstancedStaticMeshComponent> FenceIsm;
 	UPROPERTY()
 	TObjectPtr<UInstancedStaticMeshComponent> TrainDoorIsm;
-
 	UPROPERTY()
 	TObjectPtr<UInstancedStaticMeshComponent> RopeIsm;
-
 	UPROPERTY()
 	TObjectPtr<UStaticMeshComponent> TalHall;
-
 	UPROPERTY()
 	TObjectPtr<UStaticMeshComponent> BergCavern;
 
+	// Züge und Kommandostände
 	UPROPERTY()
 	TArray<TObjectPtr<UStaticMeshComponent>> TrainBodies;
-
 	UPROPERTY()
 	TArray<TObjectPtr<UStaticMeshComponent>> TrainGlass;
-
+	UPROPERTY()
+	TArray<TObjectPtr<UStaticMeshComponent>> Consoles;
 	UPROPERTY()
 	TObjectPtr<UCameraComponent> CabCamera;
+	UPROPERTY()
+	TObjectPtr<UTextureRenderTarget2D> FreyTarget;
+	UPROPERTY()
+	TObjectPtr<UTextureRenderTarget2D> CameraTarget;
+	UPROPERTY()
+	TObjectPtr<USceneCaptureComponent2D> TrackCamera;
 
+	// Atmosphäre
 	UPROPERTY()
 	TObjectPtr<UExponentialHeightFogComponent> Fog;
-
 	UPROPERTY()
 	TObjectPtr<UPostProcessComponent> PostProcess;
 
-	// FREY-Touchpanel in den Kommandoständen (Slate-Widget -> Render-Target -> Bildschirm-Material)
+	// Ton
 	UPROPERTY()
-	TObjectPtr<UStaticMesh> PlaneMesh;
-
+	TObjectPtr<USoundAttenuation> NearAttenuation;
 	UPROPERTY()
-	TObjectPtr<UStaticMesh> CubeMesh;
-
+	TObjectPtr<USoundAttenuation> FarAttenuation;
 	UPROPERTY()
-	TObjectPtr<UMaterialInterface> ScreenMaterial;
-
+	TArray<TObjectPtr<UAudioComponent>> RollingAudio;
 	UPROPERTY()
-	TObjectPtr<UMaterialInterface> BezelMaterial;
-
+	TObjectPtr<UAudioComponent> DriveAudio;
 	UPROPERTY()
-	TObjectPtr<UTextureRenderTarget2D> ScreenTarget;
-
-	UPROPERTY()
-	TObjectPtr<UMaterialInstanceDynamic> ScreenMid;
-
-	UPROPERTY()
-	TArray<TObjectPtr<UStaticMeshComponent>> CabScreens;
-
-	TSharedPtr<SWidget> FreyScreenWidget;
-	FWidgetRenderer* ScreenRenderer = nullptr;
-	float ScreenTimer = 0.0f;
+	TMap<FName, TObjectPtr<USoundBase>> Sounds;
 };
