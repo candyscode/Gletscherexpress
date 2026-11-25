@@ -25,7 +25,13 @@ Ziel und Vorbild: siehe `PROJEKT-BRIEFING.md`. Realistischer Standseilbahn-Simul
 - Level neu erzeugen: `powershell -ExecutionPolicy Bypass -File Scripts\make_level.ps1`
 - Spiel starten: `powershell -ExecutionPolicy Bypass -File Scripts\run.ps1`
 
-## Stand
-- Etappe 2 (Steuerungskern) fertig, 100 Testprüfungen grün.
-- MVP-UE-Schicht: siehe Git-Log.
+## Stand (2026-11-25)
+- MVP spielbar: Berg-/Talfahrt, Ausweiche, 2 Züge am Seil, Steuerpult (Slate), Fahrstand + freie Kamera.
+- Steuerungskern: 100 Testprüfungen grün. UE-Build per `Scripts\build.ps1` sauber (UE 5.8.4).
+- Im Spiel getestet: Start, Not-Halt, Quittieren, Zeitraffer, Kreuzung in der Ausweiche, Halt Bergstation.
+- Nicht im Spiel getestet: Umsehen mit rechter Maustaste, Automatik-Umlauf, Übungsfehler (nur Kern-Tests).
+
+## Fallstricke
+- Eingabemodus GameAndUI: `SetHideCursorDuringCapture(false)` lassen, sonst geht jeder zweite Pult-Klick verloren.
+- Geometrie ist reine Grundform-Instanzierung (ISM) zur Laufzeit; im Editor ist der Actor daher leer.
 - Fahrzeit bei 12 m/s ≈ 6 min (Quelle sagt ~8 min → v_max ggf. niedriger, im Briefing als unsicher markiert).

@@ -203,8 +203,9 @@ TSharedRef<SWidget> SGEControlPanel::MakeButton(const TAttribute<FText>& Label, 
 		.HAlign(HAlign_Center)
 		.VAlign(VAlign_Center)
 		.ContentPadding(FMargin(4.0f, 5.0f))
-		.OnClicked_Lambda([OnClick]()
+		.OnClicked_Lambda([OnClick, Label]()
 		{
+			UE_LOG(LogTemp, Log, TEXT("GEPanel: Klick '%s'"), *Label.Get().ToString());
 			OnClick();
 			return FReply::Handled();
 		})
@@ -461,7 +462,9 @@ TSharedRef<SWidget> SGEControlPanel::BuildCommands()
 		.Text_Lambda([this]()
 		{
 			const gex::FunicularSim* Sim = GetSim();
-			if (!Sim || Sim->GetHint().empty() || Sim->GetTime() - Sim->GetHintTime() > 8.0)
+			// Hinweis ca. 8 s Echtzeit stehen lassen, auch im Zeitraffer
+			const double Scale = Railway.IsValid() ? FMath::Max(1.0, static_cast<double>(Railway->TimeScale)) : 1.0;
+			if (!Sim || Sim->GetHint().empty() || Sim->GetTime() - Sim->GetHintTime() > 8.0 * Scale)
 			{
 				return FText::GetEmpty();
 			}
@@ -705,6 +708,7 @@ TSharedRef<SWidget> SGEControlPanel::BuildLoad()
 				{
 					if (gex::FunicularSim* Sim = GetSim())
 					{
+						UE_LOG(LogTemp, Log, TEXT("GEPanel: Beladung Zug %d -> %.2f"), Train + 1, NewValue);
 						Sim->SetPassengers(Train, FMath::RoundToInt(NewValue * Sim->GetParams().MaxPassengers));
 					}
 				})

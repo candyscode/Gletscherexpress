@@ -63,7 +63,8 @@ void AGEPlayerController::BeginPlay()
 
 	FInputModeGameAndUI Mode;
 	Mode.SetLockMouseToViewportBehavior(EMouseLockMode::DoNotLock);
-	Mode.SetHideCursorDuringCapture(true);
+	// Nicht ausblenden: sonst schnappt sich der Viewport jeden zweiten Klick auf das Pult
+	Mode.SetHideCursorDuringCapture(false);
 	SetInputMode(Mode);
 
 	if (GEngine && GEngine->GameViewport)
