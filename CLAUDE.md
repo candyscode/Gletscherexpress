@@ -58,5 +58,7 @@ Ziel und Vorbild: siehe `PROJEKT-BRIEFING.md`. Realistischer Standseilbahn-Simul
 - Erster Start nach Shader-Änderungen dauert (SM6/Raytracing), das Fenster bleibt so lange schwarz.
 - Fernbedienung/Tests: `Scriptsocus_game.ps1` holt das Spielfenster nach vorn (Computer-Use: nie `open_application` auf
   UnrealEditor, das startet einen leeren Editor).
+- Fernbedienung/Tests: `Scripts\focus_game.ps1` holt das Spielfenster nach vorn. Per Computer-Use nie
+  `open_application` auf UnrealEditor anwenden, das startet einen leeren Editor.
 - Python für Hilfsskripte liegt unter `%LOCALAPPDATA%\Programs\Python\Python312\python.exe` (nicht im PATH der Bash).
 - Fahrzeit bei 12 m/s ≈ 6 min (Quelle sagt ~8 min → v_max ggf. niedriger, im Briefing als unsicher markiert).
