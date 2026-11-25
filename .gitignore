@@ -23,3 +23,6 @@ __pycache__/
 
 # Blender-Sicherungen
 *.blend1
+
+# Quelltexturen (Poly Haven CC0, per Skript neu ladbar)
+SourceArt/Textures/
