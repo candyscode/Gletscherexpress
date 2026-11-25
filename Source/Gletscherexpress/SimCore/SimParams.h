@@ -1,0 +1,79 @@
+// Gletscherexpress – Steuerungskern (engine-unabhängig, reines C++)
+// Alle Größen in SI-Einheiten (m, s, kg, N, W).
+// Werte mit "Annahme" sind nicht recherchiert und können angepasst werden.
+#pragma once
+
+namespace gex
+{
+struct Params
+{
+	// --- Strecke ---
+	double TrackLength = 3786.0;       // m, Schräglänge Haltepunkt Tal -> Haltepunkt Berg
+	double HeightDiff = 1100.0;        // m, 1.740 m -> 2.840 m
+	double PassingLoopLength = 240.0;  // m, gerader Teil der Ausweiche (Annahme)
+	double PassingLoopTransition = 60.0; // m, Weichenbereich je Seite (Annahme)
+	double TrackSpacingLoop = 5.2;     // m, Gleisabstand in der Ausweiche (Annahme)
+
+	// --- Fahrzeuge ---
+	double TrainEmptyMass = 32000.0;   // kg je Zug (Annahme)
+	double PassengerMass = 80.0;       // kg je Person
+	int MaxPassengers = 200;
+	double TrainLength = 29.0;         // m
+	double TrainWidth = 2.1;           // m
+	int Compartments = 8;
+
+	// --- Seil ---
+	double RopeMassPerMeter = 8.5;     // kg/m (Annahme)
+	bool HasCounterRope = false;       // Unterseil gleicht Seilgewicht aus (Annahme: keins)
+
+	// --- Antrieb ---
+	double DriveMaxForce = 380000.0;   // N an der Treibscheibe (Annahme)
+	double DriveMaxPower = 3.6e6;      // W (Annahme, 4 Motoren)
+	double DriveInertiaMass = 25000.0; // kg, auf Seil reduzierte Drehmasse (Annahme)
+	double RollingResistance = 0.0025; // Rollwiderstandsbeiwert
+	double AeroCoeff = 60.0;           // N/(m/s)^2 je Zug im Tunnel (Annahme)
+	double SpeedCtrlKp = 1.5;          // 1/s
+	double SpeedCtrlKi = 0.4;          // 1/s^2
+
+	// --- Fahrkurve ---
+	double VMax = 12.0;                // m/s
+	double VRevision = 1.0;            // m/s Revisionsfahrt
+	double VCreep = 0.6;               // m/s Einfahrgeschwindigkeit
+	double CreepZone = 15.0;           // m Einfahrzone vor dem Haltepunkt
+	double Accel = 0.7;                // m/s^2 Anfahren
+	double Decel = 0.7;                // m/s^2 Plan-Verzögerung
+	double DecelFine = 0.25;           // m/s^2 Zielbremsung auf den Haltepunkt
+	double StopWindow = 0.02;          // m, ab hier wird angehalten
+
+	// --- Überwachung ---
+	double SupervisionDecel = 1.0;     // m/s^2, Überwachungskurve
+	double SupervisionVCreep = 1.2;    // m/s, Überwachung im Endfeld
+	double SupervisionMargin = 0.5;    // m/s über Modus-Höchstgeschwindigkeit
+	double OverspeedDrive = 1.10;      // * VMax -> Sicherheitsbremse
+	double OverspeedVehicle = 1.20;    // * VMax -> Schienenzangenbremse
+	double EndFieldTolerance = 1.0;    // m hinter dem Haltepunkt
+	double BufferDistance = 5.0;       // m bis Prellbock
+	double EncoderMaxDeviation = 2.0;  // m, Positionsvergleich Geber 1/2
+	double EncoderDriftRate = 0.4;     // m/s, Übungsfehler Geberdrift
+
+	// --- Bremsen ---
+	double ServiceBrakeForce = 260000.0; // N Betriebsbremse (Antrieb)
+	double SafetyBrakeForce = 420000.0;  // N Sicherheitsbremse (Antrieb)
+	double TrackBrakeForce = 300000.0;   // N Schienenzangenbremse je Zug
+	double ServiceBrakeApplyTime = 0.6;  // s
+	double SafetyBrakeApplyTime = 0.3;   // s
+	double TrackBrakeApplyTime = 0.2;    // s
+	double BrakeReleaseTime = 1.0;       // s
+
+	// --- Türen / Stationen ---
+	double DoorMoveTime = 4.0;         // s
+	double StationTolerance = 0.3;     // m
+
+	// --- Automatik ---
+	double DwellTime = 45.0;           // s Fahrgastwechsel
+	double DepartureWarnTime = 5.0;    // s Abfahrtssignal
+	double HandStopDelay = 2.0;        // s Stillstand mit Hebel 0 -> Bremse fällt ein
+
+	double Gravity = 9.81;
+};
+} // namespace gex

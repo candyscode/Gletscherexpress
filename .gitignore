@@ -1,0 +1,25 @@
+# Unreal Engine – generierte Ordner
+Binaries/
+DerivedDataCache/
+Intermediate/
+Saved/
+Build/
+.vs/
+*.sln
+*.suo
+*.opensdf
+*.sdf
+*.VC.db
+*.VC.opendb
+.vsconfig
+
+# Plugins
+Plugins/*/Binaries/
+Plugins/*/Intermediate/
+
+# Python
+__pycache__/
+*.pyc
+
+# Blender-Sicherungen
+*.blend1

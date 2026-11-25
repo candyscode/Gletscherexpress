@@ -1,0 +1,190 @@
+// Gletscherexpress – Steuerungskern und Fahrphysik
+//
+// Koordinate: s = Position von Zug 1 auf der Strecke ab Haltepunkt Tal (0 .. TrackLength).
+// Zug 2 hängt am gleichen Seil und steht immer bei TrackLength - s.
+// Geschwindigkeit v = ds/dt (positiv = Zug 1 fährt bergwärts).
+#pragma once
+
+#include "Faults.h"
+#include "SimParams.h"
+#include "SimTypes.h"
+
+#include <array>
+#include <string>
+#include <vector>
+
+namespace gex
+{
+struct Brake
+{
+	bool Commanded = false;
+	double Applied = 0.0; // 0 = gelöst, 1 = voll angelegt
+};
+
+struct TrainState
+{
+	int Passengers = 0;
+	DoorState Door = DoorState::Zu;
+	double DoorProgress = 0.0; // 0 = zu, 1 = offen
+	Brake TrackBrake;          // Schienenzangenbremse
+};
+
+struct StationState
+{
+	DoorState PlatformDoor = DoorState::Zu;
+	double DoorProgress = 0.0;
+};
+
+struct Permission
+{
+	const char* Name = "";
+	bool Ok = false;
+};
+
+struct CurveSample
+{
+	float S = 0.0f;
+	float V = 0.0f;
+};
+
+class FunicularSim
+{
+public:
+	explicit FunicularSim(const Params& params = Params());
+
+	void Reset();
+
+	// Simuliert dt Sekunden (intern in festen Teilschritten).
+	void Advance(double dt);
+
+	// --- Bedienung ---
+	void SetMode(Mode mode);
+	void PressStart();
+	void PressHalt();
+	void ToggleNotHalt();
+	void Acknowledge();
+	void DoorsOpen();
+	void DoorsClose();
+	void ToggleDirection();
+	void SetLever(double value01);
+	void SetPassengers(int train, int count);
+	void SetTrainingFault(TrainingFault fault, bool active);
+
+	// --- Abfragen ---
+	const Params& GetParams() const { return P; }
+	double GetTime() const { return Time; }
+	double GetPosition() const { return S; }
+	double GetTrainPosition(int train) const { return train == 0 ? S : P.TrackLength - S; }
+	double GetVelocity() const { return V; }
+	double GetAcceleration() const { return A; }
+	double GetVelocitySetpoint() const { return VSet; }
+	double GetDriveForce() const { return DriveForce; }
+	double GetDrivePower() const { return DriveForce * V; }
+	double GetGravityForce() const { return GravityForce; }
+	double GetLever() const { return Lever; }
+	double GetEncoder(int index) const { return index == 0 ? S : S + EncoderDrift; }
+	double GetDistanceToGo() const;
+	double GetPlanSpeedAt(double s, Direction dir) const;
+	double GetSupervisionSpeedAt(double s, Direction dir) const;
+	double GetModeMaxSpeed() const;
+
+	Mode GetMode() const { return CurrentMode; }
+	Direction GetDirection() const { return Dir; }
+	OpState GetState() const { return State; }
+	AutoPhase GetAutoPhase() const { return Phase; }
+	double GetPhaseTimeLeft() const { return PhaseTimer; }
+	bool IsAutoRunning() const { return AutoRunning; }
+	bool IsNotHaltPressed() const { return NotHaltPressed; }
+	bool IsDriveOn() const { return DriveOn; }
+	bool IsDriveTripped() const { return DriveTripped; }
+	bool IsSafetyBrakeTripped() const { return SafetyTripped; }
+	bool IsTrackBrakeTripped() const { return TrackBrakeTripped; }
+	bool IsAtStation() const;
+	bool IsTrainingFaultActive(TrainingFault fault) const { return TrainingFaults[static_cast<int>(fault)]; }
+
+	const Brake& GetServiceBrake() const { return ServiceBrake; }
+	const Brake& GetSafetyBrake() const { return SafetyBrake; }
+	const TrainState& GetTrain(int index) const { return Trains[index]; }
+	const StationState& GetStation(int index) const { return Stations[index]; } // 0 = Tal, 1 = Berg
+	bool IsDoorLocked(int train) const;
+	bool AllDoorsLocked() const;
+
+	std::vector<Permission> GetPermissions() const;
+	bool StartPermitted() const;
+	const FaultManager& GetFaults() const { return Faults; }
+	const std::vector<CurveSample>& GetTripSamples() const { return TripSamples; }
+	const std::string& GetHint() const { return Hint; }
+	double GetHintTime() const { return HintTime; }
+	double GetTripTime() const { return TripTime; }
+	double GetMaxTripSpeed() const { return MaxTripSpeed; }
+
+	double TrainMass(int train) const;
+	double TotalMass() const;
+
+	static constexpr double StepSize = 0.01;
+
+private:
+	void Step(double h);
+	void UpdateDoors(double h);
+	void UpdateBrakes(double h);
+	void UpdateSupervision();
+	void UpdateControl(double h);
+	void UpdateAutomatic(double h);
+	void UpdatePhysics(double h);
+
+	void React(int code);
+	void BeginTrip();
+	void BeginStop();
+	void FinishStop();
+	void SetHint(const std::string& text);
+	void Info(const std::string& text);
+	double DistanceToGo(double s, Direction dir) const;
+	double ComputeGravityForce() const;
+	double ResistanceMagnitude(double v) const;
+	bool IsMovingState() const;
+	void ApplyRandomLoads();
+
+	Params P;
+	FaultManager Faults;
+
+	double Time = 0.0;
+	double Accumulator = 0.0;
+	double S = 0.0;
+	double V = 0.0;
+	double A = 0.0;
+	double VSet = 0.0;      // Sollgeschwindigkeit (vorzeichenbehaftet)
+	double VSetAbs = 0.0;
+	double Integrator = 0.0;
+	double DriveForce = 0.0;
+	double GravityForce = 0.0;
+	double Lever = 0.0;
+	double EncoderDrift = 0.0;
+	double StandstillTimer = 0.0;
+	double PhaseTimer = 0.0;
+	double TripTime = 0.0;
+	double MaxTripSpeed = 0.0;
+	double LastSampleS = 0.0;
+	double HintTime = -1.0;
+	unsigned RandomState = 12345u;
+
+	Mode CurrentMode = Mode::Halbautomatik;
+	Direction Dir = Direction::Berg;
+	OpState State = OpState::Stillstand;
+	AutoPhase Phase = AutoPhase::Aus;
+	bool AutoRunning = false;
+	bool DriveOn = false;
+	bool DriveTripped = false;
+	bool SafetyTripped = false;
+	bool TrackBrakeTripped = false;
+	bool NotHaltPressed = false;
+
+	Brake ServiceBrake;
+	Brake SafetyBrake;
+	std::array<TrainState, 2> Trains;
+	std::array<StationState, 2> Stations;
+	std::array<bool, static_cast<int>(TrainingFault::Count)> TrainingFaults{};
+
+	std::vector<CurveSample> TripSamples;
+	std::string Hint;
+};
+} // namespace gex

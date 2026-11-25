@@ -1,0 +1,984 @@
+#include "FunicularSim.h"
+
+#include <algorithm>
+#include <cmath>
+#include <cstdio>
+
+namespace gex
+{
+namespace
+{
+constexpr double StandstillSpeed = 0.01; // m/s
+
+double ClampValue(double value, double low, double high)
+{
+	return std::max(low, std::min(high, value));
+}
+
+double SignOf(double value)
+{
+	return value > 0.0 ? 1.0 : (value < 0.0 ? -1.0 : 0.0);
+}
+
+Direction Opposite(Direction dir)
+{
+	return dir == Direction::Berg ? Direction::Tal : Direction::Berg;
+}
+
+void MoveDoor(DoorState& state, double& progress, double h, double moveTime)
+{
+	if (state == DoorState::Oeffnet)
+	{
+		progress += h / moveTime;
+		if (progress >= 1.0)
+		{
+			progress = 1.0;
+			state = DoorState::Offen;
+		}
+	}
+	else if (state == DoorState::Schliesst)
+	{
+		progress -= h / moveTime;
+		if (progress <= 0.0)
+		{
+			progress = 0.0;
+			state = DoorState::Zu;
+		}
+	}
+}
+
+void CommandOpen(DoorState& state)
+{
+	if (state == DoorState::Zu || state == DoorState::Schliesst)
+	{
+		state = DoorState::Oeffnet;
+	}
+}
+
+void CommandClose(DoorState& state)
+{
+	if (state == DoorState::Offen || state == DoorState::Oeffnet)
+	{
+		state = DoorState::Schliesst;
+	}
+}
+
+void UpdateBrake(Brake& brake, double h, double applyTime, double releaseTime)
+{
+	if (brake.Commanded)
+	{
+		brake.Applied = std::min(1.0, brake.Applied + h / applyTime);
+	}
+	else
+	{
+		brake.Applied = std::max(0.0, brake.Applied - h / releaseTime);
+	}
+}
+} // namespace
+
+FunicularSim::FunicularSim(const Params& params)
+	: P(params)
+{
+	Reset();
+}
+
+void FunicularSim::Reset()
+{
+	Faults.Clear();
+	Time = 0.0;
+	Accumulator = 0.0;
+	S = 0.0;
+	V = 0.0;
+	A = 0.0;
+	VSet = 0.0;
+	VSetAbs = 0.0;
+	Integrator = 0.0;
+	DriveForce = 0.0;
+	Lever = 0.0;
+	EncoderDrift = 0.0;
+	StandstillTimer = 0.0;
+	PhaseTimer = 0.0;
+	TripTime = 0.0;
+	MaxTripSpeed = 0.0;
+	LastSampleS = 0.0;
+	HintTime = -1.0;
+	Hint.clear();
+
+	CurrentMode = Mode::Halbautomatik;
+	Dir = Direction::Berg;
+	State = OpState::Stillstand;
+	Phase = AutoPhase::Aus;
+	AutoRunning = false;
+	DriveOn = false;
+	DriveTripped = false;
+	SafetyTripped = false;
+	TrackBrakeTripped = false;
+	NotHaltPressed = false;
+
+	ServiceBrake = Brake{true, 1.0};
+	SafetyBrake = Brake{};
+	for (TrainState& train : Trains)
+	{
+		train = TrainState{};
+	}
+	Trains[0].Passengers = 60;
+	Trains[1].Passengers = 20;
+	for (StationState& station : Stations)
+	{
+		station = StationState{};
+	}
+	TrainingFaults.fill(false);
+	TripSamples.clear();
+	GravityForce = ComputeGravityForce();
+
+	Info("Steuerung eingeschaltet");
+}
+
+// ---------------------------------------------------------------------------
+// Abfragen
+// ---------------------------------------------------------------------------
+
+double FunicularSim::TrainMass(int train) const
+{
+	return P.TrainEmptyMass + Trains[train].Passengers * P.PassengerMass;
+}
+
+double FunicularSim::TotalMass() const
+{
+	const double ropeMass = P.RopeMassPerMeter * P.TrackLength * (P.HasCounterRope ? 2.0 : 1.0);
+	return TrainMass(0) + TrainMass(1) + ropeMass + P.DriveInertiaMass;
+}
+
+double FunicularSim::ComputeGravityForce() const
+{
+	// Positive Kraft treibt Zug 1 bergwärts.
+	const double sinA = P.HeightDiff / P.TrackLength;
+	const double rope = P.HasCounterRope ? 0.0 : P.RopeMassPerMeter * (2.0 * S - P.TrackLength);
+	return P.Gravity * sinA * (TrainMass(1) - TrainMass(0) + rope);
+}
+
+double FunicularSim::ResistanceMagnitude(double v) const
+{
+	const double sinA = P.HeightDiff / P.TrackLength;
+	const double cosA = std::sqrt(1.0 - sinA * sinA);
+	const double rolling = P.RollingResistance * (TrainMass(0) + TrainMass(1)) * P.Gravity * cosA;
+	const double aero = 2.0 * P.AeroCoeff * v * v;
+	return rolling + aero;
+}
+
+double FunicularSim::DistanceToGo(double s, Direction dir) const
+{
+	return dir == Direction::Berg ? P.TrackLength - s : s;
+}
+
+double FunicularSim::GetDistanceToGo() const
+{
+	return DistanceToGo(S, Dir);
+}
+
+double FunicularSim::GetModeMaxSpeed() const
+{
+	return CurrentMode == Mode::Revision ? P.VRevision : P.VMax;
+}
+
+double FunicularSim::GetPlanSpeedAt(double s, Direction dir) const
+{
+	const double d = DistanceToGo(s, dir);
+	const double vMode = GetModeMaxSpeed();
+	if (d <= 0.0)
+	{
+		return 0.0;
+	}
+	if (d <= P.CreepZone)
+	{
+		const double fine = std::sqrt(2.0 * P.DecelFine * d);
+		return std::min(vMode, std::min(P.VCreep, fine));
+	}
+	const double curve = std::sqrt(P.VCreep * P.VCreep + 2.0 * P.Decel * (d - P.CreepZone));
+	return std::min(vMode, curve);
+}
+
+double FunicularSim::GetSupervisionSpeedAt(double s, Direction dir) const
+{
+	const double d = std::max(0.0, DistanceToGo(s, dir));
+	const double limit = GetModeMaxSpeed() + P.SupervisionMargin;
+	const double curve = std::sqrt(P.SupervisionVCreep * P.SupervisionVCreep + 2.0 * P.SupervisionDecel * d);
+	return std::min(limit, curve);
+}
+
+bool FunicularSim::IsAtStation() const
+{
+	return S <= P.StationTolerance || S >= P.TrackLength - P.StationTolerance;
+}
+
+bool FunicularSim::IsDoorLocked(int train) const
+{
+	if (train == 1 && TrainingFaults[static_cast<int>(TrainingFault::TuerkontaktZug2)])
+	{
+		return false;
+	}
+	return Trains[train].Door == DoorState::Zu;
+}
+
+bool FunicularSim::AllDoorsLocked() const
+{
+	return IsDoorLocked(0) && IsDoorLocked(1) && Stations[0].PlatformDoor == DoorState::Zu &&
+		   Stations[1].PlatformDoor == DoorState::Zu;
+}
+
+bool FunicularSim::IsMovingState() const
+{
+	return State == OpState::Anfahren || State == OpState::Fahrt || State == OpState::Verzoegerung ||
+		   State == OpState::Einfahrt || State == OpState::Anhalten;
+}
+
+std::vector<Permission> FunicularSim::GetPermissions() const
+{
+	const bool handMode = CurrentMode == Mode::Hand || CurrentMode == Mode::Revision;
+	std::vector<Permission> list;
+	list.push_back({"Not-Halt entriegelt", !NotHaltPressed});
+	list.push_back({"Keine Störung anstehend", !Faults.AnyPending()});
+	list.push_back({"Türen Zug 1 verriegelt", IsDoorLocked(0)});
+	list.push_back({"Türen Zug 2 verriegelt", IsDoorLocked(1)});
+	list.push_back({"Bahnsteigtüren Tal zu", Stations[0].PlatformDoor == DoorState::Zu});
+	list.push_back({"Bahnsteigtüren Berg zu", Stations[1].PlatformDoor == DoorState::Zu});
+	list.push_back({"Sicherheitsbremse bereit", !SafetyTripped});
+	list.push_back({"Schienenbremsen gespannt", !TrackBrakeTripped});
+	list.push_back({"Antrieb bereit", !DriveTripped && !TrainingFaults[static_cast<int>(TrainingFault::Umrichter)]});
+	list.push_back({"Seillage in Ordnung", !TrainingFaults[static_cast<int>(TrainingFault::Seillage)]});
+	list.push_back({"Positionsmessung plausibel", std::fabs(EncoderDrift) <= P.EncoderMaxDeviation});
+	list.push_back({"Fahrhebel in Nullstellung", !handMode || Lever < 0.02});
+	return list;
+}
+
+bool FunicularSim::StartPermitted() const
+{
+	for (const Permission& permission : GetPermissions())
+	{
+		if (!permission.Ok)
+		{
+			return false;
+		}
+	}
+	return true;
+}
+
+// ---------------------------------------------------------------------------
+// Bedienung
+// ---------------------------------------------------------------------------
+
+void FunicularSim::SetHint(const std::string& text)
+{
+	Hint = text;
+	HintTime = Time;
+}
+
+void FunicularSim::Info(const std::string& text)
+{
+	Faults.AddLog(Time, 0, "INFO", text);
+}
+
+void FunicularSim::SetMode(Mode mode)
+{
+	if (mode == CurrentMode)
+	{
+		return;
+	}
+	if (State != OpState::Stillstand)
+	{
+		SetHint("Betriebsart nur im Stillstand wählbar");
+		return;
+	}
+	CurrentMode = mode;
+	AutoRunning = false;
+	Phase = AutoPhase::Aus;
+	Lever = 0.0;
+	Info(std::string("Betriebsart ") + ToText(mode));
+}
+
+void FunicularSim::PressStart()
+{
+	if (State != OpState::Stillstand)
+	{
+		SetHint("Start nur aus dem Stillstand");
+		return;
+	}
+	if (CurrentMode == Mode::Automatik)
+	{
+		if (!AutoRunning)
+		{
+			AutoRunning = true;
+			Info("Automatikbetrieb gestartet");
+		}
+		if (!AllDoorsLocked())
+		{
+			DoorsClose();
+			Phase = AutoPhase::TuerenSchliessen;
+		}
+		else
+		{
+			Phase = AutoPhase::Abfahrtssignal;
+			PhaseTimer = P.DepartureWarnTime;
+			Info("Abfahrtssignal");
+		}
+		return;
+	}
+	if (!StartPermitted())
+	{
+		for (const Permission& permission : GetPermissions())
+		{
+			if (!permission.Ok)
+			{
+				SetHint(std::string("Start gesperrt: ") + permission.Name + " fehlt");
+				break;
+			}
+		}
+		return;
+	}
+	BeginTrip();
+}
+
+void FunicularSim::PressHalt()
+{
+	if (CurrentMode == Mode::Automatik && AutoRunning)
+	{
+		AutoRunning = false;
+		Phase = AutoPhase::Aus;
+		Info("Automatikbetrieb angehalten");
+	}
+	if (IsMovingState() && State != OpState::Anhalten)
+	{
+		Info("Betriebshalt durch Bediener");
+		BeginStop();
+	}
+}
+
+void FunicularSim::ToggleNotHalt()
+{
+	NotHaltPressed = !NotHaltPressed;
+	if (!NotHaltPressed)
+	{
+		Info("Not-Halt entriegelt");
+	}
+}
+
+void FunicularSim::Acknowledge()
+{
+	UpdateSupervision(); // aktuellen Ursachenstand übernehmen, bevor quittiert wird
+	Faults.AcknowledgeAll(Time);
+	if (std::fabs(V) >= StandstillSpeed)
+	{
+		SetHint("Bremsen lassen sich erst im Stillstand rücksetzen");
+		return;
+	}
+	if (SafetyTripped && !Faults.AnyPendingAtLeast(Reaction::Sicherheitsbremse))
+	{
+		SafetyTripped = false;
+		SafetyBrake.Commanded = false;
+		Info("Sicherheitsbremse rückgesetzt");
+	}
+	if (TrackBrakeTripped && !Faults.AnyPendingAtLeast(Reaction::Schienenbremse))
+	{
+		TrackBrakeTripped = false;
+		for (TrainState& train : Trains)
+		{
+			train.TrackBrake.Commanded = false;
+		}
+		Info("Schienenzangenbremsen gespannt");
+	}
+	if (DriveTripped && !Faults.IsPending(FaultCode::Umrichter))
+	{
+		DriveTripped = false;
+		Info("Antrieb rückgesetzt");
+	}
+}
+
+void FunicularSim::DoorsOpen()
+{
+	if (State != OpState::Stillstand || std::fabs(V) >= StandstillSpeed)
+	{
+		SetHint("Türen öffnen nur im Stillstand");
+		return;
+	}
+	if (!IsAtStation())
+	{
+		SetHint("Türen öffnen nur in der Station");
+		return;
+	}
+	for (TrainState& train : Trains)
+	{
+		CommandOpen(train.Door);
+	}
+	for (StationState& station : Stations)
+	{
+		CommandOpen(station.PlatformDoor);
+	}
+	Info("Türen öffnen");
+}
+
+void FunicularSim::DoorsClose()
+{
+	bool any = false;
+	for (TrainState& train : Trains)
+	{
+		any = any || train.Door == DoorState::Offen || train.Door == DoorState::Oeffnet;
+		CommandClose(train.Door);
+	}
+	for (StationState& station : Stations)
+	{
+		any = any || station.PlatformDoor == DoorState::Offen || station.PlatformDoor == DoorState::Oeffnet;
+		CommandClose(station.PlatformDoor);
+	}
+	if (any)
+	{
+		Info("Türen schließen");
+	}
+}
+
+void FunicularSim::ToggleDirection()
+{
+	if (CurrentMode != Mode::Hand && CurrentMode != Mode::Revision)
+	{
+		SetHint("Fahrtrichtung nur in Hand/Revision wählbar");
+		return;
+	}
+	if (State != OpState::Stillstand)
+	{
+		SetHint("Fahrtrichtung nur im Stillstand wählbar");
+		return;
+	}
+	Dir = Opposite(Dir);
+	Info(std::string("Fahrtrichtung ") + ToText(Dir));
+}
+
+void FunicularSim::SetLever(double value01)
+{
+	Lever = ClampValue(value01, 0.0, 1.0);
+}
+
+void FunicularSim::SetPassengers(int train, int count)
+{
+	if (train < 0 || train > 1)
+	{
+		return;
+	}
+	if (State != OpState::Stillstand)
+	{
+		SetHint("Beladung nur im Stillstand änderbar");
+		return;
+	}
+	Trains[train].Passengers = std::max(0, std::min(P.MaxPassengers, count));
+}
+
+void FunicularSim::SetTrainingFault(TrainingFault fault, bool active)
+{
+	const int index = static_cast<int>(fault);
+	if (TrainingFaults[index] == active)
+	{
+		return;
+	}
+	TrainingFaults[index] = active;
+	if (fault == TrainingFault::Geberdrift && !active)
+	{
+		EncoderDrift = 0.0;
+	}
+	Info(std::string(active ? "Übungsfehler eingespielt: " : "Übungsfehler behoben: ") + ToText(fault));
+}
+
+void FunicularSim::ApplyRandomLoads()
+{
+	for (TrainState& train : Trains)
+	{
+		RandomState = RandomState * 1664525u + 1013904223u;
+		train.Passengers = static_cast<int>((RandomState >> 8) % static_cast<unsigned>(P.MaxPassengers + 1));
+	}
+}
+
+// ---------------------------------------------------------------------------
+// Ablaufsteuerung
+// ---------------------------------------------------------------------------
+
+void FunicularSim::BeginTrip()
+{
+	if (DistanceToGo(S, Dir) <= P.StationTolerance)
+	{
+		Dir = Opposite(Dir);
+	}
+	State = OpState::Anfahren;
+	DriveOn = true;
+	ServiceBrake.Commanded = false;
+	Integrator = 0.0;
+	VSet = 0.0;
+	VSetAbs = 0.0;
+	StandstillTimer = 0.0;
+	TripTime = 0.0;
+	MaxTripSpeed = 0.0;
+	TripSamples.clear();
+	TripSamples.push_back({static_cast<float>(S), 0.0f});
+	LastSampleS = S;
+	if (CurrentMode == Mode::Automatik)
+	{
+		Phase = AutoPhase::Fahrt;
+	}
+	Info(std::string(ToText(Dir)) + " gestartet (" + ToText(CurrentMode) + ")");
+}
+
+void FunicularSim::BeginStop()
+{
+	State = OpState::Anhalten;
+}
+
+void FunicularSim::FinishStop()
+{
+	State = OpState::Stillstand;
+	DriveOn = false;
+	DriveForce = 0.0;
+	ServiceBrake.Commanded = true;
+	VSet = 0.0;
+	VSetAbs = 0.0;
+	Integrator = 0.0;
+
+	char buffer[160];
+	if (DistanceToGo(S, Dir) <= P.StationTolerance)
+	{
+		std::snprintf(buffer, sizeof(buffer), "Zug 1 in Station %s, Fahrzeit %.0f s, Haltegenauigkeit %.2f m",
+			Dir == Direction::Berg ? "Berg" : "Tal", TripTime, DistanceToGo(S, Dir));
+		Info(buffer);
+		Dir = Opposite(Dir);
+		if (CurrentMode == Mode::Automatik && AutoRunning)
+		{
+			Phase = AutoPhase::TuerenOeffnen;
+			DoorsOpen();
+		}
+	}
+	else
+	{
+		std::snprintf(buffer, sizeof(buffer), "Halt auf der Strecke bei s = %.1f m", S);
+		Info(buffer);
+		if (CurrentMode == Mode::Automatik)
+		{
+			Phase = AutoPhase::Aus;
+			AutoRunning = false;
+		}
+	}
+}
+
+void FunicularSim::React(int code)
+{
+	const FaultDef* def = Faults.Find(code);
+	if (!def)
+	{
+		return;
+	}
+	const bool moving = State != OpState::Stillstand;
+	switch (def->Effect)
+	{
+	case Reaction::Info:
+	case Reaction::Startsperre:
+		return;
+	case Reaction::Betriebshalt:
+		if (IsMovingState() && State != OpState::Anhalten)
+		{
+			BeginStop();
+		}
+		break;
+	case Reaction::Antriebsabschaltung:
+		DriveTripped = true;
+		DriveOn = false;
+		ServiceBrake.Commanded = true;
+		if (moving)
+		{
+			State = OpState::Stoerhalt;
+		}
+		break;
+	case Reaction::Schienenbremse:
+		TrackBrakeTripped = true;
+		for (TrainState& train : Trains)
+		{
+			train.TrackBrake.Commanded = true;
+		}
+		[[fallthrough]];
+	case Reaction::Sicherheitsbremse:
+		SafetyTripped = true;
+		SafetyBrake.Commanded = true;
+		DriveOn = false;
+		if (moving)
+		{
+			// Während der Sicherheitsbremsung wirkt nur die Sicherheitsbremse.
+			ServiceBrake.Commanded = false;
+			State = OpState::Stoerhalt;
+		}
+		break;
+	}
+	if (CurrentMode == Mode::Automatik)
+	{
+		AutoRunning = false;
+		Phase = AutoPhase::Aus;
+	}
+}
+
+// ---------------------------------------------------------------------------
+// Simulation
+// ---------------------------------------------------------------------------
+
+void FunicularSim::Advance(double dt)
+{
+	Accumulator += std::max(0.0, dt);
+	while (Accumulator >= StepSize)
+	{
+		Step(StepSize);
+		Accumulator -= StepSize;
+	}
+}
+
+void FunicularSim::Step(double h)
+{
+	Time += h;
+	if (TrainingFaults[static_cast<int>(TrainingFault::Geberdrift)] && std::fabs(V) > 0.05)
+	{
+		EncoderDrift += P.EncoderDriftRate * h;
+	}
+	UpdateDoors(h);
+	UpdateSupervision();
+	UpdateAutomatic(h);
+	UpdateControl(h);
+	UpdateBrakes(h);
+	UpdatePhysics(h);
+}
+
+void FunicularSim::UpdateDoors(double h)
+{
+	for (TrainState& train : Trains)
+	{
+		MoveDoor(train.Door, train.DoorProgress, h, P.DoorMoveTime);
+	}
+	for (StationState& station : Stations)
+	{
+		MoveDoor(station.PlatformDoor, station.DoorProgress, h, P.DoorMoveTime);
+	}
+}
+
+void FunicularSim::UpdateSupervision()
+{
+	const double vAbs = std::fabs(V);
+	const bool moving = IsMovingState() || vAbs > 0.05;
+	const Direction motionDir = V > 0.0 ? Direction::Berg : (V < 0.0 ? Direction::Tal : Dir);
+	const auto tf = [this](TrainingFault fault) { return TrainingFaults[static_cast<int>(fault)]; };
+
+	struct Check
+	{
+		int Code;
+		bool Cause;
+	};
+	const Check checks[] = {
+		{FaultCode::NotHaltPult, NotHaltPressed},
+		{FaultCode::NotHaltFahrzeug, tf(TrainingFault::NotHaltFahrzeug)},
+		{FaultCode::Fahrkurve, vAbs > 0.05 && vAbs > GetSupervisionSpeedAt(S, motionDir)},
+		{FaultCode::UeberdrehzahlAntrieb, vAbs > P.VMax * P.OverspeedDrive},
+		{FaultCode::UeberdrehzahlFahrzeug, vAbs > P.VMax * P.OverspeedVehicle},
+		{FaultCode::Endfeld, S < -P.EndFieldTolerance || S > P.TrackLength + P.EndFieldTolerance},
+		{FaultCode::TuerZug1, moving && !IsDoorLocked(0)},
+		{FaultCode::TuerZug2, moving && !IsDoorLocked(1)},
+		{FaultCode::Seillage, tf(TrainingFault::Seillage)},
+		{FaultCode::Positionsvergleich, std::fabs(EncoderDrift) > P.EncoderMaxDeviation},
+		{FaultCode::Umrichter, tf(TrainingFault::Umrichter)},
+	};
+	for (const Check& item : checks)
+	{
+		if (Faults.Update(item.Code, item.Cause, Time))
+		{
+			React(item.Code);
+		}
+	}
+}
+
+void FunicularSim::UpdateAutomatic(double h)
+{
+	if (CurrentMode != Mode::Automatik || !AutoRunning)
+	{
+		return;
+	}
+	switch (Phase)
+	{
+	case AutoPhase::TuerenOeffnen:
+	{
+		bool allOpen = true;
+		for (const TrainState& train : Trains)
+		{
+			allOpen = allOpen && train.Door == DoorState::Offen;
+		}
+		for (const StationState& station : Stations)
+		{
+			allOpen = allOpen && station.PlatformDoor == DoorState::Offen;
+		}
+		if (allOpen)
+		{
+			Phase = AutoPhase::Fahrgastwechsel;
+			PhaseTimer = P.DwellTime;
+			ApplyRandomLoads();
+		}
+		break;
+	}
+	case AutoPhase::Fahrgastwechsel:
+		PhaseTimer -= h;
+		if (PhaseTimer <= 0.0)
+		{
+			DoorsClose();
+			Phase = AutoPhase::TuerenSchliessen;
+		}
+		break;
+	case AutoPhase::TuerenSchliessen:
+		if (AllDoorsLocked())
+		{
+			Phase = AutoPhase::Abfahrtssignal;
+			PhaseTimer = P.DepartureWarnTime;
+			Info("Abfahrtssignal");
+		}
+		else if (Hint.empty() || Time - HintTime > 10.0)
+		{
+			SetHint("Automatik wartet auf Türverriegelung");
+		}
+		break;
+	case AutoPhase::Abfahrtssignal:
+		PhaseTimer -= h;
+		if (PhaseTimer <= 0.0)
+		{
+			PhaseTimer = 0.0;
+			if (StartPermitted())
+			{
+				BeginTrip();
+			}
+			else if (Hint.empty() || Time - HintTime > 10.0)
+			{
+				SetHint("Automatik wartet auf Startfreigabe");
+			}
+		}
+		break;
+	case AutoPhase::Aus:
+	case AutoPhase::Fahrt:
+		break;
+	}
+}
+
+void FunicularSim::UpdateControl(double h)
+{
+	GravityForce = ComputeGravityForce();
+	const double mass = TotalMass();
+	const double prevSet = VSet;
+	double command = 0.0;
+
+	switch (State)
+	{
+	case OpState::Stillstand:
+		DriveOn = false;
+		DriveForce = 0.0;
+		if (!SafetyBrake.Commanded || std::fabs(V) < StandstillSpeed)
+		{
+			ServiceBrake.Commanded = true;
+		}
+		VSet = 0.0;
+		VSetAbs = 0.0;
+		Integrator = 0.0;
+		return;
+
+	case OpState::Stoerhalt:
+		DriveOn = false;
+		DriveForce = 0.0;
+		VSet = 0.0;
+		VSetAbs = 0.0;
+		Integrator = 0.0;
+		if (std::fabs(V) < StandstillSpeed)
+		{
+			ServiceBrake.Commanded = true;
+			State = OpState::Stillstand;
+			char buffer[96];
+			std::snprintf(buffer, sizeof(buffer), "Stillstand nach Störung bei s = %.1f m", S);
+			Info(buffer);
+		}
+		return;
+
+	case OpState::Anfahren:
+		command = 0.0;
+		if (ServiceBrake.Applied <= 0.0)
+		{
+			State = OpState::Fahrt;
+		}
+		break;
+
+	case OpState::Fahrt:
+	case OpState::Verzoegerung:
+	case OpState::Einfahrt:
+	{
+		const double vMode = GetModeMaxSpeed();
+		const bool handMode = CurrentMode == Mode::Hand || CurrentMode == Mode::Revision;
+		const double target = handMode ? Lever * vMode : vMode;
+		const double plan = GetPlanSpeedAt(S, Dir);
+		const double d = DistanceToGo(S, Dir);
+		command = std::min(target, plan);
+
+		if (d <= P.CreepZone)
+		{
+			State = OpState::Einfahrt;
+		}
+		else if (plan < target - 0.05)
+		{
+			State = OpState::Verzoegerung;
+		}
+		else
+		{
+			State = OpState::Fahrt;
+		}
+
+		if (d <= P.StopWindow)
+		{
+			BeginStop();
+			command = 0.0;
+		}
+		else if (handMode && command <= 0.0 && VSetAbs <= 0.0 && std::fabs(V) < 0.02)
+		{
+			StandstillTimer += h;
+			if (StandstillTimer >= P.HandStopDelay)
+			{
+				BeginStop();
+			}
+		}
+		else
+		{
+			StandstillTimer = 0.0;
+		}
+		break;
+	}
+
+	case OpState::Anhalten:
+		command = 0.0;
+		if (VSetAbs <= 0.0 && std::fabs(V) < 0.02)
+		{
+			ServiceBrake.Commanded = true;
+			if (ServiceBrake.Applied >= 1.0)
+			{
+				FinishStop();
+				return;
+			}
+		}
+		break;
+	}
+
+	// Sollwertrampe
+	if (command > VSetAbs)
+	{
+		VSetAbs = std::min(command, VSetAbs + P.Accel * h);
+	}
+	else
+	{
+		VSetAbs = std::max(command, VSetAbs - P.Decel * h);
+	}
+	const double dirSign = Dir == Direction::Berg ? 1.0 : -1.0;
+	VSet = dirSign * VSetAbs;
+
+	if (!DriveOn)
+	{
+		DriveForce = 0.0;
+		return;
+	}
+
+	double controlSet = VSet;
+	if (TrainingFaults[static_cast<int>(TrainingFault::Reglerfehler)] && VSetAbs > 0.0)
+	{
+		controlSet = VSet * 1.3 + dirSign * 0.3; // Regler übersteuert
+	}
+
+	const double error = controlSet - V;
+	const double feedForward = mass * (VSet - prevSet) / h;
+	const double integratorLimit = 0.3 * P.DriveMaxForce;
+	Integrator = ClampValue(Integrator + mass * P.SpeedCtrlKi * error * h, -integratorLimit, integratorLimit);
+
+	double force = feedForward - GravityForce + SignOf(controlSet) * ResistanceMagnitude(V) +
+				   mass * P.SpeedCtrlKp * error + Integrator;
+	force = ClampValue(force, -P.DriveMaxForce, P.DriveMaxForce);
+	if (std::fabs(force * V) > P.DriveMaxPower)
+	{
+		force = SignOf(force) * P.DriveMaxPower / std::fabs(V);
+	}
+	DriveForce = force;
+}
+
+void FunicularSim::UpdateBrakes(double h)
+{
+	UpdateBrake(ServiceBrake, h, P.ServiceBrakeApplyTime, P.BrakeReleaseTime);
+	UpdateBrake(SafetyBrake, h, P.SafetyBrakeApplyTime, P.BrakeReleaseTime);
+	for (TrainState& train : Trains)
+	{
+		UpdateBrake(train.TrackBrake, h, P.TrackBrakeApplyTime, P.BrakeReleaseTime);
+	}
+}
+
+void FunicularSim::UpdatePhysics(double h)
+{
+	const double mass = TotalMass();
+	const double brakeCapacity = ServiceBrake.Applied * P.ServiceBrakeForce +
+								 SafetyBrake.Applied * P.SafetyBrakeForce +
+								 Trains[0].TrackBrake.Applied * P.TrackBrakeForce +
+								 Trains[1].TrackBrake.Applied * P.TrackBrakeForce;
+	const double resistance = ResistanceMagnitude(V);
+	const double driving = DriveForce + GravityForce;
+	const double holding = brakeCapacity + resistance;
+
+	double newV = V;
+	if (std::fabs(V) < 1e-6)
+	{
+		if (std::fabs(driving) <= holding)
+		{
+			newV = 0.0;
+			A = 0.0;
+		}
+		else
+		{
+			A = (driving - SignOf(driving) * holding) / mass;
+			newV = A * h;
+		}
+	}
+	else
+	{
+		A = (driving - SignOf(V) * holding) / mass;
+		newV = V + A * h;
+		if (SignOf(newV) != SignOf(V) && std::fabs(driving) <= holding)
+		{
+			newV = 0.0; // Bremse/Reibung hält das Fahrzeug im Nulldurchgang
+		}
+	}
+
+	S += 0.5 * (V + newV) * h;
+	V = newV;
+
+	// Prellböcke
+	bool atBuffer = false;
+	if (S < -P.BufferDistance)
+	{
+		S = -P.BufferDistance;
+		V = 0.0;
+		atBuffer = true;
+	}
+	else if (S > P.TrackLength + P.BufferDistance)
+	{
+		S = P.TrackLength + P.BufferDistance;
+		V = 0.0;
+		atBuffer = true;
+	}
+	if (Faults.Update(FaultCode::Prellbock, atBuffer, Time))
+	{
+		React(FaultCode::Prellbock);
+	}
+
+	// Aufzeichnung der Fahrt für die Fahrkurvenanzeige
+	if (State != OpState::Stillstand)
+	{
+		TripTime += h;
+		MaxTripSpeed = std::max(MaxTripSpeed, std::fabs(V));
+		if (std::fabs(S - LastSampleS) >= 2.0 && TripSamples.size() < 5000)
+		{
+			TripSamples.push_back({static_cast<float>(S), static_cast<float>(std::fabs(V))});
+			LastSampleS = S;
+		}
+	}
+}
+} // namespace gex

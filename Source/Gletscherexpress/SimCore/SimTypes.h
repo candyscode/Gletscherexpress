@@ -1,0 +1,175 @@
+// Gletscherexpress – Steuerungskern: gemeinsame Typen
+#pragma once
+
+namespace gex
+{
+enum class Mode
+{
+	Automatik,
+	Halbautomatik,
+	Hand,
+	Revision
+};
+
+// Fahrtrichtung bezogen auf Zug 1 (Zug 2 fährt immer entgegengesetzt).
+enum class Direction
+{
+	Berg, // Zug 1 fährt bergwärts, Position s steigt
+	Tal   // Zug 1 fährt talwärts, Position s fällt
+};
+
+enum class OpState
+{
+	Stillstand,
+	Anfahren,
+	Fahrt,
+	Verzoegerung,
+	Einfahrt,
+	Anhalten,
+	Stoerhalt
+};
+
+enum class DoorState
+{
+	Zu,
+	Oeffnet,
+	Offen,
+	Schliesst
+};
+
+// Reaktion der Steuerung auf eine Störung, aufsteigend nach Schwere.
+enum class Reaction
+{
+	Info,
+	Startsperre,
+	Betriebshalt,        // geregelter Halt mit Antrieb, dann Betriebsbremse
+	Antriebsabschaltung, // Antrieb aus, Betriebsbremse fällt ein
+	Sicherheitsbremse,   // Antrieb aus, Sicherheitsbremse fällt ein
+	Schienenbremse       // zusätzlich Schienenzangenbremsen an den Fahrzeugen
+};
+
+enum class AutoPhase
+{
+	Aus,
+	TuerenOeffnen,
+	Fahrgastwechsel,
+	TuerenSchliessen,
+	Abfahrtssignal,
+	Fahrt
+};
+
+// Einspielbare Übungsfehler
+enum class TrainingFault
+{
+	TuerkontaktZug2,
+	Seillage,
+	Geberdrift,
+	Umrichter,
+	Reglerfehler,
+	NotHaltFahrzeug,
+	Count
+};
+
+namespace FaultCode
+{
+constexpr int NotHaltPult = 101;
+constexpr int NotHaltFahrzeug = 102;
+constexpr int Fahrkurve = 201;
+constexpr int UeberdrehzahlAntrieb = 202;
+constexpr int UeberdrehzahlFahrzeug = 203;
+constexpr int Endfeld = 204;
+constexpr int TuerZug1 = 301;
+constexpr int TuerZug2 = 302;
+constexpr int Seillage = 401;
+constexpr int Positionsvergleich = 501;
+constexpr int Umrichter = 601;
+constexpr int Prellbock = 901;
+} // namespace FaultCode
+
+inline const char* ToText(Mode value)
+{
+	switch (value)
+	{
+	case Mode::Automatik: return "Automatik";
+	case Mode::Halbautomatik: return "Halbautomatik";
+	case Mode::Hand: return "Hand";
+	case Mode::Revision: return "Revision";
+	}
+	return "?";
+}
+
+inline const char* ToText(Direction value)
+{
+	return value == Direction::Berg ? "Bergfahrt" : "Talfahrt";
+}
+
+inline const char* ToText(OpState value)
+{
+	switch (value)
+	{
+	case OpState::Stillstand: return "Stillstand";
+	case OpState::Anfahren: return "Anfahren";
+	case OpState::Fahrt: return "Fahrt";
+	case OpState::Verzoegerung: return "Verzögerung";
+	case OpState::Einfahrt: return "Einfahrt";
+	case OpState::Anhalten: return "Anhalten";
+	case OpState::Stoerhalt: return "Störungshalt";
+	}
+	return "?";
+}
+
+inline const char* ToText(DoorState value)
+{
+	switch (value)
+	{
+	case DoorState::Zu: return "zu";
+	case DoorState::Oeffnet: return "öffnet";
+	case DoorState::Offen: return "offen";
+	case DoorState::Schliesst: return "schließt";
+	}
+	return "?";
+}
+
+inline const char* ToText(Reaction value)
+{
+	switch (value)
+	{
+	case Reaction::Info: return "Info";
+	case Reaction::Startsperre: return "Startsperre";
+	case Reaction::Betriebshalt: return "Betriebshalt";
+	case Reaction::Antriebsabschaltung: return "Antrieb aus";
+	case Reaction::Sicherheitsbremse: return "Sicherheitsbremse";
+	case Reaction::Schienenbremse: return "Schienenbremse";
+	}
+	return "?";
+}
+
+inline const char* ToText(AutoPhase value)
+{
+	switch (value)
+	{
+	case AutoPhase::Aus: return "aus";
+	case AutoPhase::TuerenOeffnen: return "Türen öffnen";
+	case AutoPhase::Fahrgastwechsel: return "Fahrgastwechsel";
+	case AutoPhase::TuerenSchliessen: return "Türen schließen";
+	case AutoPhase::Abfahrtssignal: return "Abfahrtssignal";
+	case AutoPhase::Fahrt: return "Fahrt";
+	}
+	return "?";
+}
+
+inline const char* ToText(TrainingFault value)
+{
+	switch (value)
+	{
+	case TrainingFault::TuerkontaktZug2: return "Türkontakt Zug 2 defekt";
+	case TrainingFault::Seillage: return "Seillage-Überwachung";
+	case TrainingFault::Geberdrift: return "Positionsgeber 2 driftet";
+	case TrainingFault::Umrichter: return "Umrichterstörung";
+	case TrainingFault::Reglerfehler: return "Drehzahlregler fehlerhaft";
+	case TrainingFault::NotHaltFahrzeug: return "Not-Halt im Fahrzeug";
+	case TrainingFault::Count: break;
+	}
+	return "?";
+}
+} // namespace gex
