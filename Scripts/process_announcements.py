@@ -1,6 +1,7 @@
-# Macht aus den Roh-Durchsagen (SourceArt/Sounds/raw/SW_Ann_*.wav, Windows-Sprachausgabe) den Klang einer
-# Fahrgast-Lautsprecheranlage: Bandbegrenzung 280-4200 Hz, leichte Kompression, einheitliche Lautheit,
-# Ein-/Ausblendung, etwas Vorlauf und Nachhall. Nur Python-Standardbibliothek.
+# Macht aus den Roh-Sprachdateien (SourceArt/Sounds/raw, Windows-Sprachausgabe) den fertigen Klang:
+#  SW_Ann_*    Fahrgast-Lautsprecheranlage: Band 280-4200 Hz, leichte Kompression, etwas Nachhall
+#  SW_Sprech_* Gegensprechstelle im Pult: schmales Band 450-3200 Hz, stärkere Kompression, leichte Verzerrung
+# Einheitliche Lautheit, Ein-/Ausblendung, etwas Vorlauf. Nur Python-Standardbibliothek.
 # Aufruf: python Scripts/process_announcements.py
 import glob
 import math
@@ -96,13 +97,20 @@ def speech_rms(x):
     return math.sqrt(sum(r * r for r in loud) / max(1, len(loud)))
 
 
-def process(x):
+def process(x, intercom=False):
     x = [0.0] * int(0.15 * RATE) + x        # Vorlauf (Anlage schaltet ein)
-    x = highpass(highpass(x, 280.0), 280.0)
-    x = lowpass(lowpass(x, 4200.0), 4200.0)
-    x = peaking(x, 2500.0, 4.0, 1.2)         # Präsenz des Deckenlautsprechers
-    x = compress(x)
-    x = room(x)
+    if intercom:
+        x = highpass(highpass(x, 450.0), 450.0)
+        x = lowpass(lowpass(x, 3200.0), 3200.0)
+        x = peaking(x, 1800.0, 5.0, 1.0)
+        x = compress(x, threshold_db=-30.0, ratio=4.0)
+        x = [math.tanh(2.5 * v) / 2.5 for v in x]   # kleiner Lautsprecher, leicht übersteuert
+    else:
+        x = highpass(highpass(x, 280.0), 280.0)
+        x = lowpass(lowpass(x, 4200.0), 4200.0)
+        x = peaking(x, 2500.0, 4.0, 1.2)         # Präsenz des Deckenlautsprechers
+        x = compress(x)
+        x = room(x)
     gain = 10 ** (TARGET_RMS_DB / 20) / max(1e-9, speech_rms(x))
     x = [0.89 * math.tanh(v * gain / 0.89) for v in x]
     nf = int(0.01 * RATE)
@@ -113,13 +121,13 @@ def process(x):
 
 
 def main():
-    files = sorted(glob.glob(os.path.join(RAW, "SW_Ann_*.wav")))
+    files = sorted(glob.glob(os.path.join(RAW, "SW_Ann_*.wav")) + glob.glob(os.path.join(RAW, "SW_Sprech_*.wav")))
     if not files:
         raise SystemExit("keine Roh-Durchsagen in " + RAW + " (erst make_announcements.ps1)")
     for f in files:
         x, rate = read(f)
         assert rate == RATE, (f, rate)
-        y = process(x)
+        y = process(x, intercom=os.path.basename(f).startswith("SW_Sprech_"))
         path = os.path.join(OUT, os.path.basename(f))
         with wave.open(path, "wb") as w:
             w.setnchannels(1)

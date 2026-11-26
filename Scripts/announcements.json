@@ -1,0 +1,10 @@
+{
+  "Ann_Abfahrt": "Bitte zurücktreten. Die Türen schließen. Der Gletscherexpress fährt ab.",
+  "Ann_Berg": "Bergstation Pitztaler Gletscher, zweitausendachthundertvierzig Meter. Bitte alle aussteigen. Vielen Dank für Ihre Fahrt.",
+  "Ann_Tal": "Talstation Mittelberg. Bitte alle aussteigen. Wir wünschen Ihnen einen schönen Tag.",
+  "Ann_Tueren": "Bitte die Türen freigeben. Der Zug fährt gleich ab.",
+  "Ann_Stoerung": "Werte Fahrgäste, wegen einer technischen Störung verzögert sich die Weiterfahrt. Bitte bleiben Sie ruhig im Fahrzeug.",
+  "Sprech_Leitstand": "Leitstand Bergstation, ich höre. Bitte kommen.",
+  "Sprech_Tal": "Talstation, Kassa. Ich höre, bitte sprechen.",
+  "Sprech_Notruf": "Hallo? Hören Sie mich? Einem Fahrgast hier im Wagen ist schlecht geworden. Können Sie uns bitte helfen?"
+}
