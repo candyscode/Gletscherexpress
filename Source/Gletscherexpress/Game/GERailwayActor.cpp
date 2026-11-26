@@ -79,7 +79,9 @@ const FVector HiddenScale(0.0001, 0.0001, 0.0001);
 
 const TCHAR* SoundNames[] = {TEXT("Rolling"), TEXT("Hum"), TEXT("Chime"), TEXT("DoorMotor"), TEXT("GateBeep"), TEXT("Brake"),
 	TEXT("Alarm"), TEXT("Click"), TEXT("Horn"), TEXT("Ann_Abfahrt"), TEXT("Ann_Berg"), TEXT("Ann_Tal"), TEXT("Ann_Tueren"),
-	TEXT("Ann_Stoerung")};
+	TEXT("Ann_Stoerung"), TEXT("AmbTunnel"), TEXT("AmbCabin"), TEXT("SprechRuf"), TEXT("SprechNotruf"), TEXT("Sprech_Leitstand"),
+	TEXT("Sprech_Tal"), TEXT("Sprech_Notruf")};
+const FVector IntercomSpeaker(36.0, 73.0, 96.0); // Lautsprecher der Gegensprechstelle am Pult [cm]
 } // namespace GERailway
 
 AGERailwayActor::AGERailwayActor()
@@ -745,6 +747,28 @@ void AGERailwayActor::BuildSound()
 	// Antrieb (Treibscheibe und Getriebe) in der Bergstation
 	DriveAudio = MakeLoop(SceneRoot, TEXT("Hum"), TrackPoint(Sim->GetParams().TrackLength + 20.0, 0.0, 4.0) - GetActorLocation(),
 		FarAttenuation);
+
+	// Grundgeräusch: Lüftung/Luftzug in Talstation, Ausweichkaverne und Bergstation, Lüfter in den Fahrzeugen
+	const double L = Sim->GetParams().TrackLength;
+	for (const double U : {0.0, 0.5 * L, L})
+	{
+		if (UAudioComponent* A = MakeLoop(SceneRoot, TEXT("AmbTunnel"), TrackPoint(U, -1.5, 3.0) - GetActorLocation(), FarAttenuation))
+		{
+			A->SetVolumeMultiplier(0.5f * MasterGain);
+			AmbientAudio.Add(A);
+		}
+	}
+	for (UStaticMeshComponent* Body : TrainBodies)
+	{
+		if (UAudioComponent* A = MakeLoop(Body, TEXT("AmbCabin"), FVector(0.0, 0.0, 230.0), NearAttenuation))
+		{
+			A->SetVolumeMultiplier(0.45f * MasterGain);
+			AmbientAudio.Add(A);
+		}
+	}
+	// Gegensprechstelle: Rufton und Notrufton (laufen stumm, Lautstärke nach Zustand)
+	IntercomRingAudio = MakeLoop(SceneRoot, TEXT("SprechRuf"), FVector::ZeroVector, NearAttenuation);
+	IntercomAlarmAudio = MakeLoop(SceneRoot, TEXT("SprechNotruf"), FVector::ZeroVector, NearAttenuation);
 }
 
 // ---------------------------------------------------------------------------
@@ -931,6 +955,16 @@ void AGERailwayActor::UpdateMonitors(float DeltaSeconds)
 	TrackCamera->CaptureScene();
 }
 
+USceneComponent* AGERailwayActor::IntercomConsole() const
+{
+	int32 Cab = ActiveCabIndex();
+	if (Cab < 0)
+	{
+		Cab = CabIndex(0, Sim->GetDirection() == gex::Direction::Berg);
+	}
+	return Consoles.IsValidIndex(Cab) ? Consoles[Cab].Get() : nullptr;
+}
+
 void AGERailwayActor::PlayAt(USoundBase* Sound, USceneComponent* AttachTo, const FVector& Location, float Volume)
 {
 	if (!Sound)
@@ -975,6 +1009,26 @@ void AGERailwayActor::UpdateSound()
 		TObjectPtr<USoundBase>* Found = Sounds.Find(FName(Name));
 		return Found ? Found->Get() : nullptr;
 	};
+
+	// Gegensprechstelle am aktiven Pult
+	USceneComponent* Desk = IntercomConsole();
+	const gex::IntercomState Talk = Sim->GetIntercomState();
+	for (UAudioComponent* A : {IntercomRingAudio.Get(), IntercomAlarmAudio.Get()})
+	{
+		if (A && Desk && A->GetAttachParent() != Desk)
+		{
+			A->AttachToComponent(Desk, FAttachmentTransformRules::KeepRelativeTransform);
+			A->SetRelativeLocation(IntercomSpeaker);
+		}
+	}
+	if (IntercomRingAudio)
+	{
+		IntercomRingAudio->SetVolumeMultiplier(Talk == gex::IntercomState::Rufen ? 0.8f * MasterGain : 0.0f);
+	}
+	if (IntercomAlarmAudio)
+	{
+		IntercomAlarmAudio->SetVolumeMultiplier(Talk == gex::IntercomState::Eingehend ? 1.0f * MasterGain : 0.0f);
+	}
 	const FVector InTrain(0.0, 0.0, 250.0);
 	for (const gex::SimEvent Ev : Sim->PopEvents())
 	{
@@ -1031,6 +1085,19 @@ void AGERailwayActor::UpdateSound()
 		{
 			bDepartureSignalled = false;
 		}
+		// Gegensprechstelle: Stimme der Gegenstelle bzw. Klick beim Auflegen
+		if (Ev == gex::SimEvent::SprechVerbunden)
+		{
+			const gex::IntercomPartner With = Sim->GetIntercomPartner();
+			const TCHAR* Voice = With == gex::IntercomPartner::Leitstand ? TEXT("Sprech_Leitstand")
+				: (With == gex::IntercomPartner::Talstation ? TEXT("Sprech_Tal") : TEXT("Sprech_Notruf"));
+			PlayAt(S(TEXT("Click")), Desk, IntercomSpeaker, 0.6f);
+			PlayAt(S(Voice), Desk, IntercomSpeaker);
+		}
+		else if (Ev == gex::SimEvent::SprechEnde)
+		{
+			PlayAt(S(TEXT("Click")), Desk, IntercomSpeaker, 0.6f);
+		}
 		// Sperren piepen beim Öffnen und Schließen
 		if (Ev == gex::SimEvent::TuerenOeffnen || Ev == gex::SimEvent::TuerenSchliessen)
 		{
@@ -1086,6 +1153,10 @@ bool AGERailwayActor::HandleControlHit(const FHitResult& Hit)
 	else if (Name == TEXT("KEY_MODE")) S.SetMode(static_cast<gex::Mode>((static_cast<int32>(S.GetMode()) + 1) % 4));
 	else if (Name == TEXT("KNOB_CAM")) CameraSource = (CameraSource + 1) % 3;
 	else if (Name == TEXT("LEVER")) S.SetLever(0.0);
+	else if (Name == TEXT("SPR_BERG")) S.IntercomCall(gex::IntercomPartner::Leitstand);
+	else if (Name == TEXT("SPR_TAL")) S.IntercomCall(gex::IntercomPartner::Talstation);
+	else if (Name == TEXT("SPR_AN")) S.IntercomAnswer();
+	else if (Name == TEXT("SPR_ENDE")) S.IntercomHangUp();
 	else if (Name == TEXT("HUPE"))
 	{
 		TObjectPtr<USoundBase>* Horn = Sounds.Find(TEXT("Horn"));

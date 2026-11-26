@@ -18,7 +18,10 @@ struct FDef
 	EGECabKind Kind;
 	FLinearColor Color;
 	const TCHAR* Label;
+	float Z = 0.0f; // Höhe über der Tasterplatte (Gegensprechstelle steht 1,6 cm höher)
 };
+
+constexpr float IntercomZ = 1.6f;
 
 const FLinearColor Green(0.1f, 1.0f, 0.25f);
 const FLinearColor Yellow(1.0f, 0.75f, 0.05f);
@@ -49,6 +52,12 @@ const FDef Defs[] = {
 	{TEXT("L_BREMSE"), 34, 32, EGECabKind::Lamp, Yellow, TEXT("BREMSE")},
 	{TEXT("NOTHALT"), 28, 52, EGECabKind::Mushroom, Red, TEXT("NOT-HALT")},
 	{TEXT("LEVER"), 26, -80, EGECabKind::Lever, White, TEXT("FAHRHEBEL")},
+	// Gegensprechstelle rechts (Gehäuse X 12..42, Y 62..84 aus build_cab.py)
+	{TEXT("SPR_BERG"), 17, 64.5f, EGECabKind::Push, White, TEXT("RUF BERG"), IntercomZ},
+	{TEXT("SPR_TAL"), 17, 69.9f, EGECabKind::Push, White, TEXT("RUF TAL"), IntercomZ},
+	{TEXT("SPR_AN"), 17, 75.3f, EGECabKind::Push, Green, TEXT("ANNEHMEN"), IntercomZ},
+	{TEXT("SPR_ENDE"), 17, 80.7f, EGECabKind::Push, Red, TEXT("ENDE"), IntercomZ},
+	{TEXT("L_NOTRUF"), 35.5f, 64.0f, EGECabKind::Lamp, Red, TEXT("NOTRUF"), IntercomZ},
 };
 
 UStaticMeshComponent* MakePart(AActor* Owner, USceneComponent* Parent, UStaticMesh* Mesh, UMaterialInterface* Mat,
@@ -112,7 +121,7 @@ void FGECabControls::Build(AActor* Owner, USceneComponent* Console, const FGECab
 		C.Kind = D.Kind;
 		C.Color = D.Color;
 		const FName Tag(*FString::Printf(TEXT("GE:%s"), D.Id));
-		const FVector P(D.X, D.Y, PlateZ);
+		const FVector P(D.X, D.Y, PlateZ + D.Z);
 
 		auto MakePivot = [Owner, Console](const FVector& Loc)
 		{
@@ -173,14 +182,24 @@ void FGECabControls::Build(AActor* Owner, USceneComponent* Console, const FGECab
 		UTextRenderComponent* Label = NewObject<UTextRenderComponent>(Owner);
 		Label->SetupAttachment(Console);
 		Label->SetText(FText::FromString(D.Label));
-		Label->SetWorldSize(1.15f);
-		Label->SetTextRenderColor(FColor(20, 20, 22));
+		Label->SetWorldSize(D.Z > 0.0f ? 0.85f : 1.15f);
+		Label->SetTextRenderColor(D.Z > 0.0f ? FColor(225, 228, 230) : FColor(20, 20, 22)); // hell auf dem dunklen Sprechstellengehäuse
 		Label->SetHorizontalAlignment(EHTA_Center);
 		Label->SetVerticalAlignment(EVRTA_TextCenter);
 		Label->RegisterComponent();
-		Label->SetRelativeLocationAndRotation(FVector(D.X - 3.4f, D.Y, PlateZ + 0.05f), FRotator(90.0f, 180.0f, 0.0f));
+		Label->SetRelativeLocationAndRotation(FVector(D.X - 3.4f, D.Y, PlateZ + D.Z + 0.05f), FRotator(90.0f, 180.0f, 0.0f));
 		Controls.Add(C);
 	}
+
+	// Anzeige der Gegensprechstelle (Display X 24..28, Y 67..81)
+	IntercomDisplay = NewObject<UTextRenderComponent>(Owner);
+	IntercomDisplay->SetupAttachment(Console);
+	IntercomDisplay->SetWorldSize(0.9f);
+	IntercomDisplay->SetTextRenderColor(FColor(120, 255, 150));
+	IntercomDisplay->SetHorizontalAlignment(EHTA_Center);
+	IntercomDisplay->SetVerticalAlignment(EVRTA_TextCenter);
+	IntercomDisplay->RegisterComponent();
+	IntercomDisplay->SetRelativeLocationAndRotation(FVector(26.0f, 74.0f, PlateZ + IntercomZ + 0.35f), FRotator(90.0f, 180.0f, 0.0f));
 }
 
 void FGECabControls::Press(FName Id)
@@ -198,6 +217,24 @@ void FGECabControls::Update(const gex::FunicularSim& Sim, float DeltaSeconds, do
 	const bool bMoving = State != gex::OpState::Stillstand && State != gex::OpState::Stoerhalt;
 	const bool bAnyDoorOpen = Sim.GetTrain(0).Door != gex::DoorState::Zu || Sim.GetTrain(1).Door != gex::DoorState::Zu;
 	const gex::Mode Mode = Sim.GetMode();
+	const gex::IntercomState Talk = Sim.GetIntercomState();
+	const gex::IntercomPartner TalkWith = Sim.GetIntercomPartner();
+	const bool bFastBlink = FMath::Fmod(RealTime, 0.4) < 0.2;
+	if (IntercomDisplay)
+	{
+		FString Text = TEXT("BEREIT");
+		if (Talk == gex::IntercomState::Eingehend)
+		{
+			Text = FString::Printf(TEXT("NOTRUF\nZ%d ABT %d"), Sim.GetEmergencyTrain() + 1, Sim.GetEmergencyCompartment());
+		}
+		else if (Talk != gex::IntercomState::Ruhe)
+		{
+			const TCHAR* Who = TalkWith == gex::IntercomPartner::Leitstand ? TEXT("LEITSTAND")
+				: (TalkWith == gex::IntercomPartner::Talstation ? TEXT("TALSTATION") : TEXT("FAHRGAST"));
+			Text = FString::Printf(TEXT("%s\n%s"), Talk == gex::IntercomState::Rufen ? TEXT("RUFE") : TEXT("SPRECHEN"), Who);
+		}
+		IntercomDisplay->SetText(FText::FromString(Text));
+	}
 
 	for (FGECabControl& C : Controls)
 	{
@@ -221,6 +258,11 @@ void FGECabControls::Update(const gex::FunicularSim& Sim, float DeltaSeconds, do
 		else if (Id == TEXT("NOTHALT")) bLit = true;
 		else if (Id == TEXT("KEY_MODE") || Id == TEXT("KNOB_CAM")) bLit = true;
 		else if (Id == TEXT("LEVER")) bLit = Sim.GetLever() > 0.01;
+		else if (Id == TEXT("SPR_BERG")) bLit = TalkWith == gex::IntercomPartner::Leitstand && (Talk == gex::IntercomState::Verbunden || bBlink);
+		else if (Id == TEXT("SPR_TAL")) bLit = TalkWith == gex::IntercomPartner::Talstation && (Talk == gex::IntercomState::Verbunden || bBlink);
+		else if (Id == TEXT("SPR_AN")) bLit = (Talk == gex::IntercomState::Eingehend && bBlink) || Talk == gex::IntercomState::Verbunden;
+		else if (Id == TEXT("SPR_ENDE")) bLit = Talk == gex::IntercomState::Rufen || Talk == gex::IntercomState::Verbunden;
+		else if (Id == TEXT("L_NOTRUF")) bLit = Sim.IsPassengerEmergency() && (Talk != gex::IntercomState::Eingehend || bFastBlink);
 		bLit = bLit || C.PressTimer > 0.0f || bLampTest;
 
 		if (C.Mid)

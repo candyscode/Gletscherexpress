@@ -97,6 +97,8 @@ private:
 	void UpdateMonitors(float DeltaSeconds);
 	void UpdateSound();
 	void PlayAt(USoundBase* Sound, USceneComponent* AttachTo, const FVector& Location, float Volume = 1.0f);
+	/** Pult, an dem die Gegensprechstelle gerade hörbar ist (aktiver Fahrstand, sonst Zug 1 vorn). */
+	USceneComponent* IntercomConsole() const;
 
 	FTransform TrainTransform(int32 TrainIndex) const;
 	int32 CabIndex(int32 Train, bool bUphillEnd) const { return Train * 2 + (bUphillEnd ? 0 : 1); }
@@ -219,6 +221,12 @@ private:
 	TArray<TObjectPtr<UAudioComponent>> RollingAudio;
 	UPROPERTY()
 	TObjectPtr<UAudioComponent> DriveAudio;
+	UPROPERTY()
+	TArray<TObjectPtr<UAudioComponent>> AmbientAudio;
+	UPROPERTY()
+	TObjectPtr<UAudioComponent> IntercomRingAudio;
+	UPROPERTY()
+	TObjectPtr<UAudioComponent> IntercomAlarmAudio;
 	UPROPERTY()
 	TMap<FName, TObjectPtr<USoundBase>> Sounds;
 };

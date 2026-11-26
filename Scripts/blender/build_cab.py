@@ -44,14 +44,13 @@ def build_console():
     # HMI (Touch-Bediengerät) in der Plattenmitte
     box(b, 0.19, 0.34, -0.17, 0.09, DESK_Z + 0.004, DESK_Z + 0.022, "MI_FrameBlack")
     box(b, 0.205, 0.325, -0.155, 0.075, DESK_Z + 0.022, DESK_Z + 0.024, "MI_Screen")
-    # Gegensprechstelle rechts (Tastenfeld, Display, Lautsprecher)
-    box(b, 0.12, 0.42, 0.62, 0.84, DESK_Z, DESK_Z + 0.02, "MI_Plaster")
-    box(b, 0.30, 0.40, 0.65, 0.81, DESK_Z + 0.02, DESK_Z + 0.022, "MI_Grating")
-    box(b, 0.24, 0.28, 0.66, 0.80, DESK_Z + 0.02, DESK_Z + 0.024, "MI_Screen")
-    for r in range(4):
-        for c in range(3):
-            box(b, 0.14 + r * 0.024, 0.158 + r * 0.024, 0.67 + c * 0.045, 0.70 + c * 0.045, DESK_Z + 0.02,
-                DESK_Z + 0.03, "MI_FrameBlack")
+    # Gegensprechstelle rechts (Gehäuse, Display, Lautsprecher); Tasten und Notruflampe setzt Unreal (GECabControls)
+    box(b, 0.12, 0.42, 0.62, 0.84, DESK_Z, DESK_Z + 0.02, "MI_TrainGrey")
+    box(b, 0.31, 0.40, 0.67, 0.81, DESK_Z + 0.02, DESK_Z + 0.022, "MI_FrameBlack")
+    for k in range(7):  # Lautsprecherschlitze
+        box(b, 0.32 + k * 0.012, 0.326 + k * 0.012, 0.68, 0.80, DESK_Z + 0.022, DESK_Z + 0.0225, "MI_Rubber")
+    box(b, 0.235, 0.285, 0.665, 0.815, DESK_Z + 0.02, DESK_Z + 0.022, "MI_FrameBlack")
+    box(b, 0.24, 0.28, 0.67, 0.81, DESK_Z + 0.022, DESK_Z + 0.023, "MI_Screen")
     # Kameramonitor am Gelenkarm (links)
     b.cylinder(V(0.52, -0.60, DESK_Z), V(0.52, -0.60, DESK_Z + 0.12), 0.022, "MI_GalvSteel", segs=10)
     b.cylinder(V(0.52, -0.60, DESK_Z + 0.12), V(0.42, -0.60, DESK_Z + 0.20), 0.018, "MI_GalvSteel", segs=10)

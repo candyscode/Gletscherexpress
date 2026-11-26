@@ -271,6 +271,7 @@ void SGEControlPanel::Construct(const FArguments& InArgs)
 	Add(BuildBrakesAndDoors());
 	Add(BuildPermissions());
 	Add(BuildFaults());
+	Add(BuildIntercom());
 	Add(BuildTraining());
 	Add(BuildLoad());
 	Add(BuildLog());
@@ -807,6 +808,89 @@ TSharedRef<SWidget> SGEControlPanel::BuildFaults()
 			}
 			return FText::FromString(Lines.TrimEnd());
 		}));
+}
+
+TSharedRef<SWidget> SGEControlPanel::BuildIntercom()
+{
+	using namespace GEPanel;
+	auto SimCall = [this](TFunction<void(gex::FunicularSim&)> Fn) -> TFunction<void()>
+	{
+		return [this, Fn]()
+		{
+			if (gex::FunicularSim* Sim = GetSim())
+			{
+				Fn(*Sim);
+			}
+		};
+	};
+	TSharedRef<SWidget> Status = SNew(STextBlock)
+		.Font(Font(9, true))
+		.ColorAndOpacity_Lambda([this]()
+		{
+			const gex::FunicularSim* Sim = GetSim();
+			if (!Sim)
+			{
+				return FSlateColor(LampGreen);
+			}
+			switch (Sim->GetIntercomState())
+			{
+			case gex::IntercomState::Eingehend: return FSlateColor(LampRed);
+			case gex::IntercomState::Rufen: return FSlateColor(LampYellow);
+			case gex::IntercomState::Verbunden: return FSlateColor(LampBlue);
+			default: return FSlateColor(LampGreen);
+			}
+		})
+		.Text_Lambda([this]()
+		{
+			const gex::FunicularSim* Sim = GetSim();
+			if (!Sim)
+			{
+				return FText::GetEmpty();
+			}
+			const gex::IntercomState St = Sim->GetIntercomState();
+			FString Line = UTF8_TO_TCHAR(gex::ToText(St));
+			if (Sim->GetIntercomPartner() == gex::IntercomPartner::Fahrgast)
+			{
+				Line += FString::Printf(TEXT(":  NOTRUF Zug %d, Abteil %d"), Sim->GetEmergencyTrain() + 1, Sim->GetEmergencyCompartment());
+			}
+			else if (St != gex::IntercomState::Ruhe)
+			{
+				Line += FString::Printf(TEXT(":  %s"), UTF8_TO_TCHAR(gex::ToText(Sim->GetIntercomPartner())));
+			}
+			return FText::FromString(Line);
+		});
+	TSharedRef<SHorizontalBox> Row = SNew(SHorizontalBox);
+	Row->AddSlot().FillWidth(1.0f).Padding(2.0f)
+	[
+		MakeButton(LOCTEXT("CallBerg", "RUF LEITSTAND"),
+			SimCall([](gex::FunicularSim& Sim) { Sim.IntercomCall(gex::IntercomPartner::Leitstand); }),
+			TAttribute<FSlateColor>(FSlateColor(ButtonGray)))
+	];
+	Row->AddSlot().FillWidth(1.0f).Padding(2.0f)
+	[
+		MakeButton(LOCTEXT("CallTal", "RUF TALSTATION"),
+			SimCall([](gex::FunicularSim& Sim) { Sim.IntercomCall(gex::IntercomPartner::Talstation); }),
+			TAttribute<FSlateColor>(FSlateColor(ButtonGray)))
+	];
+	Row->AddSlot().FillWidth(1.0f).Padding(2.0f)
+	[
+		MakeButton(LOCTEXT("Answer", "ANNEHMEN"), SimCall([](gex::FunicularSim& Sim) { Sim.IntercomAnswer(); }),
+			TAttribute<FSlateColor>::CreateLambda([this]()
+			{
+				const gex::FunicularSim* Sim = GetSim();
+				const bool bRing = Sim && Sim->GetIntercomState() == gex::IntercomState::Eingehend;
+				return FSlateColor(bRing && FMath::Fmod(FPlatformTime::Seconds(), 0.8) < 0.4 ? FLinearColor(0.1f, 0.6f, 0.15f) : ButtonGray);
+			}))
+	];
+	Row->AddSlot().FillWidth(1.0f).Padding(2.0f)
+	[
+		MakeButton(LOCTEXT("HangUp", "BEENDEN"), SimCall([](gex::FunicularSim& Sim) { Sim.IntercomHangUp(); }),
+			TAttribute<FSlateColor>(FSlateColor(ButtonGray)))
+	];
+	return MakeSection(LOCTEXT("Intercom", "GEGENSPRECHANLAGE"),
+		SNew(SVerticalBox)
+		+ SVerticalBox::Slot().AutoHeight().Padding(2.0f, 0.0f, 2.0f, 3.0f)[Status]
+		+ SVerticalBox::Slot().AutoHeight()[Row]);
 }
 
 TSharedRef<SWidget> SGEControlPanel::BuildTraining()

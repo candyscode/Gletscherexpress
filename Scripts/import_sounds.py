@@ -5,7 +5,7 @@ import unreal
 PROJECT_DIR = unreal.Paths.convert_relative_path_to_full(unreal.Paths.project_dir())
 SRC = os.path.join(PROJECT_DIR, "SourceArt", "Sounds")
 DST = "/Game/Art/Sounds"
-LOOPS = {"SW_Rolling", "SW_Hum"}
+LOOPS = {"SW_Rolling", "SW_Hum", "SW_AmbTunnel", "SW_AmbCabin", "SW_SprechRuf", "SW_SprechNotruf"}
 
 tasks = []
 for f in sorted(os.listdir(SRC)):

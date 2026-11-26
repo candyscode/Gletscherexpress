@@ -61,6 +61,7 @@ private:
 	TSharedRef<SWidget> BuildPermissions();
 	TSharedRef<SWidget> BuildFaults();
 	TSharedRef<SWidget> BuildTraining();
+	TSharedRef<SWidget> BuildIntercom();
 	TSharedRef<SWidget> BuildLog();
 	TSharedRef<SWidget> BuildSimulation();
 

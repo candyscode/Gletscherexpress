@@ -71,6 +71,10 @@ public:
 	void SetPassengers(int train, int count);
 	void SetTrainingFault(TrainingFault fault, bool active);
 	void Announce(Announcement kind);
+	// Gegensprechanlage
+	void IntercomCall(IntercomPartner target);
+	void IntercomAnswer();
+	void IntercomHangUp();
 	/** Liefert die seit dem letzten Aufruf aufgetretenen Ereignisse und leert die Liste. */
 	std::vector<SimEvent> PopEvents();
 
@@ -112,6 +116,12 @@ public:
 	bool IsTrackBrakeTripped() const { return TrackBrakeTripped; }
 	bool IsAtStation() const;
 	bool IsTrainingFaultActive(TrainingFault fault) const { return TrainingFaults[static_cast<int>(fault)]; }
+	IntercomState GetIntercomState() const { return Intercom; }
+	IntercomPartner GetIntercomPartner() const { return IntercomWith; }
+	/** Fahrgastnotruf steht an (bis er angenommen und beendet wurde). */
+	bool IsPassengerEmergency() const { return EmergencyActive; }
+	int GetEmergencyTrain() const { return EmergencyTrain; }             // 0/1
+	int GetEmergencyCompartment() const { return EmergencyCompartment; } // 1..Compartments
 
 	const Brake& GetServiceBrake() const { return ServiceBrake; }
 	const Brake& GetSafetyBrake() const { return SafetyBrake; }
@@ -143,6 +153,7 @@ private:
 	void UpdateAutomatic(double h);
 	void UpdatePhysics(double h);
 	void UpdateEnergy(double h);
+	void UpdateIntercom(double h);
 
 	void React(int code);
 	void BeginTrip();
@@ -189,6 +200,13 @@ private:
 	bool SafetyTripped = false;
 	bool TrackBrakeTripped = false;
 	bool NotHaltPressed = false;
+
+	IntercomState Intercom = IntercomState::Ruhe;
+	IntercomPartner IntercomWith = IntercomPartner::Keiner;
+	double IntercomTimer = 0.0;
+	bool EmergencyActive = false;
+	int EmergencyTrain = 0;
+	int EmergencyCompartment = 1;
 
 	Brake ServiceBrake;
 	Brake SafetyBrake;

@@ -73,6 +73,7 @@ struct Params
 	// --- Automatik ---
 	double DwellTime = 45.0;           // s Fahrgastwechsel
 	double DepartureWarnTime = 5.0;    // s Abfahrtssignal
+	double IntercomRingTime = 4.0;     // s bis die gerufene Stelle abhebt (Annahme)
 	double HandStopDelay = 2.0;        // s Stillstand mit Hebel 0 -> Bremse fällt ein
 
 	// --- Energie-Management Fahrzeug (4 Batteriesysteme 24 VDC je Fahrzeug, Generatoren, Ladeschiene) ---

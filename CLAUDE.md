@@ -34,7 +34,7 @@ Ziel und Vorbild: siehe `PROJEKT-BRIEFING.md`. Realistischer Standseilbahn-Simul
 
 ## Stand (2026-11-25)
 - MVP spielbar: Berg-/Talfahrt, Ausweiche, 2 Züge am Seil, Steuerpult (Slate), Fahrstand + freie Kamera.
-- Steuerungskern: 109 Testprüfungen grün. UE-Build per `Scripts\build.ps1` sauber (UE 5.8.4).
+- Steuerungskern: 133 Testprüfungen grün (Stand 2026-11-26). UE-Build per `Scripts\build.ps1` sauber (UE 5.8.4).
 - Im Spiel getestet: Start, Not-Halt, Quittieren, Zeitraffer, Kreuzung in der Ausweiche, Halt Bergstation.
 - Nicht im Spiel getestet: Umsehen mit rechter Maustaste, Automatik-Umlauf, Übungsfehler (nur Kern-Tests).
 
@@ -71,8 +71,13 @@ Ziel und Vorbild: siehe `PROJEKT-BRIEFING.md`. Realistischer Standseilbahn-Simul
 - [E] im Spiel getestet: Einstieg vom Bahnsteig an der Fahrertür (Zaun dort offen) und von innen an der Trennwand,
   Ausstieg ins erste Abteil.
 - Kamera-Umschalter (Drehknopf KAMERA) im Spiel getestet: Front → Bahnsteig Tal → Bergkaverne.
-- Ton per Aufnahme (F10) geprüft, aber nicht von einem Menschen angehört. Offen: Grundgeräusch im Stillstand
-  (Lüftung/Tunnel), Gegensprechanlage.
+- Ton per Aufnahme (F10) geprüft; Durchsagen per Windows-Spracherkennung gegengeprüft (Umlaute korrekt).
+- Grundgeräusch: `AmbTunnel` (Tal, Ausweiche, Berg) und `AmbCabin` (Lüfter je Zug), Stillstand im Fahrstand ≈ −35 dB.
+- Gegensprechanlage (Stand 2026-11-26): Logik im SimCore (`IntercomCall/Answer/HangUp`, Zustände Ruhe/Rufen/Eingehend/
+  Verbunden). Leitstand/Talstation heben nach `IntercomRingTime` ab. Fahrgastnotruf = Übungsfehler: klingelt am Pult,
+  nicht abweisbar, F701 Startsperre bis bearbeitet und quittiert, Fahrt läuft weiter. Bedienung: Sprechstelle rechts
+  im 3D-Pult (RUF BERG/RUF TAL/ANNEHMEN/ENDE, Lampe NOTRUF, Display) und Abschnitt GEGENSPRECHANLAGE im Steuerpult.
+  Sprechtexte `SW_Sprech_*` (schmalbandiger Sprechstellenklang). Im Spiel getestet.
 
 ## Fallstricke
 - Eingabemodus GameAndUI: `SetHideCursorDuringCapture(false)` lassen, sonst geht jeder zweite Pult-Klick verloren.
@@ -84,4 +89,8 @@ Ziel und Vorbild: siehe `PROJEKT-BRIEFING.md`. Realistischer Standseilbahn-Simul
 - Fernbedienung/Tests: `Scripts\focus_game.ps1` holt das Spielfenster nach vorn. Per Computer-Use nie
   `open_application` auf UnrealEditor anwenden, das startet einen leeren Editor.
 - Python für Hilfsskripte liegt unter `%LOCALAPPDATA%\Programs\Python\Python312\python.exe` (nicht im PATH der Bash).
+- Windows PowerShell 5.1 liest `.ps1` ohne BOM als ANSI: keine Umlaute in `.ps1`-Skripten, Texte aus UTF-8-Dateien
+  mit `-Encoding UTF8` lesen (siehe `make_announcements.ps1` / `announcements.json`).
+- Patch-Skripte per Bash-Heredoc: `\n` in C++-Strings wird dabei zum echten Zeilenumbruch → solche Stellen mit dem
+  Edit-Werkzeug ändern und danach prüfen.
 - Fahrzeit bei 12 m/s ≈ 6 min (Quelle sagt ~8 min → v_max ggf. niedriger, im Briefing als unsicher markiert).

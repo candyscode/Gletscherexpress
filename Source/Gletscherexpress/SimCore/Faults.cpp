@@ -16,6 +16,7 @@ FaultManager::FaultManager()
 		{FaultCode::Seillage, "Seillageüberwachung angesprochen", Reaction::Sicherheitsbremse},
 		{FaultCode::Positionsvergleich, "Positionsvergleich Geber 1/2 außerhalb Toleranz", Reaction::Betriebshalt},
 		{FaultCode::Umrichter, "Umrichterstörung Hauptantrieb", Reaction::Antriebsabschaltung},
+		{FaultCode::Fahrgastnotruf, "Fahrgastnotruf aus dem Fahrzeug", Reaction::Startsperre},
 		{FaultCode::Prellbock, "Fahrzeug am Prellbock", Reaction::Sicherheitsbremse},
 	};
 	for (const FaultDef& def : defs)

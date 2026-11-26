@@ -358,6 +358,81 @@ void TestModeLock()
 	sim.SetMode(Mode::Hand);
 	Expect(sim.GetMode() == Mode::Halbautomatik, "Betriebsart während Fahrt unverändert");
 }
+
+bool HasEvent(const std::vector<SimEvent>& events, SimEvent wanted)
+{
+	for (const SimEvent e : events)
+	{
+		if (e == wanted)
+		{
+			return true;
+		}
+	}
+	return false;
+}
+
+void TestIntercomCall()
+{
+	std::printf("Test: Gegensprechen Leitstand\n");
+	FunicularSim sim;
+	sim.PopEvents();
+	sim.IntercomCall(IntercomPartner::Leitstand);
+	Expect(sim.GetIntercomState() == IntercomState::Rufen, "Ruf an Leitstand läuft");
+	Expect(HasEvent(sim.PopEvents(), SimEvent::SprechRuf), "Ereignis Rufton");
+	sim.IntercomCall(IntercomPartner::Talstation);
+	Expect(sim.GetIntercomPartner() == IntercomPartner::Leitstand, "zweiter Ruf während Rufen abgewiesen");
+	Run(sim, sim.GetParams().IntercomRingTime + 0.5);
+	Expect(sim.GetIntercomState() == IntercomState::Verbunden, "Leitstand hebt nach Rufzeit ab");
+	Expect(HasEvent(sim.PopEvents(), SimEvent::SprechVerbunden), "Ereignis verbunden");
+	Expect(sim.StartPermitted(), "Gespräch mit Leitstand sperrt den Start nicht");
+	sim.IntercomHangUp();
+	Expect(sim.GetIntercomState() == IntercomState::Ruhe, "aufgelegt");
+	Expect(HasEvent(sim.PopEvents(), SimEvent::SprechEnde), "Ereignis Ende");
+	sim.IntercomCall(IntercomPartner::Fahrgast);
+	Expect(sim.GetIntercomState() == IntercomState::Ruhe, "Fahrgastraum nicht anrufbar");
+}
+
+void TestPassengerEmergency()
+{
+	std::printf("Test: Fahrgastnotruf\n");
+	FunicularSim sim;
+	sim.PopEvents();
+	sim.SetTrainingFault(TrainingFault::Fahrgastnotruf, true);
+	Run(sim, 0.5);
+	Expect(sim.GetIntercomState() == IntercomState::Eingehend, "Notruf kommt an");
+	Expect(sim.GetIntercomPartner() == IntercomPartner::Fahrgast, "Gegenstelle Fahrgast");
+	Expect(sim.GetEmergencyCompartment() >= 1 && sim.GetEmergencyCompartment() <= sim.GetParams().Compartments, "Abteil gültig");
+	Expect(HasEvent(sim.PopEvents(), SimEvent::SprechNotruf), "Ereignis Notrufton");
+	Expect(!sim.StartPermitted(), "Notruf sperrt den Start");
+	sim.IntercomHangUp();
+	Expect(sim.GetIntercomState() == IntercomState::Eingehend, "Notruf nicht abweisbar");
+	sim.IntercomCall(IntercomPartner::Leitstand);
+	Expect(sim.GetIntercomState() == IntercomState::Eingehend, "kein Ruf hinaus, solange Notruf ansteht");
+	sim.IntercomAnswer();
+	Expect(sim.GetIntercomState() == IntercomState::Verbunden, "Notruf angenommen");
+	sim.IntercomHangUp();
+	Run(sim, 0.5);
+	Expect(sim.GetIntercomState() == IntercomState::Ruhe && !sim.IsPassengerEmergency(), "Notruf bearbeitet");
+	Expect(!sim.IsTrainingFaultActive(TrainingFault::Fahrgastnotruf), "Übungsfehler zurückgesetzt");
+	Expect(!sim.StartPermitted(), "Startsperre bis zum Quittieren");
+	sim.Acknowledge();
+	Run(sim, 0.2);
+	Expect(sim.StartPermitted(), "nach Quittieren startbereit");
+}
+
+void TestPassengerEmergencyDuringTrip()
+{
+	std::printf("Test: Fahrgastnotruf während der Fahrt\n");
+	FunicularSim sim;
+	sim.PressStart();
+	Run(sim, 30.0);
+	sim.SetTrainingFault(TrainingFault::Fahrgastnotruf, true);
+	Run(sim, 20.0);
+	Expect(sim.GetState() == OpState::Fahrt, "Zug fährt bei Notruf weiter zur Station");
+	Expect(sim.GetIntercomState() == IntercomState::Eingehend, "Notruf wartet auf Annahme");
+	sim.SetTrainingFault(TrainingFault::Fahrgastnotruf, false);
+	Expect(sim.GetIntercomState() == IntercomState::Ruhe, "Übungsfehler zurückgenommen beendet den Ruf");
+}
 } // namespace
 
 int main()
@@ -377,6 +452,9 @@ int main()
 	TestAutomatic();
 	TestModeLock();
 	TestEnergyAndPanel();
+	TestIntercomCall();
+	TestPassengerEmergency();
+	TestPassengerEmergencyDuringTrip();
 
 	std::printf("\n%d Prüfungen, %d Fehler\n", Checks, Failures);
 	return Failures == 0 ? 0 : 1;

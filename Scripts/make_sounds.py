@@ -13,7 +13,8 @@ random.seed(7)
 
 # Ziel-Lautheit (RMS in dBFS) je Ton, damit Alarm, Signale und Durchsagen zueinander passen
 TARGET_RMS = {"Rolling": -20.0, "Hum": -21.0, "Chime": -19.0, "DoorMotor": -21.0, "GateBeep": -22.0,
-              "Brake": -18.0, "Alarm": -19.0, "Click": -24.0, "Horn": -16.0}
+              "Brake": -18.0, "Alarm": -19.0, "Click": -24.0, "Horn": -16.0,
+              "AmbTunnel": -24.0, "AmbCabin": -27.0, "SprechRuf": -24.0, "SprechNotruf": -20.0}
 
 
 def fade_edges(x, fade_in=0.004, fade_out=0.012):
@@ -180,6 +181,57 @@ def horn():
     return out
 
 
+def amb_tunnel():
+    """Stations-/Tunnelgrundgeräusch: Luftzug der Lüftung, tiefes Brummen, entferntes Rauschen."""
+    n = int(8.4 * RATE)
+    air = lowpass(lowpass(noise(n), 600.0), 900.0)
+    deep = lowpass(lowpass(noise(n), 60.0), 60.0)
+    out = []
+    for i in range(n):
+        t = i / RATE
+        gust = 1.0 + 0.25 * math.sin(2 * math.pi * 0.11 * t) + 0.15 * math.sin(2 * math.pi * 0.37 * t + 1.3)
+        fan = 0.05 * math.sin(2 * math.pi * 47.5 * t) + 0.03 * math.sin(2 * math.pi * 95 * t)
+        out.append(air[i] * gust + 3.0 * deep[i] + fan)
+    return loop_seamless(out)
+
+
+def amb_cabin():
+    """Lüfter/Klima im Fahrzeug: gleichmäßiges Rauschen mit leisem Lüfterton."""
+    n = int(5.3 * RATE)
+    air = lowpass(noise(n), 1800.0)
+    out = []
+    for i in range(n):
+        t = i / RATE
+        blade = 0.06 * math.sin(2 * math.pi * 236 * t) + 0.03 * math.sin(2 * math.pi * 472 * t)
+        out.append(0.5 * air[i] * (1.0 + 0.04 * math.sin(2 * math.pi * 1.9 * t)) + blade)
+    return loop_seamless(out)
+
+
+def sprech_ruf():
+    """Rufton (Freiton) der Gegensprechanlage: 1 s Ton 425 Hz, 1,5 s Pause – als Schleife."""
+    out = []
+    for i in range(int(2.5 * RATE)):
+        t = i / RATE
+        if t < 1.0:
+            env = min(1.0, t / 0.01) * min(1.0, (1.0 - t) / 0.01)
+            out.append(env * (math.sin(2 * math.pi * 425 * t) + 0.15 * math.sin(2 * math.pi * 850 * t)))
+        else:
+            out.append(0.0)
+    return out
+
+
+def sprech_notruf():
+    """Notrufton am Pult: schnelle Dreiklang-Folge, 0,6 s Pause – als Schleife."""
+    out, ph = [], 0.0
+    for f in (880.0, 1175.0, 1480.0):
+        for i in range(int(0.12 * RATE)):
+            ph += 2 * math.pi * f / RATE
+            env = min(1.0, i / 120.0) * min(1.0, (int(0.12 * RATE) - i) / 120.0)
+            out.append(env * (math.sin(ph) + 0.25 * math.sin(2 * ph)))
+    out += [0.0] * int(0.6 * RATE)
+    return out
+
+
 def main():
     write("Rolling", rolling(), loop=True)
     write("Hum", hum(), loop=True)
@@ -190,6 +242,10 @@ def main():
     write("Alarm", alarm())
     write("Click", click())
     write("Horn", horn())
+    write("AmbTunnel", amb_tunnel(), loop=True)
+    write("AmbCabin", amb_cabin(), loop=True)
+    write("SprechRuf", sprech_ruf(), loop=True)
+    write("SprechNotruf", sprech_notruf(), loop=True)
 
 
 main()

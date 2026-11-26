@@ -12,6 +12,7 @@ class UPrimitiveComponent;
 class USceneComponent;
 class UStaticMesh;
 class UStaticMeshComponent;
+class UTextRenderComponent;
 
 namespace gex
 {
@@ -65,4 +66,5 @@ private:
 
 	TArray<FGECabControl> Controls;
 	int32 CameraSources = 1;
+	UTextRenderComponent* IntercomDisplay = nullptr; // Anzeige der Gegensprechstelle
 };

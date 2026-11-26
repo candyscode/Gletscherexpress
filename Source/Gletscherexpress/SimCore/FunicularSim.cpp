@@ -114,6 +114,10 @@ void FunicularSim::Reset()
 	SafetyTripped = false;
 	TrackBrakeTripped = false;
 	NotHaltPressed = false;
+	Intercom = IntercomState::Ruhe;
+	IntercomWith = IntercomPartner::Keiner;
+	IntercomTimer = 0.0;
+	EmergencyActive = false;
 
 	ServiceBrake = Brake{true, 1.0};
 	SafetyBrake = Brake{};
@@ -489,6 +493,27 @@ void FunicularSim::SetTrainingFault(TrainingFault fault, bool active)
 	{
 		EncoderDrift = 0.0;
 	}
+	if (fault == TrainingFault::Fahrgastnotruf)
+	{
+		if (active)
+		{
+			RandomState = RandomState * 1664525u + 1013904223u;
+			EmergencyTrain = static_cast<int>((RandomState >> 8) % 2u);
+			RandomState = RandomState * 1664525u + 1013904223u;
+			EmergencyCompartment = 1 + static_cast<int>((RandomState >> 8) % static_cast<unsigned>(std::max(1, P.Compartments)));
+			EmergencyActive = true;
+		}
+		else
+		{
+			EmergencyActive = false;
+			if (IntercomWith == IntercomPartner::Fahrgast && Intercom != IntercomState::Ruhe)
+			{
+				Intercom = IntercomState::Ruhe;
+				IntercomWith = IntercomPartner::Keiner;
+				Events.push_back(SimEvent::SprechEnde);
+			}
+		}
+	}
 	Info(std::string(active ? "Übungsfehler eingespielt: " : "Übungsfehler behoben: ") + ToText(fault));
 }
 
@@ -496,6 +521,92 @@ void FunicularSim::Announce(Announcement kind)
 {
 	Info(ToText(kind));
 	Events.push_back(kind == Announcement::Tueren ? SimEvent::DurchsageTueren : SimEvent::DurchsageStoerung);
+}
+
+void FunicularSim::IntercomCall(IntercomPartner target)
+{
+	if (target != IntercomPartner::Leitstand && target != IntercomPartner::Talstation)
+	{
+		SetHint("Gegensprechen: nur Leitstand oder Talstation rufbar");
+		return;
+	}
+	if (Intercom != IntercomState::Ruhe)
+	{
+		SetHint(Intercom == IntercomState::Eingehend ? "Gegensprechen: erst den ankommenden Ruf annehmen"
+			: "Gegensprechen: Sprechstelle belegt");
+		return;
+	}
+	Intercom = IntercomState::Rufen;
+	IntercomWith = target;
+	IntercomTimer = P.IntercomRingTime;
+	Info(std::string("Gegensprechen: Ruf an ") + ToText(target));
+	Events.push_back(SimEvent::SprechRuf);
+}
+
+void FunicularSim::IntercomAnswer()
+{
+	if (Intercom != IntercomState::Eingehend)
+	{
+		SetHint("Gegensprechen: kein ankommender Ruf");
+		return;
+	}
+	Intercom = IntercomState::Verbunden;
+	Info("Gegensprechen: Fahrgastnotruf Zug " + std::to_string(EmergencyTrain + 1) + ", Abteil " +
+		std::to_string(EmergencyCompartment) + " angenommen");
+	Events.push_back(SimEvent::SprechVerbunden);
+}
+
+void FunicularSim::IntercomHangUp()
+{
+	switch (Intercom)
+	{
+	case IntercomState::Ruhe:
+		return;
+	case IntercomState::Eingehend:
+		SetHint("Fahrgastnotruf kann nicht abgewiesen werden – bitte annehmen");
+		return;
+	case IntercomState::Rufen:
+	case IntercomState::Verbunden:
+		break;
+	}
+	if (Intercom == IntercomState::Verbunden && IntercomWith == IntercomPartner::Fahrgast)
+	{
+		EmergencyActive = false;
+		TrainingFaults[static_cast<int>(TrainingFault::Fahrgastnotruf)] = false;
+		Info("Fahrgastnotruf bearbeitet");
+	}
+	Info(std::string("Gegensprechen beendet (") + ToText(IntercomWith) + ")");
+	Intercom = IntercomState::Ruhe;
+	IntercomWith = IntercomPartner::Keiner;
+	Events.push_back(SimEvent::SprechEnde);
+}
+
+void FunicularSim::UpdateIntercom(double h)
+{
+	switch (Intercom)
+	{
+	case IntercomState::Ruhe:
+		if (EmergencyActive)
+		{
+			Intercom = IntercomState::Eingehend;
+			IntercomWith = IntercomPartner::Fahrgast;
+			Info("Fahrgastnotruf Zug " + std::to_string(EmergencyTrain + 1) + ", Abteil " + std::to_string(EmergencyCompartment));
+			Events.push_back(SimEvent::SprechNotruf);
+		}
+		break;
+	case IntercomState::Rufen:
+		IntercomTimer -= h;
+		if (IntercomTimer <= 0.0)
+		{
+			Intercom = IntercomState::Verbunden;
+			Info(std::string("Gegensprechen verbunden: ") + ToText(IntercomWith));
+			Events.push_back(SimEvent::SprechVerbunden);
+		}
+		break;
+	case IntercomState::Eingehend:
+	case IntercomState::Verbunden:
+		break;
+	}
 }
 
 std::vector<SimEvent> FunicularSim::PopEvents()
@@ -706,6 +817,7 @@ void FunicularSim::Step(double h)
 	UpdateBrakes(h);
 	UpdatePhysics(h);
 	UpdateEnergy(h);
+	UpdateIntercom(h);
 }
 
 void FunicularSim::UpdateDoors(double h)
@@ -744,6 +856,7 @@ void FunicularSim::UpdateSupervision()
 		{FaultCode::Seillage, tf(TrainingFault::Seillage)},
 		{FaultCode::Positionsvergleich, std::fabs(EncoderDrift) > P.EncoderMaxDeviation},
 		{FaultCode::Umrichter, tf(TrainingFault::Umrichter)},
+		{FaultCode::Fahrgastnotruf, EmergencyActive},
 	};
 	for (const Check& item : checks)
 	{

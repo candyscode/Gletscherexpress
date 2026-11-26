@@ -67,7 +67,25 @@ enum class TrainingFault
 	Umrichter,
 	Reglerfehler,
 	NotHaltFahrzeug,
+	Fahrgastnotruf,
 	Count
+};
+
+// Gegensprechanlage im Kommandostand
+enum class IntercomState
+{
+	Ruhe,
+	Rufen,     // abgehender Ruf, Gegenstelle klingelt
+	Eingehend, // ankommender Ruf (Fahrgastnotruf), wartet auf Annahme
+	Verbunden
+};
+
+enum class IntercomPartner
+{
+	Keiner,
+	Leitstand,  // Leitstand Bergstation
+	Talstation, // Kassa Talstation
+	Fahrgast    // Notrufsprechstelle im Fahrgastraum
 };
 
 namespace FaultCode
@@ -83,6 +101,7 @@ constexpr int TuerZug2 = 302;
 constexpr int Seillage = 401;
 constexpr int Positionsvergleich = 501;
 constexpr int Umrichter = 601;
+constexpr int Fahrgastnotruf = 701;
 constexpr int Prellbock = 901;
 } // namespace FaultCode
 
@@ -99,7 +118,11 @@ enum class SimEvent
 	Schienenbremse,
 	NotHalt,
 	DurchsageTueren,
-	DurchsageStoerung
+	DurchsageStoerung,
+	SprechRuf,       // abgehender Ruf beginnt (Rufton)
+	SprechNotruf,    // Fahrgastnotruf kommt an (Notrufton)
+	SprechVerbunden, // Gegenstelle spricht
+	SprechEnde
 };
 
 enum class Announcement
@@ -197,7 +220,31 @@ inline const char* ToText(TrainingFault value)
 	case TrainingFault::Umrichter: return "Umrichterstörung";
 	case TrainingFault::Reglerfehler: return "Drehzahlregler fehlerhaft";
 	case TrainingFault::NotHaltFahrzeug: return "Not-Halt im Fahrzeug";
+	case TrainingFault::Fahrgastnotruf: return "Fahrgastnotruf";
 	case TrainingFault::Count: break;
+	}
+	return "?";
+}
+inline const char* ToText(IntercomPartner value)
+{
+	switch (value)
+	{
+	case IntercomPartner::Keiner: return "-";
+	case IntercomPartner::Leitstand: return "Leitstand Bergstation";
+	case IntercomPartner::Talstation: return "Talstation";
+	case IntercomPartner::Fahrgast: return "Fahrgast";
+	}
+	return "?";
+}
+
+inline const char* ToText(IntercomState value)
+{
+	switch (value)
+	{
+	case IntercomState::Ruhe: return "Ruhe";
+	case IntercomState::Rufen: return "Rufen";
+	case IntercomState::Eingehend: return "Ruf kommt";
+	case IntercomState::Verbunden: return "Verbunden";
 	}
 	return "?";
 }
