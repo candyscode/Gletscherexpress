@@ -356,6 +356,10 @@ def build_tal_hall():
 
 
 BERG_U0, BERG_U1 = -36.0, 26.0
+EXIT_U = 15.75        # Ausgangsstollen ab oberem Bahnsteigende (Gleiskoordinate ab Haltepunkt Berg)
+EXIT_W = 3.5          # lichte Breite
+EXIT_H = 2.8          # lichte Höhe
+EXIT_Y0, EXIT_Y1 = 7.0, 27.0   # Blender-Y (= Unreal -Y): vom Bahnsteig durch den Fels bis zur Glastür
 CAV_C = (2.0, 3.2)
 CAV_AB = (7.5, 5.5)
 
@@ -379,6 +383,16 @@ def build_berg_cavern():
         x = u0 + (u1 - u0) * i / nx
         th = 2 * math.pi * j / segs
         v = noise.noise(Vector((x * 0.45, math.cos(th) * 3.5, math.sin(th) * 3.5 + 11.0)))
+        # Wandöffnung zum Ausgangsstollen (Bahnsteigseite, oberes Bahnsteigende); Ränder deckt der Portalrahmen ab
+        # Prüfung in waagrechten Weltkoordinaten (die Kaverne ist geneigt: x verschiebt sich mit der Höhe)
+        xm = u0 + (u1 - u0) * (i + 0.5) / nx
+        thm = 2 * math.pi * (j + 0.5) / segs
+        ym = CAV_C[0] + CAV_AB[0] * math.cos(thm)
+        hm = CAV_C[1] + CAV_AB[1] * math.sin(thm)
+        pw = T(xm, ym, hm)
+        zf_exit, xc_exit = exit_floor()
+        if abs(pw.x - xc_exit) <= EXIT_W / 2 + 0.25 and ym > 5.5 and zf_exit - 0.4 <= pw.z <= zf_exit + EXIT_H + 0.5:
+            return None
         return "MI_RockWhitewash"
 
     verts = b.grid(rows, mat, smooth=True, close=True)
@@ -387,7 +401,9 @@ def build_berg_cavern():
     centre = T(u1, CAV_C[0], CAV_C[1])
     for j in range(segs):
         jn = (j + 1) % segs
+        # beidseitig: die Wand war einseitig falsch herum und damit unsichtbar (Blick ins Leere bzw. auf den Himmel)
         b.face([end[j], end[jn], centre], "MI_Concrete")
+        b.face([end[jn], end[j], centre], "MI_Concrete")
     start = rows[0]
     inner = [T(u0, *p) for p in circle(segs)]
     for j in range(segs):
@@ -419,6 +435,79 @@ def build_berg_cavern():
     return b.finish()
 
 
+# ---------------------------------------------------------------------------
+# Ausgang Bergstation und Gletscher (Ursprung = Haltepunkt Berg auf der Schienenlinie, waagrechte Koordinaten)
+# ---------------------------------------------------------------------------
+def exit_floor():
+    """Fußbodenhöhe des Ausgangsstollens = Bahnsteigstufe am oberen Bahnsteigende; x-Mitte des Stollens."""
+    return EXIT_U * SA + STEP_ABOVE_RAIL, EXIT_U * CA
+
+
+def build_berg_exit():
+    """Ausgangsstollen: Portalrahmen in der Kavernenwand, waagrechter Gang mit Licht, Glastüren ins Freie."""
+    b = gx.Builder("SM_BergExit")
+    zf, xc = exit_floor()
+    w2 = EXIT_W / 2
+    y0, y1 = EXIT_Y0, EXIT_Y1
+    # Boden (unter dem Portal tiefer, damit die Kavernenöffnung unten geschlossen ist), Wände, Decke
+    b.box((xc, (y0 + y1) / 2, zf - 0.15), (EXIT_W + 0.6, y1 - y0, 0.3), "MI_ConcreteSteps")
+    b.box((xc, 9.0, zf - 0.9), (EXIT_W + 1.6, 3.0, 1.5), "MI_Concrete")
+    for s in (-1, 1):
+        b.box((xc + s * (w2 + 0.15), (y0 + y1) / 2, zf + EXIT_H / 2), (0.3, y1 - y0, EXIT_H), "MI_Plaster")
+        b.box((xc + s * (w2 - 0.03), (y0 + y1) / 2 + 1.0, zf + 0.95), (0.05, y1 - y0 - 3.0, 0.05), "MI_Stainless")  # Handlauf
+        b.box((xc + s * (w2 - 0.01), (y0 + y1) / 2, zf + 0.06), (0.02, y1 - y0, 0.12), "MI_KnobBlack")            # Sockelleiste
+    b.box((xc, (y0 + y1) / 2, zf + EXIT_H + 0.15), (EXIT_W + 0.6, y1 - y0, 0.3), "MI_Concrete")
+    y = y0 + 1.5
+    while y < y1 - 1.0:
+        b.box((xc, y, zf + EXIT_H - 0.02), (0.18, 1.4, 0.04), "MI_GalvSteel")
+        b.box((xc, y, zf + EXIT_H - 0.045), (0.12, 1.3, 0.01), "MI_LedWhite")
+        y += 3.0
+    # Portalrahmen in der Kavernenwand (deckt die gezackten Ränder der Wandöffnung ab)
+    for s in (-1, 1):
+        b.box((xc + s * (w2 + 0.45), 9.0, zf + 1.6), (0.9, 1.8, 4.8), "MI_Concrete")
+    b.box((xc, 9.0, zf + EXIT_H + 0.6), (EXIT_W + 1.8, 1.8, 1.2), "MI_Concrete")
+    b.box((xc, 8.08, zf + EXIT_H + 0.45), (1.6, 0.04, 0.32), "MI_SignGreen")                    # Ausgangsschild
+    # Glastür-Anlage am Ende: geschlossene Milchglasflügel, dahinter Tageslicht (Außenbereich wird nicht gezeigt)
+    b.box((xc, y1 - 0.05, zf + EXIT_H - 0.1), (EXIT_W, 0.15, 0.2), "MI_FrameBlack")
+    b.box((xc, y1 + 0.25, zf + EXIT_H / 2), (EXIT_W + 0.4, 0.1, EXIT_H + 0.4), "MI_Daylight")
+    for s_ in (-1, 1):
+        b.box((xc + s_ * (w2 - 0.05), y1 - 0.05, zf + EXIT_H / 2), (0.1, 0.15, EXIT_H), "MI_FrameBlack")
+        leaf_x = xc + s_ * (w2 / 2)
+        b.box((leaf_x, y1 - 0.12, zf + 1.3), (w2 - 0.1, 0.02, 2.5), "MI_FrostedGlass")
+        b.box((leaf_x, y1 - 0.12, zf + 2.58), (w2 - 0.06, 0.06, 0.06), "MI_FrameBlack")
+        b.box((leaf_x, y1 - 0.12, zf + 0.03), (w2 - 0.06, 0.06, 0.06), "MI_FrameBlack")
+        b.box((xc + s_ * 0.12, y1 - 0.17, zf + 1.05), (0.03, 0.04, 0.5), "MI_Stainless")   # Griffstangen
+    return b.finish()
+
+
+# ---------------------------------------------------------------------------
+# Tunnelausstattung (in Unreal entlang der Strecke verteilt)
+# ---------------------------------------------------------------------------
+def build_escape_sign():
+    """Fluchtwegschild, hinterleuchtet grün, flach an der Wand (Front zeigt nach Unreal +Y = Blender -Y).
+    Breite 0,64 m entlang X, Höhe 0,30 m; Ursprung Mitte Rückseite. Text setzt Unreal."""
+    b = gx.Builder("SM_EscapeSign")
+    b.box((0.0, -0.015, 0.0), (0.66, 0.03, 0.32), "MI_GalvSteel")
+    b.box((0.0, -0.031, 0.0), (0.62, 0.004, 0.28), "MI_SignGreen")
+    return b.finish()
+
+
+def build_hm_plate():
+    """Hektometertafel, weiß mit schwarzem Rand, flach an der Wand (Front nach Unreal +Y)."""
+    b = gx.Builder("SM_HmPlate")
+    b.box((0.0, -0.01, 0.0), (0.30, 0.02, 0.20), "MI_KnobBlack")
+    b.box((0.0, -0.021, 0.0), (0.27, 0.004, 0.17), "MI_LegendWhite")
+    return b.finish()
+
+
+def build_marker_light():
+    """Orientierungsleuchte am Treppenholm (grün), leuchtet nach Unreal +Y."""
+    b = gx.Builder("SM_MarkerLight")
+    b.box((0.0, -0.012, 0.0), (0.09, 0.024, 0.045), "MI_GalvSteel")
+    b.box((0.0, -0.026, 0.0), (0.07, 0.006, 0.028), "MI_LedGreen")
+    return b.finish()
+
+
 def main():
     gx.reset_scene()
     objs = {
@@ -436,6 +525,10 @@ def main():
         "fence": build_fence(),
         "tal": build_tal_hall(),
         "berg": build_berg_cavern(),
+        "escape": build_escape_sign(),
+        "hm": build_hm_plate(),
+        "marker": build_marker_light(),
+        "exit": build_berg_exit(),
     }
     for o in objs.values():
         gx.export_fbx(o, OUT)
@@ -448,6 +541,9 @@ def main():
     gx.render_preview([objs["tal"], objs["flight"]], (-20, 5.0, 4.0), (10, 0, 4), os.path.join(prev, "tal_hall.png"),
                       lens=16)
     gx.render_preview([objs["berg"]], T(-30, 2.0, 3.5), T(10, 1.0, 3.0), os.path.join(prev, "berg.png"), lens=16)
+    zf, xc = exit_floor()
+    gx.render_preview([objs["berg"], objs["exit"]], Vector((xc, 2.0, zf + 1.7)), Vector((xc, 60.0, zf + 8.0)),
+                      os.path.join(prev, "berg_exit.png"), lens=20)
 
 
 main()

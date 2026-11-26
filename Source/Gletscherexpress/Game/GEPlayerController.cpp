@@ -225,9 +225,13 @@ void AGEPlayerController::CycleCamera()
 	}
 }
 
-void AGEPlayerController::EnterCab(int32 Train)
+void AGEPlayerController::EnterCab(int32 Train, int32 End)
 {
 	SetViewMode(Train == 0 ? EViewMode::Cab1 : EViewMode::Cab2);
+	if (Railway.IsValid() && End >= 0)
+	{
+		Railway->SetCabTrain(Train, End);   // in genau diesem Kommandostand sitzen
+	}
 }
 
 void AGEPlayerController::ExitCab()
@@ -236,8 +240,15 @@ void AGEPlayerController::ExitCab()
 	AGEWalker* W = Walker.Get();
 	if (Rail && W)
 	{
+		// Aufstehen: neben dem Fahrersitz im selben Kommandostand, Blick zur Fahrertür
 		const int32 Train = ViewMode == EViewMode::Cab1 ? 0 : 1;
-		W->TeleportTo(Rail->GetCabExitPoint(Train), W->GetActorRotation());
+		const int32 End = FMath::Max(0, Rail->GetActiveCabEnd());
+		const FTransform Stand = Rail->GetCabStandPoint(Train, End);
+		if (!W->TeleportTo(Stand.GetLocation(), Stand.Rotator()))
+		{
+			W->TeleportTo(Stand.GetLocation(), Stand.Rotator(), false, true);
+		}
+		SetControlRotation(Stand.Rotator());
 	}
 	SetViewMode(EViewMode::Walk);
 }
@@ -261,7 +272,7 @@ FText AGEPlayerController::GetHelpText() const
 	case EViewMode::Walk:
 		return FText::Format(NSLOCTEXT("GE", "HelpWalk",
 			"Ansicht: {0}   [C] wechseln   [Tab] Pult   [F] FREY-Panel   Untergrund: {1}\n"
-			"WASD gehen   Umschalt rennen   Leertaste springen   Maus rechts/Pfeile umsehen   [E] an der Fahrertür: Fahrstand"),
+			"WASD gehen   Umschalt rennen   Leertaste springen   Maus rechts/Pfeile umsehen   [E] Fahrertür auf/zu bzw. einsteigen, im Fahrstand Platz nehmen   [1]/[2]/[3] Tal/Berg/Ausgang"),
 			Cam, FText::FromString(FloorName));
 	case EViewMode::Fly:
 		return FText::Format(NSLOCTEXT("GE", "HelpFly",
@@ -269,8 +280,8 @@ FText AGEPlayerController::GetHelpText() const
 			"WASD/QE fliegen   Umschalt schnell   Mausrad Tempo   Maus rechts/Pfeile umsehen"), Cam);
 	default:
 		return FText::Format(NSLOCTEXT("GE", "HelpCab",
-			"Ansicht: {0}   [C] wechseln   [E] aussteigen   [Tab] Pult   [F] FREY-Panel\n"
-			"Linksklick: Taster, Schalter und Touchpanel bedienen   W/S Fahrhebel   X Fahrhebel 0   Mausrad/V vorbeugen   Maus rechts/Pfeile umsehen"), Cam);
+			"Ansicht: {0}   [C] wechseln   [E] aufstehen   [Tab] Pult   [F] FREY-Panel\n"
+			"Linksklick: Taster, Schalter und Touchpanel bedienen   W/S Fahrhebel   X Fahrhebel 0   Mausrad/V vorbeugen   Bild auf/ab Sitzhöhe   Maus rechts/Pfeile umsehen"), Cam);
 	}
 }
 
@@ -334,6 +345,17 @@ void AGEPlayerController::PlayerTick(float DeltaTime)
 
 void AGEPlayerController::TickWalk(float DeltaTime, float LookDx, float LookDy, bool bLook)
 {
+	// Schnellreise: 1 = Bahnsteig Tal, 2 = Bahnsteig Berg, 3 = Ausgangsstollen der Bergstation
+	for (int32 Station = 0; Station < 3; ++Station)
+	{
+		const FKey Key = Station == 0 ? EKeys::One : (Station == 1 ? EKeys::Two : EKeys::Three);
+		if (WasInputKeyJustPressed(Key) && Railway.IsValid() && Walker.IsValid())
+		{
+			const FTransform Start = Railway->GetWalkStart(Station);
+			Walker->TeleportTo(Start.GetLocation(), Start.Rotator(), false, true);
+			SetControlRotation(Start.Rotator());
+		}
+	}
 	if (bLook)
 	{
 		FRotator Rot = GetControlRotation();
@@ -403,9 +425,21 @@ void AGEPlayerController::TickWalk(float DeltaTime, float LookDx, float LookDy, 
 		W->Jump();
 	}
 	int32 Train = -1;
-	if (WasInputKeyJustPressed(EKeys::E) && Railway.IsValid() && Railway->FindNearbyCab(W->GetActorLocation(), Train))
+	int32 CabEnd = -1;
+	if (WasInputKeyJustPressed(EKeys::E) && Railway.IsValid())
 	{
-		EnterCab(Train);
+		const int32 Action = Railway->InteractCab(W->GetActorLocation(), Train, CabEnd);
+		if (Action == 1)
+		{
+			EnterCab(Train, CabEnd);
+		}
+		else if (Action == 3)
+		{
+			// durch die offene Fahrertür in den Kommandostand steigen
+			const FTransform In = Railway->GetCabStandPoint(Train, CabEnd, true);
+			W->TeleportTo(In.GetLocation(), In.Rotator(), false, true);
+			SetControlRotation(In.Rotator());
+		}
 	}
 	(void)DeltaTime;
 }
@@ -468,6 +502,9 @@ void AGEPlayerController::TickCab(float DeltaTime, float LookDx, float LookDy, b
 	if (WasInputKeyJustPressed(EKeys::MouseScrollUp)) { Rail->AddCabLean(0.34f); }
 	if (WasInputKeyJustPressed(EKeys::MouseScrollDown)) { Rail->AddCabLean(-0.34f); }
 	if (WasInputKeyJustPressed(EKeys::V)) { Rail->ToggleCabLean(); }
+	// Sitzhöhe: Bild auf/ab (gedrückt halten)
+	if (IsInputKeyDown(EKeys::PageUp)) { Rail->AddCabEyeHeight(25.0f * DeltaTime); }
+	if (IsInputKeyDown(EKeys::PageDown)) { Rail->AddCabEyeHeight(-25.0f * DeltaTime); }
 	if (WasInputKeyJustPressed(EKeys::E))
 	{
 		ExitCab();

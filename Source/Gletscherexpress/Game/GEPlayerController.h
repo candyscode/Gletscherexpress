@@ -42,7 +42,7 @@ private:
 	void TogglePanel();
 	void ToggleFreyPanel();
 	void SetViewMode(EViewMode NewMode);
-	void EnterCab(int32 Train);
+	void EnterCab(int32 Train, int32 End = -1);
 	void ExitCab();
 	void TickWalk(float DeltaTime, float LookDx, float LookDy, bool bLook);
 	void TickFly(float DeltaTime, float LookDx, float LookDy, bool bLook);

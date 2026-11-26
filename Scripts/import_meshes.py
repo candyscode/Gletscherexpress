@@ -7,7 +7,7 @@ PROJECT_DIR = unreal.Paths.convert_relative_path_to_full(unreal.Paths.project_di
 SRC = os.path.join(PROJECT_DIR, "SourceArt", "Meshes")
 DST = "/Game/Art/Meshes"
 MAT_DST = "/Game/Art/Materials"
-NO_NANITE = {"SM_TrainGlass", "SM_TrainDoor", "SM_GateBoom", "SM_GatePicket", "SM_GateLed"}
+NO_NANITE = {"SM_TrainGlass", "SM_TrainDoor", "SM_CabDoor", "SM_GateBoom", "SM_GatePicket", "SM_GateLed"}
 
 AT = unreal.AssetToolsHelpers.get_asset_tools()
 EAL = unreal.EditorAssetLibrary

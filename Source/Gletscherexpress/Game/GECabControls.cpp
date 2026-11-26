@@ -53,8 +53,8 @@ const FDef Defs[] = {
 	{TEXT("L_STOER"), 34, -26, EGECabKind::Lamp, Red, TEXT("STÖRUNG")},
 	// Rechte Schaltergruppe (wie im Foto 3 Reihen x 5): Schlüssel-/Wahlschalter, Bremsprobe, Leuchtmelder
 	{TEXT("KEY_MODE"), 17, 18.0f, EGECabKind::Key, White, TEXT("BETRIEBSART")},
-	{TEXT("SW_ANTRIEB"), 17, 24.2f, EGECabKind::Key, White, TEXT("ANTRIEB")},
-	{TEXT("SW_TUER"), 17, 30.4f, EGECabKind::Key, White, TEXT("TÜRFREIGABE")},
+	{TEXT("SW_ANTRIEB"), 17, 24.2f, EGECabKind::Knob, White, TEXT("ANTRIEB")},
+	{TEXT("SW_TUER"), 17, 30.4f, EGECabKind::Knob, White, TEXT("TÜRFREIGABE")},
 	{TEXT("BREMSPROBE"), 17, 36.6f, EGECabKind::Push, White, TEXT("BREMSPROBE")},
 	{TEXT("KNOB_CAM"), 17, 42.8f, EGECabKind::Knob, White, TEXT("KAMERA")},
 	{TEXT("SW_LICHT_FG"), 25, 18.0f, EGECabKind::Knob, White, TEXT("LICHT FG")},

@@ -29,6 +29,31 @@ class UStaticMeshComponent;
 class UTextureRenderTarget2D;
 struct FHitResult;
 
+/** Eine Fahrgastfigur (Komponente gehört dem Actor; Zustand nur hier). */
+enum class EGEFigureState : uint8
+{
+	InTrain,  // steht im Abteil (am Wagenkasten befestigt)
+	Alight,   // steigt aus und verlässt den Bahnsteig
+	Board,    // geht vom Wartebereich ins Abteil
+	Waiting,  // wartet hinter den Bahnsteigsperren
+	Arrive,   // kommt über den Bahnsteig zum Wartebereich
+	Free      // unbenutzt (verborgen)
+};
+
+struct FGEFigure
+{
+	UStaticMeshComponent* Mesh = nullptr;
+	EGEFigureState State = EGEFigureState::Free;
+	int32 Train = -1;
+	int32 Station = -1;
+	int32 Slot = -1;
+	TArray<FVector> Path;   // Weltpunkte (Füße)
+	int32 Seg = 0;
+	float Delay = 0.0f;
+	float Phase = 0.0f;
+	float Yaw = 0.0f;
+};
+
 UCLASS()
 class GLETSCHEREXPRESS_API AGERailwayActor : public AActor
 {
@@ -49,16 +74,25 @@ public:
 	float TimeScale = 1.0f;
 
 	// --- Kameras / Bedienung ---
-	/** Fahrstandsansicht: 0 = Zug 1, 1 = Zug 2, -1 = aus. */
-	void SetCabTrain(int32 TrainIndex);
+	/** Fahrstandsansicht: 0 = Zug 1, 1 = Zug 2, -1 = aus. End: 0 = bergseitiger, 1 = talseitiger Kommandostand,
+	 *  -1 = automatisch (Stand in Fahrtrichtung vorn). */
+	void SetCabTrain(int32 TrainIndex, int32 End = -1);
+	/** Taste E zu Fuß. Ergebnis: 0 = nichts, 1 = im Kommandostand -> Platz nehmen, 2 = Fahrertür auf/zu geschaltet,
+	 *  3 = vor offener Fahrertür -> einsteigen. */
+	int32 InteractCab(const FVector& Position, int32& OutTrain, int32& OutEnd);
+	/** Standplatz neben dem Fahrersitz vor der Türmitte; bFaceFront: Blick zum Pult, sonst zur Fahrertür. */
+	FTransform GetCabStandPoint(int32 TrainIndex, int32 End, bool bFaceFront = false) const;
+	int32 GetActiveCabEnd() const;
 	int32 GetCabTrain() const { return CabTrain; }
 	void AddCabLook(float DeltaYaw, float DeltaPitch);
 	/** Vorbeugen zum Pult (0 = Sitz, 1 = über dem Pult). */
 	void AddCabLean(float Delta) { CabLeanTarget = FMath::Clamp(CabLeanTarget + Delta, 0.0f, 1.0f); }
 	void ToggleCabLean() { CabLeanTarget = CabLeanTarget > 0.5f ? 0.0f : 1.0f; }
+	/** Augenhöhe im Sitzen verstellen [cm]. */
+	void AddCabEyeHeight(float DeltaCm) { CabEyeOffset = FMath::Clamp(CabEyeOffset + DeltaCm, -20.0f, 30.0f); }
 	FTransform GetDefaultViewpoint() const;
 	/** Startpunkt zu Fuß auf dem Bahnsteig der Talstation (Kapselmitte) und Blickrichtung. */
-	FTransform GetWalkStart() const;
+	FTransform GetWalkStart(int32 Station = 0) const;
 	/** Klick auf ein Bedienelement oder den FREY-Bildschirm im Fahrstand; true, wenn verarbeitet. */
 	bool HandleControlHit(const FHitResult& Hit);
 	/** Fahrhebel im Fahrstand verstellen (Tastatur). */
@@ -68,10 +102,6 @@ public:
 	/** Diagnose: Tonausgabe des Spiels aufnehmen (Start/Stopp) -> Saved/Audio/aufnahme_N.wav. */
 	void ToggleAudioRecording();
 	bool IsRecordingAudio() const { return bRecordingAudio; }
-	/** Fahrertür-Bereich in Reichweite? Liefert den Zug. */
-	bool FindNearbyCab(const FVector& Position, int32& OutTrain) const;
-	/** Sicherer Ausstiegspunkt aus dem Fahrstand: im ersten Fahrgastabteil hinter dem Kommandostand. */
-	FVector GetCabExitPoint(int32 TrainIndex) const;
 	UPrimitiveComponent* GetTrainBody(int32 TrainIndex) const;
 
 	// --- Streckengeometrie ---
@@ -102,6 +132,15 @@ private:
 	void UpdateMonitors(float DeltaSeconds);
 	void UpdateSound();
 	void UpdateLights();
+	void UpdateCabDoors();
+	// Tunnelausstattung und Fahrgäste
+	void BuildTunnelDetails();
+	void UpdatePassengers(float DeltaSeconds);
+	FGEFigure& AllocFigure();
+	void ReleaseFigure(FGEFigure& Fig);
+	FVector StationPoint(int32 Station, double U, double Lat, double ZLocal, bool bTraceFloor) const;
+	FVector TrainSlotLocal(int32 Slot) const;
+	int32 VisibleFigures(int32 Passengers) const;
 	void PlayAt(USoundBase* Sound, USceneComponent* AttachTo, const FVector& Location, float Volume = 1.0f);
 	/** Pult, an dem die Gegensprechstelle gerade hörbar ist (aktiver Fahrstand, sonst Zug 1 vorn). */
 	USceneComponent* IntercomConsole() const;
@@ -116,11 +155,19 @@ private:
 
 	TUniquePtr<gex::FunicularSim> Sim;
 	int32 CabTrain = -1;
+	int32 CabEndOverride = -1;
 	float CabYaw = 0.0f;
 	float CabPitch = 0.0f;
 	float CabLean = 0.0f;
 	float CabLeanTarget = 0.0f;
+	float CabEyeOffset = 0.0f;
 	int32 LightStateKey = -1;
+	TArray<FGEFigure> Figures;
+	int32 SeenExchange[2] = {0, 0};
+	float ArriveTimer[2] = {0.0f, 0.0f};
+	FTransform StationFrame[2];
+	bool bStationFrame[2] = {false, false};
+	bool bPeopleInit = false;
 	int32 RopeSegments = 0;
 	int32 CameraSource = 0;
 	float LampTestTimer = 0.0f;
@@ -197,9 +244,19 @@ private:
 	UPROPERTY()
 	TObjectPtr<UInstancedStaticMeshComponent> RopeIsm;
 	UPROPERTY()
+	TObjectPtr<UInstancedStaticMeshComponent> EscapeSignIsm;
+	UPROPERTY()
+	TObjectPtr<UInstancedStaticMeshComponent> HmPlateIsm;
+	UPROPERTY()
+	TObjectPtr<UInstancedStaticMeshComponent> MarkerIsm;
+	UPROPERTY()
+	TArray<TObjectPtr<UStaticMesh>> PersonMeshes;
+	UPROPERTY()
 	TObjectPtr<UStaticMeshComponent> TalHall;
 	UPROPERTY()
 	TObjectPtr<UStaticMeshComponent> BergCavern;
+	UPROPERTY()
+	TObjectPtr<UStaticMeshComponent> BergExit;   // Ausgangsstollen mit Glastüren
 
 	// Züge und Kommandostände
 	UPROPERTY()
@@ -208,6 +265,8 @@ private:
 	TArray<TObjectPtr<UStaticMeshComponent>> TrainGlass;
 	UPROPERTY()
 	TArray<TObjectPtr<UStaticMeshComponent>> Consoles;
+	UPROPERTY()
+	TArray<TObjectPtr<UStaticMeshComponent>> CabDoorLeaves;   // Fahrertür Bahnsteigseite je Kommandostand (CabIndex)
 	UPROPERTY()
 	TObjectPtr<UCameraComponent> CabCamera;
 	UPROPERTY()

@@ -28,6 +28,9 @@ struct TrainState
 	double DoorProgress = 0.0; // 0 = zu, 1 = offen
 	Brake TrackBrake;          // Schienenzangenbremse
 	std::array<double, 4> BatterySoc{{0.82, 0.8, 0.84, 0.79}}; // Ladezustand der 4 Batteriesysteme (0..1)
+	// Fahrertüren (Drehtür zum Kommandostand, Bahnsteigseite): 0 = bergseitiges, 1 = talseitiges Zugende
+	std::array<DoorState, 2> CabDoor{{DoorState::Zu, DoorState::Zu}};
+	std::array<double, 2> CabDoorProgress{{0.0, 0.0}}; // 0 = zu, 1 = offen
 };
 
 struct StationState
@@ -72,6 +75,9 @@ public:
 	void SetTrainingFault(TrainingFault fault, bool active);
 	void Announce(Announcement kind);
 	// Wahl-/Schlüsselschalter und Bremsprobe
+	/** Fahrertür öffnen/schließen (nur im Stillstand). end: 0 = bergseitig, 1 = talseitig. */
+	void ToggleCabDoor(int train, int end);
+	bool AllCabDoorsClosed() const;
 	void SetSwitch(CabSwitch which, int position);
 	void ToggleSwitch(CabSwitch which); // nächste Stellung (zyklisch)
 	void StartBrakeTest();
@@ -121,6 +127,12 @@ public:
 	bool IsAtStation() const;
 	bool IsTrainingFaultActive(TrainingFault fault) const { return TrainingFaults[static_cast<int>(fault)]; }
 	int GetSwitch(CabSwitch which) const { return Switches[static_cast<int>(which)]; }
+	/** Fahrgäste, die in der Station (0 = Tal, 1 = Berg) auf den nächsten Zug warten. */
+	int GetWaitingPassengers(int station) const { return NextLoad[station == 0 ? 0 : 1]; }
+	/** Zählt die Fahrgastwechsel eines Zuges (alle aus, Wartende ein) – zum Erkennen in der Darstellung. */
+	int GetExchangeCount(int train) const { return ExchangeCount[train == 0 ? 0 : 1]; }
+	/** Station, an der ein Zug steht (0 = Tal, 1 = Berg), sonst -1. */
+	int StationOfTrain(int train) const;
 	bool IsBrakeTestRunning() const { return BrakeTestTimer > 0.0; }
 	/** Verbrauch eines Batteriesystems nach Schalterstellungen [W]. */
 	double GetBatteryLoadW() const;
@@ -163,6 +175,8 @@ private:
 	void UpdateEnergy(double h);
 	void UpdateIntercom(double h);
 	void UpdateBrakeTest(double h);
+	void UpdatePassengerExchange();
+	int RandomLoad();
 
 	void React(int code);
 	void BeginTrip();
@@ -174,7 +188,6 @@ private:
 	double ComputeGravityForce() const;
 	double ResistanceMagnitude(double v) const;
 	bool IsMovingState() const;
-	void ApplyRandomLoads();
 
 	Params P;
 	FaultManager Faults;
@@ -214,6 +227,9 @@ private:
 	double BrakeTestTimer = 0.0;
 	double BrakeTestApplyTime = -1.0;
 	bool ArrivalAnnounced = false;
+	std::array<int, 2> NextLoad{{0, 0}};       // Wartende je Station
+	std::array<bool, 2> Exchanged{{false, false}};
+	std::array<int, 2> ExchangeCount{{0, 0}};
 
 	IntercomState Intercom = IntercomState::Ruhe;
 	IntercomPartner IntercomWith = IntercomPartner::Keiner;

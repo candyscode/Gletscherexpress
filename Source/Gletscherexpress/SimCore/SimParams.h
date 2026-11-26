@@ -74,6 +74,7 @@ struct Params
 	double DwellTime = 45.0;           // s Fahrgastwechsel
 	double DepartureWarnTime = 5.0;    // s Abfahrtssignal
 	double IntercomRingTime = 4.0;     // s bis die gerufene Stelle abhebt (Annahme)
+	double CabDoorTime = 1.4;          // s Fahrertür auf/zu (Drehtür, von Hand)
 	double DoorOpenDelay = 2.5;        // s nach dem Halt, bis die Automatik die Türen öffnet (Annahme)
 	double ArrivalAnnounceDistance = 170.0; // m Restweg, ab dem die Ankunftsdurchsage läuft (Annahme)
 	double BrakeTestTime = 4.0;        // s Dauer der Bremsprobe Sicherheitsbremse

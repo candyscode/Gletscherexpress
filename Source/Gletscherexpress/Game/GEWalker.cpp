@@ -7,7 +7,7 @@
 AGEWalker::AGEWalker()
 {
 	// Kapsel: 1,80 m groß, Augenhöhe 1,65 m über dem Boden
-	GetCapsuleComponent()->InitCapsuleSize(28.0f, 87.0f);
+	GetCapsuleComponent()->InitCapsuleSize(25.0f, 87.0f);   // schlank genug für die Fahrertür (73 cm)
 	BaseEyeHeight = 70.0f;
 
 	Camera = CreateDefaultSubobject<UCameraComponent>(TEXT("Camera"));

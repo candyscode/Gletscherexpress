@@ -34,7 +34,7 @@ Ziel und Vorbild: siehe `PROJEKT-BRIEFING.md`. Realistischer Standseilbahn-Simul
 
 ## Stand (2026-11-25)
 - MVP spielbar: Berg-/Talfahrt, Ausweiche, 2 Züge am Seil, Steuerpult (Slate), Fahrstand + freie Kamera.
-- Steuerungskern: 159 Testprüfungen grün (Stand 2026-11-26). UE-Build per `Scripts\build.ps1` sauber (UE 5.8.4).
+- Steuerungskern: 174 Testprüfungen grün (Stand 2026-11-26). UE-Build per `Scripts\build.ps1` sauber (UE 5.8.4).
 - Im Spiel getestet: Start, Not-Halt, Quittieren, Zeitraffer, Kreuzung in der Ausweiche, Halt Bergstation.
 - Im Spiel getestet (2026-11-26): Automatik-Umlauf (x20), Übungsfehler Seillage (auslösen, beheben, quittieren).
 - Nicht im Spiel getestet: Umsehen mit rechter Maustaste (per Fernsteuerung nicht möglich).
@@ -43,8 +43,16 @@ Ziel und Vorbild: siehe `PROJEKT-BRIEFING.md`. Realistischer Standseilbahn-Simul
 - Zug nach Carvatech-Design (Kanzel, gestufte Abteile, Glas, EXPRESS-/Steinbock-Linien, Innenraum, Kommandostände),
   Spritzbeton- und Wellblechröhre, Felskaverne an der Ausweiche, Talstation (Putz/Holz), Bergstation (Felskaverne),
   Bahnsteigtreppen mit Sperren. Lumen mit Hardware-Raytracing (SM6), Volumennebel, Post-Process im Actor.
-- Kanzel: eigene Konstruktion in `build_nose()` (Schulterring, geneigte gerahmte Frontscheibe, Eckscheiben,
-  Pufferkasten mit LED, Wischer, Fahrertür); talseitiger Kommandostand liegt eine Stufe tiefer (`CAB_FLOOR_TAL`).
+- Kanzel (neu 2026-11-26, nach Foto 2022_06_02_..._35_, ..._12_ und Screenshot 170116): facettierter Bug in
+  `build_nose()`, Frontscheibe ~25° zurückgeneigt und nach oben schmaler, Eckscheiben mit schwarzen A-Säulen,
+  Seitenfenster bis zur Fahrertür, Dachhaube mit Schirm, Frontkragen (Oberkante 1,55 m über Schiene) mit zwei
+  LED-Leisten, Bugschürze; Wischer mit Achse an der Scheibenunterkante, liegt auf dem Glas. Vorschau-Renders zum
+  Vergleich mit den Fotos: Blender-Skript wie in der Sitzung (Front/3-4/Seite), lohnt vor jedem Import.
+- Fahrertür Bahnsteigseite: Öffnung im Wagenkasten + Türblatt `SM_CabDoor` (dreht nach außen, Kollision nur zu).
+  Zustand im SimCore (`TrainState::CabDoor`, `ToggleCabDoor`, Startfreigabe „Fahrertüren zu“). Zu Fuß: E an der
+  Tür = auf/zu, E vor offener Tür = einsteigen, E im Kommandostand = Platz nehmen, im Sitzen E = aufstehen (vor
+  der Türmitte). Tür 73 cm breit, Figur Radius 25 cm; End-Fahrgasttüren 1,10 m zur Mitte versetzt (Sperrensockel).
+- Lack: `M_CarPaint` mit Shading-Modell Clear Coat (Standard-Klarlack), blaustichiges Anthrazit; Glas Opazität 0,45.
 - FREY-Touchpanel (`Game/GEFreyPanel.*`, Slate-Leaf-Widget in 1280x800-Basiskoordinaten): auf dem HMI-Touchpanel
   in der Mitte der Alu-Tasterplatte (wie im Foto; flach, 26 x 16,25 cm, kein eigener Monitor mehr), in beiden
   Kommandoständen (FWidgetRenderer -> Render-Target -> `M_ScreenRT`) und als bedienbare Großansicht auf Taste F
@@ -84,6 +92,13 @@ Ziel und Vorbild: siehe `PROJEKT-BRIEFING.md`. Realistischer Standseilbahn-Simul
 - Vorbeugen im Fahrstand: Mausrad oder V (Auge über die Pultkante, Blick gesenkt) – FREY-Panel und Schilder lesbar.
 - FREY-Bild: `FWidgetRenderer(false, …)` – das sRGB-Render-Target wandelt selbst; mit Gamma-Korrektur wäre es
   doppelt (blasses Bild). M_ScreenRT hat Specular 0,05 (entspiegelt).
+- Fahrgastfiguren ausgeblendet (`GERailway::bShowPassengers=false`, Optik passte nicht); Fahrgastwechsel läuft
+  im SimCore (`GetWaitingPassengers`, `GetExchangeCount`). Wiederbeleben nur mit fotorealistischen Figuren.
+- Bergstation: Ausgangsstollen mit Milchglastüren (Tageslicht); Außenbereich bewusst nicht modelliert.
+- Schnellreise zu Fuß: 1 = Bahnsteig Tal, 2 = Bahnsteig Berg, 3 = Ausgangsstollen. Sitzhöhe im Fahrstand: Bild auf/ab.
+- Grafik: Raytracing-Schatten an, alle Leuchten werfen Schatten, Lumen-Qualität 4, Hit Lighting, Reflexionen
+  volle Auflösung, sg.*=4. Flächenmaterialien hängen an `M_SurfaceHQ2` (Anti-Kachelung). ARM-Texturen sind als
+  Masks komprimiert -> Sampler-Typ Masks verwenden, sonst „Failed to compile Material“ (Gitter-Ersatzmaterial).
 - Ton per Aufnahme (F10) geprüft; Durchsagen per Windows-Spracherkennung gegengeprüft (Umlaute korrekt).
 - Grundgeräusch: `AmbTunnel` (Tal, Ausweiche, Berg) und `AmbCabin` (Lüfter je Zug), Stillstand im Fahrstand ≈ −35 dB.
 - Gegensprechanlage (Stand 2026-11-26): Logik im SimCore (`IntercomCall/Answer/HangUp`, Zustände Ruhe/Rufen/Eingehend/

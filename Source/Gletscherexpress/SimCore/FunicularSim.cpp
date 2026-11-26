@@ -122,6 +122,10 @@ void FunicularSim::Reset()
 	BrakeTestTimer = 0.0;
 	BrakeTestApplyTime = -1.0;
 	ArrivalAnnounced = false;
+	RandomState = 12345u;
+	NextLoad = {{RandomLoad(), RandomLoad()}};
+	Exchanged = {{false, false}};
+	ExchangeCount = {{0, 0}};
 
 	ServiceBrake = Brake{true, 1.0};
 	SafetyBrake = Brake{};
@@ -257,6 +261,7 @@ std::vector<Permission> FunicularSim::GetPermissions() const
 	list.push_back({"Positionsmessung plausibel", std::fabs(EncoderDrift) <= P.EncoderMaxDeviation});
 	list.push_back({"Fahrhebel in Nullstellung", !handMode || Lever < 0.02});
 	list.push_back({"Antrieb eingeschaltet", GetSwitch(CabSwitch::Antrieb) == 1});
+	list.push_back({"Fahrertüren zu", AllCabDoorsClosed()});
 	list.push_back({"Keine Bremsprobe", BrakeTestTimer <= 0.0});
 	return list;
 }
@@ -673,6 +678,46 @@ double FunicularSim::GetBatteryLoadW() const
 		   P.SpeakerW * GetSwitch(CabSwitch::Lautsprecher);
 }
 
+void FunicularSim::ToggleCabDoor(int train, int end)
+{
+	if (train < 0 || train > 1 || end < 0 || end > 1)
+	{
+		return;
+	}
+	if (State != OpState::Stillstand || std::fabs(V) >= StandstillSpeed)
+	{
+		SetHint("Fahrertür nur im Stillstand öffnen");
+		return;
+	}
+	DoorState& door = Trains[train].CabDoor[end];
+	const bool opening = door == DoorState::Zu || door == DoorState::Schliesst;
+	if (opening)
+	{
+		CommandOpen(door);
+	}
+	else
+	{
+		CommandClose(door);
+	}
+	Info(std::string("Fahrertür Zug ") + std::to_string(train + 1) + (end == 0 ? " bergseitig " : " talseitig ") +
+		(opening ? "geöffnet" : "geschlossen"));
+}
+
+bool FunicularSim::AllCabDoorsClosed() const
+{
+	for (const TrainState& train : Trains)
+	{
+		for (const DoorState d : train.CabDoor)
+		{
+			if (d != DoorState::Zu)
+			{
+				return false;
+			}
+		}
+	}
+	return true;
+}
+
 void FunicularSim::SetSwitch(CabSwitch which, int position)
 {
 	const int index = static_cast<int>(which);
@@ -748,12 +793,40 @@ void FunicularSim::UpdateBrakeTest(double h)
 	Info(buffer);
 }
 
-void FunicularSim::ApplyRandomLoads()
+int FunicularSim::RandomLoad()
 {
-	for (TrainState& train : Trains)
+	RandomState = RandomState * 1664525u + 1013904223u;
+	return static_cast<int>((RandomState >> 8) % static_cast<unsigned>(P.MaxPassengers + 1));
+}
+
+int FunicularSim::StationOfTrain(int train) const
+{
+	if (State != OpState::Stillstand || !IsAtStation())
 	{
-		RandomState = RandomState * 1664525u + 1013904223u;
-		train.Passengers = static_cast<int>((RandomState >> 8) % static_cast<unsigned>(P.MaxPassengers + 1));
+		return -1;
+	}
+	const double pos = GetTrainPosition(train);
+	return pos < 0.5 * P.TrackLength ? 0 : 1;
+}
+
+void FunicularSim::UpdatePassengerExchange()
+{
+	// In der Endstation steigen alle aus; die Wartenden steigen ein, sobald die Türen ganz offen sind.
+	for (int t = 0; t < 2; ++t)
+	{
+		const int station = StationOfTrain(t);
+		if (Exchanged[t] || station < 0 || Trains[t].Door != DoorState::Offen)
+		{
+			continue;
+		}
+		Exchanged[t] = true;
+		Trains[t].Passengers = NextLoad[station];
+		NextLoad[station] = RandomLoad();
+		++ExchangeCount[t];
+		char buffer[120];
+		std::snprintf(buffer, sizeof(buffer), "Fahrgastwechsel Zug %d in Station %s: %d Fahrgäste", t + 1,
+			station == 0 ? "Tal" : "Berg", Trains[t].Passengers);
+		Info(buffer);
 	}
 }
 
@@ -771,6 +844,7 @@ void FunicularSim::BeginTrip()
 	DriveOn = true;
 	ServiceBrake.Commanded = false;
 	ArrivalAnnounced = DistanceToGo(S, Dir) <= P.ArrivalAnnounceDistance; // kurze Fahrten ohne Durchsage
+	Exchanged = {{false, false}};
 	Integrator = 0.0;
 	VSet = 0.0;
 	VSetAbs = 0.0;
@@ -910,6 +984,7 @@ void FunicularSim::Step(double h)
 		EncoderDrift += P.EncoderDriftRate * h;
 	}
 	UpdateDoors(h);
+	UpdatePassengerExchange();
 	UpdateSupervision();
 	UpdateAutomatic(h);
 	UpdateControl(h);
@@ -925,6 +1000,10 @@ void FunicularSim::UpdateDoors(double h)
 	for (TrainState& train : Trains)
 	{
 		MoveDoor(train.Door, train.DoorProgress, h, P.DoorMoveTime);
+		for (int e = 0; e < 2; ++e)
+		{
+			MoveDoor(train.CabDoor[e], train.CabDoorProgress[e], h, P.CabDoorTime);
+		}
 	}
 	for (StationState& station : Stations)
 	{
@@ -1005,7 +1084,6 @@ void FunicularSim::UpdateAutomatic(double h)
 		{
 			Phase = AutoPhase::Fahrgastwechsel;
 			PhaseTimer = P.DwellTime;
-			ApplyRandomLoads();
 		}
 		break;
 	}

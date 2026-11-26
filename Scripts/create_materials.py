@@ -154,6 +154,114 @@ def build_surface_master():
     return mat
 
 
+def build_surface_hq_master():
+    """Wie M_Surface, aber ohne sichtbare Kachelung: zweite Textur-Abtastung in anderem Maßstab, per weltfestem
+    Rauschen eingeblendet, dazu großflächige Helligkeits- und Rauheitsvariation (wirkt bei Tunneln/Hallen echter)."""
+    mat = new_material("M_SurfaceHQ2")
+    if mat is None:
+        return unreal.load_asset(MAT_DST + "/M_SurfaceHQ2")
+    uv = MEL.create_material_expression(mat, unreal.MaterialExpressionTextureCoordinate, -1900, 0)
+    tiling = scalar(mat, "Tiling", 0.5, -1900, 120)
+    uv_a = multiply(mat, uv, "", tiling, "", -1700, 40)
+    macro = scalar(mat, "MacroScale", 0.37, -1900, 240)
+    uv_b0 = multiply(mat, uv_a, "", macro, "", -1500, 200)
+    offs = MEL.create_material_expression(mat, unreal.MaterialExpressionConstant2Vector, -1700, 320)
+    offs.set_editor_property("r", 0.31)
+    offs.set_editor_property("g", 0.17)
+    uv_b = MEL.create_material_expression(mat, unreal.MaterialExpressionAdd, -1350, 240)
+    MEL.connect_material_expressions(uv_b0, "", uv_b, "A")
+    MEL.connect_material_expressions(offs, "", uv_b, "B")
+
+    def sample(param, default, uvs, x, y, kind=None):
+        s = MEL.create_material_expression(mat, unreal.MaterialExpressionTextureSampleParameter2D, x, y)
+        s.set_editor_property("parameter_name", param)
+        if kind is not None:
+            s.set_editor_property("sampler_type", kind)
+        s.set_editor_property("texture", tex(default))
+        MEL.connect_material_expressions(uvs, "", s, "UVs")
+        return s
+
+    def noise_node(scale, x, y):
+        n = MEL.create_material_expression(mat, unreal.MaterialExpressionNoise, x, y)
+        n.set_editor_property("scale", scale)
+        n.set_editor_property("levels", 3)
+        n.set_editor_property("output_min", 0.0)
+        n.set_editor_property("output_max", 1.0)
+        return n
+
+    def lerp(a, a_out, b, b_out, alpha, x, y):
+        e = MEL.create_material_expression(mat, unreal.MaterialExpressionLinearInterpolate, x, y)
+        MEL.connect_material_expressions(a, a_out, e, "A")
+        MEL.connect_material_expressions(b, b_out, e, "B")
+        MEL.connect_material_expressions(alpha, "", e, "Alpha")
+        return e
+
+    blend_noise = noise_node(0.0016, -1350, 520)          # ~6 m große Flecken
+    var_amt = scalar(mat, "MacroVariation", 0.6, -1350, 640)
+    alpha = multiply(mat, blend_noise, "", var_amt, "", -1150, 560)
+
+    base_a = sample("BaseColorTex", "T_concrete_wall_008_diff", uv_a, -1150, -500)
+    base_b = sample("BaseColorTex", "T_concrete_wall_008_diff", uv_b, -1150, -250)
+    base = lerp(base_a, "RGB", base_b, "RGB", alpha, -900, -380)
+    bright_noise = noise_node(0.0007, -1150, -80)          # großflächige Helligkeitsschwankung
+    lo = scalar(mat, "BrightMin", 0.82, -1150, 40)
+    hi = scalar(mat, "BrightMax", 1.10, -1150, 120)
+    bright = MEL.create_material_expression(mat, unreal.MaterialExpressionLinearInterpolate, -900, -60)
+    MEL.connect_material_expressions(lo, "", bright, "A")
+    MEL.connect_material_expressions(hi, "", bright, "B")
+    MEL.connect_material_expressions(bright_noise, "", bright, "Alpha")
+    tint = vector(mat, "Tint", (1, 1, 1, 1), -900, -520)
+    base_t = multiply(mat, base, "", tint, "", -700, -440)
+    base_v = multiply(mat, base_t, "", bright, "", -500, -400)
+    MEL.connect_material_property(base_v, "", unreal.MaterialProperty.MP_BASE_COLOR)
+
+    nrm_a = sample("NormalTex", "T_concrete_wall_008_nor", uv_a, -1150, 200, unreal.MaterialSamplerType.SAMPLERTYPE_NORMAL)
+    nrm_b = sample("NormalTex", "T_concrete_wall_008_nor", uv_b, -1150, 420, unreal.MaterialSamplerType.SAMPLERTYPE_NORMAL)
+    nrm = lerp(nrm_a, "RGB", nrm_b, "RGB", alpha, -900, 300)
+    flat = MEL.create_material_expression(mat, unreal.MaterialExpressionConstant3Vector, -900, 440)
+    flat.set_editor_property("constant", unreal.LinearColor(0, 0, 1, 1))
+    strength = scalar(mat, "NormalStrength", 1.0, -900, 520)
+    nrm_s = lerp(flat, "", nrm, "", strength, -700, 360)
+    MEL.connect_material_property(nrm_s, "", unreal.MaterialProperty.MP_NORMAL)
+
+    # ARM-Texturen sind als "Masks" komprimiert -> Sampler-Typ Masks (sonst schlägt die Übersetzung fehl)
+    arm_a = sample("ARMTex", "T_concrete_wall_008_arm", uv_a, -1150, 760, unreal.MaterialSamplerType.SAMPLERTYPE_MASKS)
+    arm_b = sample("ARMTex", "T_concrete_wall_008_arm", uv_b, -1150, 980, unreal.MaterialSamplerType.SAMPLERTYPE_MASKS)
+    arm = lerp(arm_a, "RGB", arm_b, "RGB", alpha, -900, 860)
+    mask_r = MEL.create_material_expression(mat, unreal.MaterialExpressionComponentMask, -700, 760)
+    mask_r.set_editor_property("r", True)
+    mask_r.set_editor_property("g", False)
+    mask_r.set_editor_property("b", False)
+    MEL.connect_material_expressions(arm, "", mask_r, "")
+    MEL.connect_material_property(mask_r, "", unreal.MaterialProperty.MP_AMBIENT_OCCLUSION)
+    mask_g = MEL.create_material_expression(mat, unreal.MaterialExpressionComponentMask, -700, 860)
+    mask_g.set_editor_property("r", False)
+    mask_g.set_editor_property("g", True)
+    mask_g.set_editor_property("b", False)
+    MEL.connect_material_expressions(arm, "", mask_g, "")
+    rough_scale = scalar(mat, "RoughnessScale", 1.0, -700, 960)
+    rough_noise = noise_node(0.003, -900, 1100)
+    rough_var = MEL.create_material_expression(mat, unreal.MaterialExpressionLinearInterpolate, -700, 1080)
+    c_lo = scalar(mat, "RoughVarMin", 0.85, -900, 1200)
+    c_hi = scalar(mat, "RoughVarMax", 1.15, -900, 1280)
+    MEL.connect_material_expressions(c_lo, "", rough_var, "A")
+    MEL.connect_material_expressions(c_hi, "", rough_var, "B")
+    MEL.connect_material_expressions(rough_noise, "", rough_var, "Alpha")
+    rough1 = multiply(mat, mask_g, "", rough_scale, "", -500, 900)
+    rough = multiply(mat, rough1, "", rough_var, "", -350, 940)
+    MEL.connect_material_property(rough, "", unreal.MaterialProperty.MP_ROUGHNESS)
+    mask_b = MEL.create_material_expression(mat, unreal.MaterialExpressionComponentMask, -700, 1180)
+    mask_b.set_editor_property("r", False)
+    mask_b.set_editor_property("g", False)
+    mask_b.set_editor_property("b", True)
+    MEL.connect_material_expressions(arm, "", mask_b, "")
+    metal_scale = scalar(mat, "MetallicScale", 1.0, -700, 1280)
+    metal = multiply(mat, mask_b, "", metal_scale, "", -500, 1200)
+    MEL.connect_material_property(metal, "", unreal.MaterialProperty.MP_METALLIC)
+    finish(mat)
+    return mat
+
+
 def build_solid_master():
     """Einfarbig mit Metallic/Roughness, optional leichtes Rauschen (Sprenkel)."""
     mat = new_material("M_Solid")
@@ -188,7 +296,9 @@ def build_carpaint():
     """Anthrazit-Metalliclack mit Klarlack (Clear Coat)."""
     mat = new_material("M_CarPaint")
     if mat is None:
-        return unreal.load_asset(MAT_DST + "/M_CarPaint")
+        mat = unreal.load_asset(MAT_DST + "/M_CarPaint")
+        ensure_clear_coat(mat)
+        return mat
     # Clear Coat: Python-API kennt MP_CUSTOM_DATA0 nicht -> vorerst Default Lit mit glatter Rauheit (TODO)
     MEL.connect_material_property(vector(mat, "Color", (0.035, 0.038, 0.045, 1), -600, -200), "",
                                   unreal.MaterialProperty.MP_BASE_COLOR)
@@ -199,8 +309,20 @@ def build_carpaint():
     noise.set_editor_property("output_min", 0.25)
     noise.set_editor_property("output_max", 0.45)
     MEL.connect_material_property(noise, "", unreal.MaterialProperty.MP_ROUGHNESS)
+    ensure_clear_coat(mat, save=False)
     finish(mat)
     return mat
+
+
+def ensure_clear_coat(mat, save=True):
+    """Klarlack: Shading-Modell Clear Coat. Die Eingänge ClearCoat/ClearCoatRoughness sind per Python nicht
+    verdrahtbar, ihre Standardwerte (1,0 / 0,1) ergeben aber genau einen glatten Decklack über dem Metallic-Lack."""
+    if mat.get_editor_property("shading_model") == unreal.MaterialShadingModel.MSM_CLEAR_COAT:
+        return
+    mat.set_editor_property("shading_model", unreal.MaterialShadingModel.MSM_CLEAR_COAT)
+    unreal.log("M_CarPaint: Klarlack aktiviert")
+    if save:
+        finish(mat)
 
 
 def build_glass():
@@ -353,7 +475,7 @@ def instance(name, parent, scalars=None, vectors=None, textures=None):
 
 
 def surface(name, texture_id, tiling, tint=(1, 1, 1, 1), rough=1.0, metal=1.0, normal=1.0):
-    return instance(name, unreal.load_asset(MAT_DST + "/M_Surface"),
+    return instance(name, unreal.load_asset(MAT_DST + "/M_SurfaceHQ2"),
                     scalars={"Tiling": tiling, "RoughnessScale": rough, "MetallicScale": metal, "NormalStrength": normal},
                     vectors={"Tint": tint},
                     textures={"BaseColorTex": "T_%s_diff" % texture_id,
@@ -370,6 +492,7 @@ def solid(name, color, metallic=0.0, roughness=0.5, speckle=0.0, emissive=(0, 0,
 def main():
     import_textures()
     build_surface_master()
+    build_surface_hq_master()
     build_solid_master()
     build_carpaint()
     build_glass()
@@ -390,8 +513,10 @@ def main():
     surface("MI_Wood", "wood_planks", 0.5, tint=(1.0, 0.85, 0.7, 1))
 
     # Fahrzeug und Ausstattung
-    instance("MI_TrainPaint", unreal.load_asset(MAT_DST + "/M_CarPaint"))
-    instance("MI_TrainGlass", unreal.load_asset(MAT_DST + "/M_Glass"))
+    instance("MI_TrainPaint", unreal.load_asset(MAT_DST + "/M_CarPaint"),
+             scalars={"Metallic": 0.6}, vectors={"Color": (0.030, 0.037, 0.052, 1)})   # blaustichiges Anthrazit (Fotos)
+    instance("MI_TrainGlass", unreal.load_asset(MAT_DST + "/M_Glass"),
+             scalars={"Opacity": 0.45}, vectors={"Color": (0.012, 0.016, 0.022, 1)})   # getönt wie im Foto
     solid("MI_FrameBlack", (0.015, 0.015, 0.016), metallic=0.2, roughness=0.35)
     solid("MI_Interior", (0.62, 0.62, 0.6), roughness=0.85, speckle=0.35)
     solid("MI_InteriorFloor", (0.18, 0.19, 0.2), roughness=0.7, speckle=0.5)
@@ -404,7 +529,7 @@ def main():
     solid("MI_BrushedAlu", (0.66, 0.67, 0.69), metallic=0.35, roughness=0.38)
     solid("MI_GatePedestal", (0.40, 0.41, 0.43), metallic=0.5, roughness=0.4)
     solid("MI_LedRed", (1, 0.1, 0.08), emissive=(1.0, 0.06, 0.04), strength=30.0)
-    solid("MI_TrainGrey", (0.16, 0.165, 0.175), metallic=0.65, roughness=0.32)
+    solid("MI_TrainGrey", (0.15, 0.16, 0.185), metallic=0.65, roughness=0.30)
     solid("MI_WhiteLine", (0.85, 0.85, 0.85), roughness=0.35, emissive=(1, 1, 1), strength=0.15)
     solid("MI_LedWarm", (1, 0.9, 0.75), emissive=(1.0, 0.78, 0.5), strength=25.0)
     solid("MI_LedWhite", (1, 1, 1), emissive=(1.0, 0.97, 0.92), strength=60.0)
@@ -412,6 +537,22 @@ def main():
     solid("MI_Chrome", (0.92, 0.92, 0.92), metallic=1.0, roughness=0.07)
     solid("MI_KnobBlack", (0.02, 0.02, 0.022), roughness=0.42)
     solid("MI_LegendWhite", (0.86, 0.86, 0.84), roughness=0.45)
+    # Gletscher draußen
+    solid("MI_Daylight", (0.9, 0.95, 1.0), roughness=1.0, emissive=(0.88, 0.94, 1.0), strength=45.0)
+    solid("MI_FrostedGlass", (0.82, 0.86, 0.9), roughness=0.18, emissive=(0.8, 0.88, 1.0), strength=6.0)
+    # Tunnelausstattung
+    solid("MI_SignGreen", (0.02, 0.42, 0.14), roughness=0.4, emissive=(0.03, 0.85, 0.28), strength=3.5)
+    # Fahrgäste
+    solid("MI_Skin", (0.62, 0.44, 0.34), roughness=0.62)
+    solid("MI_HelmetWhite", (0.82, 0.82, 0.83), roughness=0.25)
+    solid("MI_GogglesLens", (0.75, 0.38, 0.05), metallic=1.0, roughness=0.12)
+    solid("MI_SkiTop", (0.70, 0.08, 0.06), roughness=0.3, speckle=0.3)
+    solid("MI_PantsDark", (0.03, 0.033, 0.04), roughness=0.75)
+    solid("MI_PantsBlue", (0.04, 0.07, 0.18), roughness=0.75)
+    for nm, col in (("Red", (0.55, 0.04, 0.03)), ("Blue", (0.03, 0.10, 0.42)), ("Yellow", (0.80, 0.55, 0.02)),
+                    ("Teal", (0.0, 0.32, 0.33)), ("Black", (0.025, 0.025, 0.028)), ("White", (0.78, 0.78, 0.80)),
+                    ("Green", (0.05, 0.30, 0.07)), ("Orange", (0.85, 0.22, 0.02))):
+        solid("MI_Jacket" + nm, col, roughness=0.55)
     solid("MI_PanelDark", (0.05, 0.052, 0.056), metallic=0.0, roughness=0.62)
     solid("MI_LedGreen", (0.2, 1, 0.5), emissive=(0.1, 1.0, 0.45), strength=30.0)
     solid("MI_LampTunnel", (1, 1, 1), emissive=(1.0, 0.85, 0.6), strength=40.0)
@@ -420,6 +561,9 @@ def main():
     solid("MI_Cable", (0.02, 0.02, 0.02), roughness=0.6)
     solid("MI_GalvSteel", (0.55, 0.56, 0.57), metallic=1.0, roughness=0.45)
     solid("MI_RopeSteel", (0.35, 0.35, 0.34), metallic=1.0, roughness=0.35)
+    # Fehlerhafte Vorversion des Anti-Kachel-Masters entfernen (Instanzen hängen jetzt an M_SurfaceHQ2)
+    if EAL.does_asset_exist(MAT_DST + "/M_SurfaceHQ"):
+        EAL.delete_asset(MAT_DST + "/M_SurfaceHQ")
     unreal.log("Materialbibliothek fertig")
 
 

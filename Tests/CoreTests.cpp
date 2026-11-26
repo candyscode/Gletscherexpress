@@ -546,6 +546,59 @@ void TestArrivalSequence()
 	Run(blocked, 6.0);
 	Expect(blocked.GetTrain(0).Door == DoorState::Offen, "nach Freigabe öffnen die Türen");
 }
+void TestPassengerExchange()
+{
+	std::printf("Test: Fahrgastwechsel in den Endstationen\n");
+	FunicularSim sim;
+	const int waitingTal = sim.GetWaitingPassengers(0);
+	const int waitingBerg = sim.GetWaitingPassengers(1);
+	Expect(waitingTal >= 0 && waitingTal <= sim.GetParams().MaxPassengers, "Wartende Tal im Bereich");
+	Expect(sim.StationOfTrain(0) == 0 && sim.StationOfTrain(1) == 1, "Zug 1 im Tal, Zug 2 am Berg");
+	sim.DoorsOpen();
+	Run(sim, 6.0);
+	Expect(sim.GetTrain(0).Passengers == waitingTal && sim.GetTrain(1).Passengers == waitingBerg,
+		"alle aus, Wartende eingestiegen");
+	Expect(sim.GetExchangeCount(0) == 1 && sim.GetExchangeCount(1) == 1, "ein Wechsel je Zug");
+	const int nextTal = sim.GetWaitingPassengers(0);
+	sim.DoorsClose();
+	Run(sim, 6.0);
+	sim.DoorsOpen();
+	Run(sim, 6.0);
+	Expect(sim.GetExchangeCount(0) == 1 && sim.GetTrain(0).Passengers == waitingTal, "kein zweiter Wechsel ohne Fahrt");
+	sim.DoorsClose();
+	Run(sim, 6.0);
+	// Fahrt: Zug 1 kommt am Berg an, Zug 2 im Tal -> Zug 2 übernimmt die neuen Wartenden im Tal
+	sim.PressStart();
+	RunUntil(sim, [&] { return sim.GetState() == OpState::Stillstand && sim.IsAtStation() && sim.GetTime() > 30.0; }, 900.0);
+	sim.DoorsOpen();
+	Run(sim, 6.0);
+	Expect(sim.GetTrain(1).Passengers == nextTal, "Zug 2 nimmt die Wartenden im Tal auf");
+	Expect(sim.GetExchangeCount(0) == 2 && sim.GetExchangeCount(1) == 2, "je Halt ein Wechsel");
+	Expect(sim.StationOfTrain(1) == 0, "Zug 2 steht jetzt im Tal");
+}
+void TestCabDoors()
+{
+	std::printf("Test: Fahrertüren\n");
+	FunicularSim sim;
+	Expect(sim.AllCabDoorsClosed() && sim.StartPermitted(), "Grundstellung: Fahrertüren zu, startbereit");
+	sim.ToggleCabDoor(0, 0);
+	Run(sim, 2.0);
+	Expect(sim.GetTrain(0).CabDoor[0] == DoorState::Offen, "Fahrertür öffnet");
+	Expect(!sim.StartPermitted(), "offene Fahrertür sperrt den Start");
+	sim.PressStart();
+	Run(sim, 3.0);
+	Expect(sim.GetState() == OpState::Stillstand, "kein Anfahren mit offener Fahrertür");
+	sim.ToggleCabDoor(0, 0);
+	Run(sim, 2.0);
+	Expect(sim.GetTrain(0).CabDoor[0] == DoorState::Zu && sim.StartPermitted(), "Fahrertür zu, wieder startbereit");
+	sim.PressStart();
+	Run(sim, 10.0);
+	sim.ToggleCabDoor(1, 1);
+	Run(sim, 2.0);
+	Expect(sim.GetTrain(1).CabDoor[1] == DoorState::Zu, "Fahrertür lässt sich während der Fahrt nicht öffnen");
+	sim.ToggleCabDoor(5, 0);
+	Expect(sim.AllCabDoorsClosed(), "ungültiger Zug wird ignoriert");
+}
 } // namespace
 
 int main()
@@ -571,6 +624,8 @@ int main()
 	TestCabSwitches();
 	TestBrakeTest();
 	TestArrivalSequence();
+	TestPassengerExchange();
+	TestCabDoors();
 
 	std::printf("\n%d Prüfungen, %d Fehler\n", Checks, Failures);
 	return Failures == 0 ? 0 : 1;

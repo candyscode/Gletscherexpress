@@ -28,9 +28,9 @@ P = gx.shear_point           # (u, y, zr) -> Welt; zr = Höhe über der Schienen
 
 FLOOR_OFF = 0.75             # Abteilboden über Schienenlinie am bergseitigen Abteilende
 CAB_LEN = 2.15               # Länge des Kommandostands (eigener Raum) ab Zugende
-NOSE = 1.30
+NOSE = 1.36                  # Kanzel bis zur Vorderkante der Fahrertür
 UE = HALF - NOSE             # Schulter der Kanzel
-CAB_DOOR = (HALF - 2.05, HALF - 1.38)   # Fahrertür (beide Seiten), |u|
+CAB_DOOR = (HALF - 2.12, HALF - 1.36)   # Fahrertür (beide Seiten), |u|; Bahnsteigseite als echte Drehtür
 WALL = 0.06
 
 PAINT, GLASS, BLACK, INTERIOR = "MI_TrainPaint", "MI_TrainGlass", "MI_FrameBlack", "MI_Interior"
@@ -42,8 +42,8 @@ PROFILE = [(-0.88, "h", -0.30), (-1.05, "h", -0.05), (-1.05, "h", 0.95), (-1.05,
            (1.05, "h", 1.86), (1.05, "h", 0.95), (1.05, "h", -0.05), (0.88, "h", -0.30)]
 NP = len(PROFILE)
 # Kanzel-Schulter: fester Querschnitt (für beide Enden gleich)
-NOSE_PROFILE = [(-0.88, 0.42), (-1.05, 0.70), (-1.05, 1.30), (-1.05, 3.05), (-0.97, 3.72), (-0.68, 4.02),
-                (0.68, 4.02), (0.97, 3.72), (1.05, 3.05), (1.05, 1.30), (1.05, 0.70), (0.88, 0.42)]
+NOSE_PROFILE = [(-0.88, 0.42), (-1.05, 0.70), (-1.05, 1.55), (-1.05, 3.40), (-0.97, 3.72), (-0.68, 4.02),
+                (0.68, 4.02), (0.97, 3.72), (1.05, 3.40), (1.05, 1.55), (1.05, 0.70), (0.88, 0.42)]
 
 
 def boundaries():
@@ -75,9 +75,9 @@ def ring(u, floor_abs=None):
 def door_center(k):
     c = -HALF + (k + 0.5) * CL
     if k == 0:
-        c += 0.85
+        c += 1.10   # Abstand zur Fahrertür (Sperrensockel darf nicht vor der Fahrertür stehen)
     elif k == N - 1:
-        c -= 0.85
+        c -= 1.10
     return c
 
 
@@ -191,6 +191,8 @@ def body_material(um, j):
         return ROOF
     if right and j in (8, 9) and door:
         return None                      # Türöffnung Bahnsteigseite
+    if right and j in (8, 9) and cab_door:
+        return None                      # Fahrertür Bahnsteigseite (eigenes Türblatt SM_CabDoor)
     if right and j in (8, 9) and frame:
         return BLACK
     if pillar:
@@ -250,7 +252,12 @@ def build_cab_door(body, glass, s):
     """Fahrertür an beiden Seiten der Kanzelzone: graue Füllung, Fenster mit abgeschrägter Ecke, Hebelgriff."""
     fl = CAB_FLOOR_UP if s > 0 else CAB_FLOOR_DN
     u0, u1 = CAB_DOOR
-    for side in (1, -1):
+    # Bahnsteigseite: Türzarge um die Öffnung (Türblatt ist SM_CabDoor und dreht in Unreal)
+    for (ua, ub, za, zb) in ((u0 - 0.04, u0, -0.06, 1.90), (u1, u1 + 0.04, -0.06, 1.90), (u0 - 0.04, u1 + 0.04, 1.86, 1.92)):
+        xa, xb = sorted((s * ua * CA, s * ub * CA))
+        body.box(((xa + xb) / 2, 1.05, fl + (za + zb) / 2), (xb - xa, 0.08, zb - za), BLACK)
+    body.box((s * (u0 + u1) / 2 * CA, 0.98, fl - 0.07), ((u1 - u0) * CA, 0.16, 0.04), "MI_GalvSteel")   # Trittkante
+    for side in (-1,):
         y = side * (1.05 + 0.012)
         def W(u, z):
             return Vector((s * u * CA, y, fl + z))
@@ -321,48 +328,102 @@ def framed_nose(body, glass, pts, d, sign):
 
 
 def build_nose(body, glass, sign):
-    shoulder = [(UE, y, z) for (y, z) in NOSE_PROFILE]
-    front = [(ws_u(z), y * ws_scale(z), z) for (y, z) in NOSE_PROFILE]
-    for j in range(NP):
-        jn = (j + 1) % NP
-        quad = [shoulder[j], front[j], front[jn], shoulder[jn]]
-        if j in (2, 8):
-            framed_nose(body, glass, quad, 0.075, sign)          # große Eckscheiben
-        elif j in (3, 7):
-            framed_nose(body, glass, quad, 0.06, sign)           # obere Eckscheiben
-        elif j in (0, 10, 11):
-            emit(body, quad, BLACK, sign, inner_mat=INTERIOR)
-        elif j in (1, 9):
-            emit(body, quad, GREY, sign, inner_mat=INTERIOR)
-        else:
-            emit(body, quad, ROOF, sign, inner_mat=INTERIOR)
-    framed_nose(body, glass, [front[k] for k in (2, 3, 4, 5, 6, 7, 8, 9)], 0.11, sign)
-    emit(body, [front[k] for k in (9, 10, 11, 0, 1, 2)], GREY, sign, inner_mat=INTERIOR)
-    body.box(to_world((SILL_U - 0.12, 0.0, SILL_Z - 0.02), sign), (0.30, 1.85, 0.05), BLACK)
-    # Pufferkasten
-    bump = [(-0.98, 0.42), (-0.98, 1.10), (-0.86, 1.22), (0.86, 1.22), (0.98, 1.10), (0.98, 0.42),
-            (0.86, 0.30), (-0.86, 0.30)]
-    ub, uf = SILL_U - 0.40, HALF + 0.06
-    back = [(ub, y, z) for (y, z) in bump]
-    frontb = [(uf, y * 0.86, z) for (y, z) in bump]
-    bc = (HALF - 0.3, 0.0, 0.8)
-    for j in range(len(bump)):
-        jn = (j + 1) % len(bump)
-        emit(body, [back[j], frontb[j], frontb[jn], back[jn]], GREY, sign, center=bc)
-    emit(body, frontb, GREY, sign, center=bc)
-    # Lichtleiste: Reihe kleiner LED-Module, außen Fahrlicht
-    for i in range(8):
-        y = -0.42 + i * 0.12
-        body.box(to_world((uf + 0.008, y, 0.66), sign), (0.02, 0.09, 0.06), BLACK)
-        body.box(to_world((uf + 0.016, y, 0.66), sign), (0.02, 0.05, 0.022), "MI_LedWhite")
-    for ys in (-0.70, 0.70):
-        body.box(to_world((uf + 0.012, ys, 0.48), sign), (0.03, 0.22, 0.05), "MI_LedWhite")
-    body.box(to_world((uf + 0.08, 0.0, 0.36), sign), (0.16, 0.30, 0.10), "MI_Bogie")
-    # Scheibenwischer mit Achse
-    def ws_point(y, z, out=0.03):
-        return to_world((ws_u(z) + out, y * ws_scale(z), z), sign)
-    body.cylinder(ws_point(0.25, SILL_Z + 0.12), ws_point(-0.35, SILL_Z + 1.0), 0.010, BLACK, segs=6)
-    body.cylinder(ws_point(0.25, SILL_Z + 0.10, 0.045), ws_point(0.25, SILL_Z + 0.16, 0.045), 0.028, BLACK, segs=8)
+    """Kanzel nach Fotos (References/2022_06_02_..._35_, ..._12_, Screenshot 170116) und Carvatech-Visualisierung:
+    facettierter Bug, Frontscheibe ~25° zurückgeneigt und nach oben schmaler, große Eckscheiben mit schwarzen
+    A-Säulen, Seitenfenster bis zur Fahrertür, flache Dachhaube mit leichtem Schirm, vorstehender Frontkragen mit
+    abgefasten Ecken und zwei eingelassenen LED-Leisten, darunter zurückgesetzte Bugschürze und schwarze Schürze.
+    Koordinaten (u, y, z): u entlang Zug ab Zugmitte, z über der Schienenlinie (geschert wie der Wagenkasten)."""
+    H = HALF
+    zc, zt, ze, zr = 1.55, 3.88, 3.72, 4.02          # Scheibenunterkante, -oberkante, Dachkante, Dach
+    cen = (H - 1.0, 0.0, 2.0)
+    S = {k: (UE, y, z) for k, (y, z) in enumerate(NOSE_PROFILE)}
+    WB = {-1: (H - 0.05, -0.84, zc), 1: (H - 0.05, 0.84, zc)}        # Frontscheibe unten
+    WT = {-1: (H - 1.00, -0.66, zt), 1: (H - 1.00, 0.66, zt)}        # Frontscheibe oben
+    SB = {-1: (H - 0.34, -1.05, zc), 1: (H - 0.34, 1.05, zc)}        # Eckscheibe hinten unten
+    ST = {-1: (H - 1.25, -0.97, ze), 1: (H - 1.25, 0.97, ze)}        # Eckscheibe hinten oben
+    RT = {-1: (H - 0.93, -0.66, zr), 1: (H - 0.93, 0.66, zr)}        # Dach-Vorderkante (Schirm)
+
+    def em(pts, mat, inner=INTERIOR, both=False):
+        emit(body, pts, mat, sign, center=cen, both=both, inner_mat=None if both else inner)
+
+    # --- Verglasung: Frontscheibe, Eckscheiben, Seitenfenster (schwarze Rahmen = A-Säulen) ---
+    framed_nose(body, glass, [WB[-1], WB[1], WT[1], WT[-1]], 0.085, sign)
+    for sd in (-1, 1):
+        framed_nose(body, glass, [SB[sd], WB[sd], WT[sd], ST[sd]], 0.075, sign)
+        k2, k3, k4 = (2, 3, 4) if sd < 0 else (9, 8, 7)
+        framed_nose(body, glass, [S[k2], SB[sd], ST[sd], S[k4], S[k3]], 0.06, sign)
+    # Schirm über der Frontscheibe, Dach, Dachkanten
+    em([WT[-1], WT[1], RT[1], RT[-1]], ROOF)
+    em([S[5], S[6], RT[1], RT[-1]], ROOF)
+    em([S[4], ST[-1], WT[-1], RT[-1], S[5]], ROOF)
+    em([S[7], ST[1], WT[1], RT[1], S[6]], ROOF)
+
+    # --- Frontkragen und Bugschürze: Grundrisse je Höhe (von links hinten nach rechts hinten) ---
+    def ring_at(z, front_u, front_y, side_y, chamfer_u):
+        return [(UE, -side_y, z), (front_u - chamfer_u, -side_y, z), (front_u, -front_y, z),
+                (front_u, front_y, z), (front_u - chamfer_u, side_y, z), (UE, side_y, z)]
+    r_top = ring_at(zc, H + 0.04, 0.86, 1.05, 0.38)      # Oberkante Kragen (steht 9 cm vor der Scheibe)
+    r_mid = ring_at(0.95, H + 0.04, 0.86, 1.05, 0.38)    # Unterkante Kragen
+    r_low = ring_at(0.70, H - 0.24, 0.78, 1.05, 0.30)
+    r_bot = ring_at(0.42, H - 0.62, 0.70, 0.88, 0.25)
+    for ra, rb, mat in ((r_top, r_mid, GREY), (r_mid, r_low, GREY), (r_low, r_bot, BLACK)):
+        for j in range(len(ra) - 1):
+            em([ra[j], ra[j + 1], rb[j + 1], rb[j]], mat)
+    em(list(reversed(r_bot)), BLACK)                       # Boden der Kanzel
+    # Kragen-Oberseite zwischen Kragenkante und Scheibe/Eckscheiben
+    em([r_top[2], r_top[3], WB[1], WB[-1]], BLACK)
+    em([r_top[1], r_top[2], WB[-1], SB[-1]], BLACK)
+    em([r_top[3], r_top[4], SB[1], WB[1]], BLACK)
+
+    # --- LED-Leisten im Kragen (schwarze Mulde, 4 Module je Seite) ---
+    uf = H + 0.045
+    for ys in (-1, 1):
+        yc = ys * 0.50
+        body.box(to_world((uf - 0.012, yc, 1.17), sign), (0.03, 0.62, 0.11), BLACK)
+        for i in range(4):
+            yy = yc + (-0.21 + i * 0.14)
+            body.box(to_world((uf + 0.004, yy, 1.17), sign), (0.012, 0.10, 0.045), "MI_LedWhite")
+    # Fahrzeugnummer-Feld und Kupplung unter der Schürze
+    body.box(to_world((H - 0.70, 0.0, 0.30), sign), (0.40, 0.46, 0.20), "MI_Bogie")
+    body.box(to_world((H - 0.48, 0.0, 0.27), sign), (0.18, 0.16, 0.10), "MI_GalvSteel")
+    body.cylinder(to_world((H - 0.40, 0.0, 0.27), sign), to_world((H - 0.30, 0.0, 0.27), sign), 0.045, "MI_GalvSteel", segs=10)
+
+    # --- Scheibenwischer: Achse an der Scheibenunterkante links der Mitte, Wischarm liegt auf der Scheibe ---
+    def on_glass(y, t, off=0.035):
+        a, b = Vector(WB[1]), Vector(WT[1])
+        u = a.x + (b.x - a.x) * t
+        z = a.z + (b.z - a.z) * t
+        n = Vector((b.z - a.z, 0.0, -(b.x - a.x))).normalized()   # Scheibennormale nach vorn/oben
+        return (u + n.x * off, y, z + n.z * off)
+    wy = 0.12 * sign                                           # Achse rechts der Mitte (von vorn gesehen), Arm nach links oben
+    piv = on_glass(wy, 0.03, 0.03)
+    tip = on_glass(wy - 0.62 * sign, 0.62)
+    body.cylinder(to_world(on_glass(wy, 0.03, 0.0), sign), to_world(on_glass(wy, 0.03, 0.07), sign), 0.032, BLACK, segs=12)
+    body.cylinder(to_world(piv, sign), to_world(tip, sign), 0.011, BLACK, segs=8)
+    tip2 = on_glass(wy - 0.70 * sign, 0.70, 0.022)
+    mid2 = on_glass(wy - 0.18 * sign, 0.20, 0.022)
+    body.cylinder(to_world(mid2, sign), to_world(tip2, sign), 0.008, "MI_Rubber", segs=6)   # Wischblatt
+
+
+def build_cab_door_leaf():
+    """Türblatt der Fahrertür (Bahnsteigseite). Ursprung: Scharnierachse unten an der Außenfläche;
+    +X = zur Kanzel hin, -Y (Blender) = nach außen, Unreal dreht es um Z (öffnet nach außen)."""
+    d = gx.Builder("SM_CabDoor")
+    u0, u1 = CAB_DOOR
+    w = (u1 - u0) * CA - 0.01
+    t = 0.05
+    # Blatt (grau), innen Verkleidung
+    d.box((w / 2, -t / 2, 0.92), (w, t, 1.90), GREY)
+    # Fenster mit abgeschrägter oberer Ecke zur Kanzel hin (beidseitig gerahmt)
+    pts = [Vector((0.09, -t - 0.002, 1.00)), Vector((w - 0.08, -t - 0.002, 1.00)), Vector((w - 0.08, -t - 0.002, 1.62)),
+           Vector((w - 0.24, -t - 0.002, 1.80)), Vector((0.09, -t - 0.002, 1.80))]
+    framed_world(d, d, pts, 0.035)
+    # Griff außen (Hebel) und innen, Gummidichtung an der Schließkante, Fahrzeugnummer
+    d.box((w - 0.10, -t - 0.03, 1.02), (0.03, 0.03, 0.03), BLACK)
+    d.box((w - 0.17, -t - 0.05, 1.02), (0.16, 0.025, 0.025), BLACK)
+    d.box((w - 0.10, 0.02, 1.02), (0.14, 0.025, 0.025), "MI_Stainless")
+    d.box((w - 0.005, -t / 2, 0.92), (0.012, t + 0.01, 1.88), "MI_Rubber")
+    return d.finish()
 
 
 # ---------------------------------------------------------------------------
@@ -452,7 +513,6 @@ def build_running_gear(body):
     # Gerätekästen zwischen den Drehgestellen
     for uc in (-6.0, -2.0, 2.0, 6.0):
         body.track_box(uc - 1.2, uc + 1.2, -0.85, 0.85, 0.28, 0.42, "MI_Bogie")
-    body.track_box(HALF - 0.2, HALF + 0.5, -0.2, 0.2, 0.05, 0.3, "MI_GalvSteel")
 
 
 # ---------------------------------------------------------------------------
@@ -595,7 +655,8 @@ def main():
     body_obj = body.finish()
     glass_obj = glass.finish()
     door_obj = build_door()
-    for obj in (body_obj, glass_obj, door_obj):
+    cab_door_obj = build_cab_door_leaf()
+    for obj in (body_obj, glass_obj, door_obj, cab_door_obj):
         gx.export_fbx(obj, OUT)
 
     prev = os.path.join(OUT, "preview")
