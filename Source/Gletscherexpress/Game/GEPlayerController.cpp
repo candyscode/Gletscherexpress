@@ -305,6 +305,10 @@ void AGEPlayerController::PlayerTick(float DeltaTime)
 	{
 		ToggleFreyPanel();
 	}
+	if (WasInputKeyJustPressed(EKeys::F9) && Railway.IsValid())
+	{
+		Railway->DebugExportMonitors();
+	}
 
 	float MouseDx = 0.0f;
 	float MouseDy = 0.0f;

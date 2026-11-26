@@ -15,6 +15,7 @@
 #include "Engine/TextureRenderTarget2D.h"
 #include "Game/GEFreyPanel.h"
 #include "Kismet/GameplayStatics.h"
+#include "Kismet/KismetRenderingLibrary.h"
 #include "Materials/MaterialInstanceDynamic.h"
 #include "Materials/MaterialInterface.h"
 #include "RenderDeferredCleanup.h"
@@ -465,6 +466,9 @@ void AGERailwayActor::BuildStations()
 			}
 			Gaps.Add(TPair<double, double>(C - 0.74, C + 0.72));
 		}
+		// Zugang zu den Fahrertüren (Kommandostand) an beiden Zugenden
+		Gaps.Add(TPair<double, double>(Us + TrainHalf - 2.15, Us + TrainHalf - 1.30));
+		Gaps.Add(TPair<double, double>(Us - TrainHalf + 1.30, Us - TrainHalf + 2.15));
 		for (double U = Us - 20.0; U < Us + 20.0; U += 1.0)
 		{
 			const double Uc = U + 0.5;
@@ -575,13 +579,14 @@ void AGERailwayActor::BuildCabs()
 	CameraTarget->InitAutoFormat(640, 360);
 	CameraTarget->UpdateResourceImmediate(true);
 	TrackCamera->TextureTarget = CameraTarget;
+	TrackCamera->bAlwaysPersistRenderingState = true;   // Belichtung/Temporal-Effekte zwischen den Aufnahmen behalten
 	TrackCamera->ShowFlags.SetMotionBlur(false);
 	TrackCamera->PostProcessSettings.bOverride_DynamicGlobalIlluminationMethod = true;
 	TrackCamera->PostProcessSettings.DynamicGlobalIlluminationMethod = EDynamicGlobalIlluminationMethod::None;
 	TrackCamera->PostProcessSettings.bOverride_ReflectionMethod = true;
 	TrackCamera->PostProcessSettings.ReflectionMethod = EReflectionMethod::None;
 	TrackCamera->PostProcessSettings.bOverride_AutoExposureBias = true;
-	TrackCamera->PostProcessSettings.AutoExposureBias = 1.5f;
+	TrackCamera->PostProcessSettings.AutoExposureBias = 0.7f;
 
 	UMaterialInstanceDynamic* FreyMid = UMaterialInstanceDynamic::Create(ScreenMaterial, this);
 	FreyMid->SetTextureParameterValue(TEXT("ScreenTex"), FreyTarget);
@@ -635,7 +640,7 @@ void AGERailwayActor::BuildCabs()
 				Bezel->SetCastShadow(false);
 			};
 			AddScreen(FreyMid, FVector(50.0, 30.0, 120.0), 20.0, 0.36, 0.225, true);
-			AddScreen(CamMid, FVector(42.0, -80.0, 128.0), 14.0, 0.42, 0.26, false);
+			AddScreen(CamMid, FVector(40.0, -60.0, 119.0), 14.0, 0.40, 0.25, false);
 
 			FGECabControls& Controls = CabControls[CabIndex(Train, bUp)];
 			Controls.Build(this, Console, Assets, 3);
@@ -1067,6 +1072,27 @@ bool AGERailwayActor::HandleControlHit(const FHitResult& Hit)
 		PlayAt(Horn ? Horn->Get() : nullptr, TrainBodies[Train], FVector(0.0, 0.0, 100.0));
 	}
 	return true;
+}
+
+void AGERailwayActor::DebugExportMonitors()
+{
+	if (TrackCamera && CameraTarget)
+	{
+		const int32 SavedCab = CabTrain;
+		if (CabTrain < 0)
+		{
+			CabTrain = 0;
+		}
+		CaptureTimer = 1.0f;
+		UpdateMonitors(0.0f);
+		CabTrain = SavedCab;
+		UKismetRenderingLibrary::ExportRenderTarget(this, CameraTarget, FPaths::ProjectSavedDir(), TEXT("monitor_kamera.png"));
+	}
+	if (FreyTarget)
+	{
+		UKismetRenderingLibrary::ExportRenderTarget(this, FreyTarget, FPaths::ProjectSavedDir(), TEXT("monitor_frey.png"));
+	}
+	UE_LOG(LogTemp, Log, TEXT("GEDebug: Monitorbilder nach %s geschrieben"), *FPaths::ProjectSavedDir());
 }
 
 void AGERailwayActor::AdjustLever(float Delta)

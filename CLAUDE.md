@@ -61,8 +61,11 @@ Ziel und Vorbild: siehe `PROJEKT-BRIEFING.md`. Realistischer Standseilbahn-Simul
 - Ton: synthetisch (`Scripts/make_sounds.py`) + Durchsagen per Windows-Sprachausgabe Hedda (`make_announcements.ps1`),
   Import `import_sounds.py`; Ereignisse aus `FunicularSim::PopEvents()` lösen Töne aus.
 - Bergkaverne: Material `M_RockWhitewash` (weltfestes Rauschen mischt Fels/Kalk).
-- Offen/ungeprüft: Ton nicht angehört; Kameramonitor (Szenen-Capture) zeigt noch kein klares Bild; [E] an der
-  Fahrertür im Spiel nicht getestet.
+- Kameramonitor (Szenen-Capture, `bAlwaysPersistRenderingState`) zeigt Livebild; Monitor sitzt bei Pult-Y -60
+  (weiter außen steckte er in der Kanzelwand). Diagnose: Taste F9 schreibt `Saved/monitor_kamera.png` und `monitor_frey.png`.
+- [E] im Spiel getestet: Einstieg vom Bahnsteig an der Fahrertür (Zaun dort offen) und von innen an der Trennwand,
+  Ausstieg ins erste Abteil.
+- Offen/ungeprüft: Ton nicht angehört; Kamera-Umschalter (Drehknopf) im Spiel nicht getestet.
 
 ## Fallstricke
 - Eingabemodus GameAndUI: `SetHideCursorDuringCapture(false)` lassen, sonst geht jeder zweite Pult-Klick verloren.

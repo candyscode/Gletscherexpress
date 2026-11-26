@@ -53,8 +53,8 @@ def build_console():
             box(b, 0.14 + r * 0.024, 0.158 + r * 0.024, 0.67 + c * 0.045, 0.70 + c * 0.045, DESK_Z + 0.02,
                 DESK_Z + 0.03, "MI_FrameBlack")
     # Kameramonitor am Gelenkarm (links)
-    b.cylinder(V(0.52, -0.80, DESK_Z), V(0.52, -0.80, DESK_Z + 0.18), 0.022, "MI_GalvSteel", segs=10)
-    b.cylinder(V(0.52, -0.80, DESK_Z + 0.18), V(0.45, -0.80, DESK_Z + 0.30), 0.018, "MI_GalvSteel", segs=10)
+    b.cylinder(V(0.52, -0.60, DESK_Z), V(0.52, -0.60, DESK_Z + 0.12), 0.022, "MI_GalvSteel", segs=10)
+    b.cylinder(V(0.52, -0.60, DESK_Z + 0.12), V(0.42, -0.60, DESK_Z + 0.20), 0.018, "MI_GalvSteel", segs=10)
     # Monitorgehäuse und Bild setzt Unreal (Bildschirm-Ebene mit Rahmen)
     # Fuß des FREY-Monitors (rechts der Mitte)
     b.box(V(0.52, 0.30, DESK_Z + 0.01), (0.16, 0.22, 0.02), "MI_FrameBlack")
