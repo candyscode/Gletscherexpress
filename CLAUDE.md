@@ -30,7 +30,7 @@ Ziel und Vorbild: siehe `PROJEKT-BRIEFING.md`. Realistischer Standseilbahn-Simul
 - Level neu erzeugen: `powershell -ExecutionPolicy Bypass -File Scripts\make_level.ps1`
 - Spiel starten: `powershell -ExecutionPolicy Bypass -File Scripts\run.ps1 -Windowed`
 - Grafik neu erzeugen (Blender → Materialien → Import): `powershell -ExecutionPolicy Bypass -File Scripts\build_art.ps1`
-  (Texturen vorher einmal per `Scripts\fetch_textures.ps1`; Blender 5.3 liegt unter `C:\Program Files\Blender Foundation`)
+  (Texturen vorher einmal per `Scripts\fetch_textures.ps1` – Standard 4K, `-Res 2k`, `-Force` lädt neu; Blender 5.3 liegt unter `C:\Program Files\Blender Foundation`)
 
 ## Stand (2026-11-25)
 - MVP spielbar: Berg-/Talfahrt, Ausweiche, 2 Züge am Seil, Steuerpult (Slate), Fahrstand + freie Kamera.
@@ -57,7 +57,8 @@ Ziel und Vorbild: siehe `PROJEKT-BRIEFING.md`. Realistischer Standseilbahn-Simul
   in der Mitte der Alu-Tasterplatte (wie im Foto; flach, 26 x 16,25 cm, kein eigener Monitor mehr), in beiden
   Kommandoständen (FWidgetRenderer -> Render-Target -> `M_ScreenRT`) und als bedienbare Großansicht auf Taste F
   (Navigation, Durchsagen). Energiemodell (4 Batteriesysteme, Generator, Ladeschiene), Drehmoment in % im SimCore.
-- Offen: Kalkflecken in der Bergkaverne weicher (Material-Blend), Sound/Durchsagen hörbar, Gegensprechanlage.
+- Offen: Fahrgäste (Fab City Sample Crowds/MetaHuman, braucht Login des Nutzers, siehe `Docs/Fab-und-Gelaende.md`),
+  Gletscherblick draußen (Tiroler DGM-Gelände, CC BY 4.0, Download erst nach Zustimmung).
 
 ## Stand 2026-11-25 (Abend)
 - Zu Fuß gehen (`Game/GEWalker.*`, Standardfigur): Treppen, Einsteigen, Mitfahren auf dem Wagenboden
@@ -78,7 +79,8 @@ Ziel und Vorbild: siehe `PROJEKT-BRIEFING.md`. Realistischer Standseilbahn-Simul
 - Ton-Diagnose: F10 startet/stoppt eine Aufnahme der Spielausgabe → `Saved/Audio/aufnahme_N.wav` (beginnt einige
   Sekunden verzögert); Log-Zeilen `GESound:` je abgespieltem Ton. Mischung zuletzt: Durchsage/Gong ≈ −20 dB,
   Fahrgeräusch bei 12 m/s ≈ −25 dB im Fahrstand, Spitzen ≤ −6 dB.
-- Bergkaverne: Material `M_RockWhitewash` (weltfestes Rauschen mischt Fels/Kalk).
+- Bergkaverne: Material `M_RockWhitewash2` (Kalk folgt dem Felsrelief, Deckung per Weltrauschen + AO, senkrechte
+  Sinterfahnen). Bahnsteigleuchten Tal/Berg: Kapsellicht 1,5 m (`MakeStripLight`) + Leuchte `SM_StationLight`.
 - Kameramonitor (Szenen-Capture, `bAlwaysPersistRenderingState`) zeigt Livebild; Monitor sitzt bei Pult-Y -60
   (weiter außen steckte er in der Kanzelwand). Diagnose: Taste F9 schreibt `Saved/monitor_kamera.png` und `monitor_frey.png`.
 - [E] im Spiel getestet: Einstieg vom Bahnsteig an der Fahrertür (Zaun dort offen) und von innen an der Trennwand,
@@ -130,3 +132,8 @@ Ziel und Vorbild: siehe `PROJEKT-BRIEFING.md`. Realistischer Standseilbahn-Simul
 - Patch-Skripte per Bash-Heredoc: `\n` in C++-Strings wird dabei zum echten Zeilenumbruch → solche Stellen mit dem
   Edit-Werkzeug ändern und danach prüfen.
 - Fahrzeit bei 12 m/s ≈ 6 min (Quelle sagt ~8 min → v_max ggf. niedriger, im Briefing als unsicher markiert).
+- Nanite-Meshes: Raytracing nutzt das Fallback-Netz -> `import_meshes.py` setzt den Fallback auf 100 % Dreiecke.
+  Sonst kantige dunkle Vielecke (Eigenschatten des vereinfachten Netzes) auf Fels und Röhren.
+- Smart App Control (Windows, Modus „Ein“) blockiert seit 2026-11-26 die selbst gebaute, unsignierte
+  `UnrealEditor-Gletscherexpress.dll` (Log `GetLastError=4551`, Ereignisanzeige CodeIntegrity 3077). Dann starten
+  weder Spiel noch Editor-Python. Abschalten entscheidet der Nutzer selbst (nie per Skript ändern).
