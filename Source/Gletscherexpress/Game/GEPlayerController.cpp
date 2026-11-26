@@ -474,7 +474,9 @@ void AGEPlayerController::TickCab(float DeltaTime, float LookDx, float LookDy, b
 	{
 		FVector Origin;
 		FVector Dir;
-		if (DeprojectMousePositionToWorld(Origin, Dir))
+		const bool bDeprojected = DeprojectMousePositionToWorld(Origin, Dir);
+		UE_LOG(LogTemp, Log, TEXT("GECab: Klick (Mausposition %s)"), bDeprojected ? TEXT("ok") : TEXT("nicht ermittelbar"));
+		if (bDeprojected)
 		{
 			FCollisionQueryParams Params(TEXT("GECabClick"), true);
 			if (APawn* MyPawn = GetPawn())
@@ -491,6 +493,10 @@ void AGEPlayerController::TickCab(float DeltaTime, float LookDx, float LookDy, b
 				const bool bHandled = Rail->HandleControlHit(Hit);
 				UE_LOG(LogTemp, Log, TEXT("GECab: Treffer %s (%s) Abstand %.0f cm"), Hit.GetComponent() ? *Hit.GetComponent()->GetName() : TEXT("-"),
 					bHandled ? TEXT("bedient") : TEXT("kein Bedienelement"), Hit.Distance);
+			}
+			else
+			{
+				UE_LOG(LogTemp, Log, TEXT("GECab: kein Treffer"));
 			}
 		}
 	}

@@ -14,6 +14,11 @@ EAL = unreal.EditorAssetLibrary
 
 
 def import_fbx(path):
+    # Vorhandenes Mesh vorher löschen: der FBX-Reimport behält sonst die ALTE Materialslot-Liste,
+    # und neue Teile bekämen Materialien über verschobene Indizes (falsche Oberflächen).
+    target = DST + "/" + os.path.splitext(os.path.basename(path))[0]
+    if EAL.does_asset_exist(target):
+        EAL.delete_asset(target)
     task = unreal.AssetImportTask()
     task.filename = path
     task.destination_path = DST

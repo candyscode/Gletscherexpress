@@ -594,8 +594,8 @@ void AGERailwayActor::BuildCabs()
 
 	UMaterialInstanceDynamic* FreyMid = UMaterialInstanceDynamic::Create(ScreenMaterial, this);
 	FreyMid->SetTextureParameterValue(TEXT("ScreenTex"), FreyTarget);
-	FreyMid->SetScalarParameterValue(TEXT("Brightness"), 1.6f);
-	FreyMid->SetScalarParameterValue(TEXT("Roughness"), 0.85f);
+	FreyMid->SetScalarParameterValue(TEXT("Brightness"), 2.4f);
+	FreyMid->SetScalarParameterValue(TEXT("Roughness"), 0.25f);
 	UMaterialInstanceDynamic* CamMid = UMaterialInstanceDynamic::Create(ScreenMaterial, this);
 	CamMid->SetTextureParameterValue(TEXT("ScreenTex"), CameraTarget);
 	CamMid->SetScalarParameterValue(TEXT("Brightness"), 1.6f);
@@ -609,6 +609,20 @@ void AGERailwayActor::BuildCabs()
 	Assets.Dark = BezelMaterial;
 	Assets.Metal = MetalMaterial;
 	Assets.Yellow = YellowMaterial;
+	auto Ctl = [](const TCHAR* Name)
+	{
+		return LoadObject<UStaticMesh>(nullptr, *FString::Printf(TEXT("/Game/Art/Meshes/%s.%s"), Name, Name));
+	};
+	Assets.Bezel = Ctl(TEXT("SM_CtlBezel"));
+	Assets.Lens = Ctl(TEXT("SM_CtlLens"));
+	Assets.Selector = Ctl(TEXT("SM_CtlSelector"));
+	Assets.KeyBarrel = Ctl(TEXT("SM_CtlKeyBarrel"));
+	Assets.Key = Ctl(TEXT("SM_CtlKey"));
+	Assets.MushroomHead = Ctl(TEXT("SM_CtlMushroomHead"));
+	Assets.MushroomCollar = Ctl(TEXT("SM_CtlMushroomCollar"));
+	Assets.Legend = Ctl(TEXT("SM_CtlLegend"));
+	Assets.LeverGate = Ctl(TEXT("SM_CtlLeverGate"));
+	Assets.LeverKnob = Ctl(TEXT("SM_CtlLeverKnob"));
 
 	CabControls.SetNum(4);
 	for (int32 Train = 0; Train < 2; ++Train)
@@ -622,7 +636,8 @@ void AGERailwayActor::BuildCabs()
 			Consoles.Add(Console);
 
 			// Bildschirme: Ebene um ihre Normale drehen, damit die Bild-U-Achse für den Fahrer nach rechts zeigt
-			auto AddScreen = [&](UMaterialInterface* Mat, const FVector& Pos, double LeanDeg, double W, double H, bool bClickable)
+			auto AddScreen = [&](UMaterialInterface* Mat, const FVector& Pos, double LeanDeg, double W, double H, bool bClickable,
+				bool bBezel)
 			{
 				const FQuat Q = FRotator(90.0 - LeanDeg, 0.0, 0.0).Quaternion() * FQuat(FVector::UpVector, FMath::DegreesToRadians(90.0));
 				UStaticMeshComponent* Screen = AddMeshComponent(Console, PlaneMesh, Mat, Pos, Q.Rotator(), FVector(W, H, 1.0), false);
@@ -639,12 +654,17 @@ void AGERailwayActor::BuildCabs()
 					Touch->SetCollisionResponseToChannel(ECC_Visibility, ECR_Block);
 					Touch->ComponentTags.Add(TEXT("GE:SCREEN"));
 				}
-				UStaticMeshComponent* Bezel = AddMeshComponent(Screen, CubeMesh, BezelMaterial, FVector(0.0, 0.0, -1.6), FRotator::ZeroRotator,
-					FVector(1.06, 1.09, 0.025), false);
-				Bezel->SetCastShadow(false);
+				if (bBezel)
+				{
+					UStaticMeshComponent* Bezel = AddMeshComponent(Screen, CubeMesh, BezelMaterial, FVector(0.0, 0.0, -1.6),
+						FRotator::ZeroRotator, FVector(1.06, 1.09, 0.025), false);
+					Bezel->SetCastShadow(false);
+				}
 			};
-			AddScreen(FreyMid, FVector(50.0, 30.0, 120.0), 20.0, 0.36, 0.225, true);
-			AddScreen(CamMid, FVector(40.0, -60.0, 119.0), 14.0, 0.40, 0.25, false);
+			// FREY-Panel auf dem HMI-Touchpanel in der Mitte der Tasterplatte (flach, Rahmen aus build_cab.py)
+			AddScreen(FreyMid, FVector(26.0, -3.0, 93.72), 90.0, 0.26, 0.1625, true, false);
+			// Kameramonitor am Gelenkarm links
+			AddScreen(CamMid, FVector(40.0, -60.0, 119.0), 14.0, 0.40, 0.25, false, true);
 
 			FGECabControls& Controls = CabControls[CabIndex(Train, bUp)];
 			Controls.Build(this, Console, Assets, 3);
@@ -907,7 +927,7 @@ void AGERailwayActor::UpdateDynamic(float DeltaSeconds)
 		const bool bUp = (Cab % 2) == 0;
 		const FTransform Ct = Consoles[Cab]->GetComponentTransform();
 		const FVector Eye = Ct.TransformPosition(FVector(-42.0, 0.0, 128.0));
-		const FRotator Look(bUp ? -6.0f + CabPitch : -16.0f + CabPitch, CabYaw, 0.0f);
+		const FRotator Look(bUp ? -13.0f + CabPitch : -19.0f + CabPitch, CabYaw, 0.0f);
 		CabCamera->SetWorldLocationAndRotation(Eye, Ct.GetRotation() * Look.Quaternion());
 	}
 }

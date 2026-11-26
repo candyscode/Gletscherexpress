@@ -390,6 +390,11 @@ def main():
     solid("MI_WhiteLine", (0.85, 0.85, 0.85), roughness=0.35, emissive=(1, 1, 1), strength=0.15)
     solid("MI_LedWarm", (1, 0.9, 0.75), emissive=(1.0, 0.78, 0.5), strength=25.0)
     solid("MI_LedWhite", (1, 1, 1), emissive=(1.0, 0.97, 0.92), strength=60.0)
+    # Bedienelemente im Kommandostand
+    solid("MI_Chrome", (0.92, 0.92, 0.92), metallic=1.0, roughness=0.07)
+    solid("MI_KnobBlack", (0.02, 0.02, 0.022), roughness=0.42)
+    solid("MI_LegendWhite", (0.86, 0.86, 0.84), roughness=0.45)
+    solid("MI_PanelDark", (0.05, 0.052, 0.056), metallic=0.0, roughness=0.62)
     solid("MI_LedGreen", (0.2, 1, 0.5), emissive=(0.1, 1.0, 0.45), strength=30.0)
     solid("MI_LampTunnel", (1, 1, 1), emissive=(1.0, 0.85, 0.6), strength=40.0)
     solid("MI_Screen", (0.02, 0.03, 0.05), roughness=0.1, emissive=(0.25, 0.4, 0.7), strength=4.0)

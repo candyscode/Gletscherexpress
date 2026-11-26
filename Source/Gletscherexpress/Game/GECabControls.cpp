@@ -18,10 +18,15 @@ struct FDef
 	EGECabKind Kind;
 	FLinearColor Color;
 	const TCHAR* Label;
-	float Z = 0.0f; // Höhe über der Tasterplatte (Gegensprechstelle steht 1,6 cm höher)
+	float Z = 0.0f;       // Höhe der Montagefläche über der Tasterplatte (Gegensprechstelle)
+	float Scale = 1.0f;   // Baugröße (Gegensprechstelle kleiner)
+	float LegendDX = -2.7f; // Lage des Beschriftungsschilds relativ zum Element [cm]
+	float LegendDY = 0.0f;
 };
 
-constexpr float IntercomZ = 1.6f;
+constexpr float IntercomZ = 1.24f; // Front der Gegensprechstelle (SPRECH_TOP + 0,4 mm in build_cab.py) über der Platte
+constexpr float IntercomS = 0.75f;
+constexpr float DeskZ = 92.0f;     // Pultoberfläche [cm]
 
 const FLinearColor Green(0.1f, 1.0f, 0.25f);
 const FLinearColor Yellow(1.0f, 0.75f, 0.05f);
@@ -29,14 +34,14 @@ const FLinearColor Blue(0.15f, 0.45f, 1.0f);
 const FLinearColor White(1.0f, 0.95f, 0.85f);
 const FLinearColor Red(1.0f, 0.08f, 0.05f);
 
-// Anordnung nach dem Foto des Kommandostands: links Leuchttaster, Mitte HMI, rechts Schlüssel-/Drehschalter
+// Anordnung nach dem Foto des Kommandostands: links Leuchttaster, Mitte HMI (FREY-Panel), rechts Schlüssel-/Wahlschalter
 const FDef Defs[] = {
 	{TEXT("START"), 18, -58, EGECabKind::Push, Green, TEXT("START")},
 	{TEXT("HALT"), 18, -50, EGECabKind::Push, Yellow, TEXT("HALT")},
 	{TEXT("QUITT"), 18, -42, EGECabKind::Push, Blue, TEXT("QUITT")},
 	{TEXT("TUER_AUF"), 18, -34, EGECabKind::Push, White, TEXT("TÜR AUF")},
 	{TEXT("TUER_ZU"), 18, -26, EGECabKind::Push, White, TEXT("TÜR ZU")},
-	{TEXT("RICHTUNG"), 26, -58, EGECabKind::Push, White, TEXT("RICHTG")},
+	{TEXT("RICHTUNG"), 26, -58, EGECabKind::Push, White, TEXT("RICHTUNG")},
 	{TEXT("DS_TUER"), 26, -50, EGECabKind::Push, White, TEXT("DS TÜR")},
 	{TEXT("DS_STOER"), 26, -42, EGECabKind::Push, White, TEXT("DS STÖR")},
 	{TEXT("LAMPTEST"), 26, -34, EGECabKind::Push, White, TEXT("L-TEST")},
@@ -45,19 +50,19 @@ const FDef Defs[] = {
 	{TEXT("L_HALB"), 34, -50, EGECabKind::Lamp, Green, TEXT("HALB")},
 	{TEXT("L_HAND"), 34, -42, EGECabKind::Lamp, Green, TEXT("HAND")},
 	{TEXT("L_REV"), 34, -34, EGECabKind::Lamp, Green, TEXT("REV")},
-	{TEXT("L_STOER"), 34, -26, EGECabKind::Lamp, Red, TEXT("STÖRG")},
-	{TEXT("KEY_MODE"), 22, 18, EGECabKind::Key, White, TEXT("BETRIEBSART")},
-	{TEXT("KNOB_CAM"), 22, 32, EGECabKind::Knob, White, TEXT("KAMERA")},
-	{TEXT("L_FAHRT"), 34, 18, EGECabKind::Lamp, Green, TEXT("FAHRT")},
-	{TEXT("L_BREMSE"), 34, 32, EGECabKind::Lamp, Yellow, TEXT("BREMSE")},
+	{TEXT("L_STOER"), 34, -26, EGECabKind::Lamp, Red, TEXT("STÖRUNG")},
+	{TEXT("KEY_MODE"), 22, 19, EGECabKind::Key, White, TEXT("BETRIEBSART")},
+	{TEXT("KNOB_CAM"), 22, 31, EGECabKind::Knob, White, TEXT("KAMERA")},
+	{TEXT("L_FAHRT"), 32, 19, EGECabKind::Lamp, Green, TEXT("FAHRT")},
+	{TEXT("L_BREMSE"), 32, 31, EGECabKind::Lamp, Yellow, TEXT("BREMSE")},
 	{TEXT("NOTHALT"), 28, 52, EGECabKind::Mushroom, Red, TEXT("NOT-HALT")},
-	{TEXT("LEVER"), 26, -80, EGECabKind::Lever, White, TEXT("FAHRHEBEL")},
-	// Gegensprechstelle rechts (Gehäuse X 12..42, Y 62..84 aus build_cab.py)
-	{TEXT("SPR_BERG"), 17, 64.5f, EGECabKind::Push, White, TEXT("RUF BERG"), IntercomZ},
-	{TEXT("SPR_TAL"), 17, 69.9f, EGECabKind::Push, White, TEXT("RUF TAL"), IntercomZ},
-	{TEXT("SPR_AN"), 17, 75.3f, EGECabKind::Push, Green, TEXT("ANNEHMEN"), IntercomZ},
-	{TEXT("SPR_ENDE"), 17, 80.7f, EGECabKind::Push, Red, TEXT("ENDE"), IntercomZ},
-	{TEXT("L_NOTRUF"), 35.5f, 64.0f, EGECabKind::Lamp, Red, TEXT("NOTRUF"), IntercomZ},
+	{TEXT("LEVER"), 26, -80, EGECabKind::Lever, White, TEXT("FAHRSCHALTER")},
+	// Gegensprechstelle (Gehäuse X 10..38, Y 61,5..76,5 aus build_cab.py): Funktionstasten zwischen Tastenfeld und Display
+	{TEXT("SPR_BERG"), 20.6f, 63.6f, EGECabKind::Push, White, TEXT("RUF BERG"), IntercomZ, IntercomS, 1.9f},
+	{TEXT("SPR_TAL"), 20.6f, 67.2f, EGECabKind::Push, White, TEXT("RUF TAL"), IntercomZ, IntercomS, 1.9f},
+	{TEXT("SPR_AN"), 20.6f, 70.8f, EGECabKind::Push, Green, TEXT("ANNEHMEN"), IntercomZ, IntercomS, 1.9f},
+	{TEXT("SPR_ENDE"), 20.6f, 74.4f, EGECabKind::Push, Red, TEXT("ENDE"), IntercomZ, IntercomS, 1.9f},
+	{TEXT("L_NOTRUF"), 28.9f, 65.0f, EGECabKind::Lamp, Red, TEXT("NOTRUF"), IntercomZ, IntercomS, 0.0f, 4.6f},
 };
 
 UStaticMeshComponent* MakePart(AActor* Owner, USceneComponent* Parent, UStaticMesh* Mesh, UMaterialInterface* Mat,
@@ -114,6 +119,39 @@ void FGECabControls::Build(AActor* Owner, USceneComponent* Console, const FGECab
 {
 	using namespace GECab;
 	CameraSources = FMath::Max(1, CameraSourceCount);
+
+	// Modellteile aus Blender (Maße in m -> Unreal cm); Material nullptr = Material aus dem Modell
+	auto Part = [Owner](USceneComponent* Parent, UStaticMesh* Mesh, UMaterialInterface* Mat, const FVector& Loc,
+		const FVector& Scale, FName Tag, bool bClickable, const FRotator& Rot = FRotator::ZeroRotator)
+	{
+		UStaticMeshComponent* M = MakePart(Owner, Parent, Mesh, Mat, Loc, Scale * 100.0f, Tag, bClickable);
+		M->SetRelativeRotation(Rot);
+		return M;
+	};
+	auto MakePivot = [Owner, Console](const FVector& Loc)
+	{
+		USceneComponent* Pv = NewObject<USceneComponent>(Owner);
+		Pv->SetupAttachment(Console);
+		Pv->SetMobility(EComponentMobility::Movable);
+		Pv->RegisterComponent();
+		Pv->SetRelativeLocation(Loc);
+		return Pv;
+	};
+	auto Text = [Owner, Console](const FString& Str, const FVector& Loc, float Size, const FColor& Color)
+	{
+		UTextRenderComponent* T = NewObject<UTextRenderComponent>(Owner);
+		T->SetupAttachment(Console);
+		T->SetText(FText::FromString(Str));
+		T->SetWorldSize(Size);
+		T->SetTextRenderColor(Color);
+		T->SetHorizontalAlignment(EHTA_Center);
+		T->SetVerticalAlignment(EVRTA_TextCenter);
+		T->SetCastShadow(false);
+		T->RegisterComponent();
+		T->SetRelativeLocationAndRotation(Loc, FRotator(90.0f, 180.0f, 0.0f)); // flach, lesbar vom Fahrersitz
+		return T;
+	};
+
 	for (const FDef& D : Defs)
 	{
 		FGECabControl C;
@@ -121,85 +159,82 @@ void FGECabControls::Build(AActor* Owner, USceneComponent* Console, const FGECab
 		C.Kind = D.Kind;
 		C.Color = D.Color;
 		const FName Tag(*FString::Printf(TEXT("GE:%s"), D.Id));
+		const float S = D.Scale;
 		const FVector P(D.X, D.Y, PlateZ + D.Z);
-
-		auto MakePivot = [Owner, Console](const FVector& Loc)
-		{
-			USceneComponent* Pv = NewObject<USceneComponent>(Owner);
-			Pv->SetupAttachment(Console);
-			Pv->SetMobility(EComponentMobility::Movable);
-			Pv->RegisterComponent();
-			Pv->SetRelativeLocation(Loc);
-			return Pv;
-		};
 		C.Mid = UMaterialInstanceDynamic::Create(A.Emissive, Owner);
+		bool bLegend = true;
 		switch (D.Kind)
 		{
 		case EGECabKind::Push:
 		case EGECabKind::Lamp:
 		{
-			MakePart(Owner, Console, A.Cylinder, A.Dark, P + FVector(0, 0, 0.3f), FVector(3.4f, 3.4f, 0.6f), Tag, true);
-			const float H = D.Kind == EGECabKind::Push ? 1.1f : 0.5f;
-			C.RestLocation = P + FVector(0, 0, 0.6f + H * 0.5f);
+			// Chrom-Frontring, darin die Leuchtkappe (Taster ragt weiter heraus als der Leuchtmelder)
+			Part(Console, A.Bezel, nullptr, P, FVector(S), Tag, true);
+			C.RestLocation = P + FVector(0, 0, 0.16f * S);
 			C.Moving = MakePivot(C.RestLocation);
-			MakePart(Owner, C.Moving, A.Cylinder, C.Mid, FVector::ZeroVector, FVector(2.4f, 2.4f, H), Tag, true);
+			const float H = D.Kind == EGECabKind::Push ? 1.0f : 0.72f;
+			Part(C.Moving, A.Lens, C.Mid, FVector::ZeroVector, FVector(S, S, S * H), Tag, true);
 			break;
 		}
 		case EGECabKind::Mushroom:
 		{
-			MakePart(Owner, Console, A.Cylinder, A.Yellow, FVector(D.X, D.Y, 92.0f + 0.6f), FVector(6.4f, 6.4f, 1.2f), Tag, true);
-			MakePart(Owner, Console, A.Cylinder, A.Dark, FVector(D.X, D.Y, 92.0f + 2.0f), FVector(2.2f, 2.2f, 1.6f), Tag, true);
-			C.RestLocation = FVector(D.X, D.Y, 92.0f + 3.4f);
+			// Gelbes Hinweisschild, Schutzkragen, roter Pilzkopf; steht direkt auf dem Pult
+			const FVector Base(D.X, D.Y, DeskZ);
+			Part(Console, A.MushroomCollar, nullptr, Base, FVector(1.0f), Tag, true);
+			C.RestLocation = Base + FVector(0, 0, 0.16f);
 			C.Moving = MakePivot(C.RestLocation);
-			MakePart(Owner, C.Moving, A.Sphere, C.Mid, FVector::ZeroVector, FVector(5.0f, 5.0f, 2.6f), Tag, true);
+			Part(C.Moving, A.MushroomHead, C.Mid, FVector::ZeroVector, FVector(1.0f), Tag, true);
+			Text(D.Label, FVector(D.X - 2.55f, D.Y, DeskZ + 0.17f), 0.55f, FColor(15, 15, 15));
+			bLegend = false;
 			break;
 		}
 		case EGECabKind::Key:
+		{
+			Part(Console, A.KeyBarrel, nullptr, P, FVector(1.0f), Tag, true);
+			C.RestLocation = P;
+			C.Moving = MakePivot(C.RestLocation);
+			Part(C.Moving, A.Key, nullptr, FVector::ZeroVector, FVector(1.0f), Tag, true);
+			break;
+		}
 		case EGECabKind::Knob:
 		{
-			MakePart(Owner, Console, A.Cylinder, A.Metal, P + FVector(0, 0, 0.25f), FVector(4.2f, 4.2f, 0.5f), Tag, true);
-			C.RestLocation = P + FVector(0, 0, 1.2f);
+			Part(Console, A.Bezel, nullptr, P, FVector(1.12f, 1.12f, 0.4f), Tag, true);
+			C.RestLocation = P + FVector(0, 0, 0.12f);
 			C.Moving = MakePivot(C.RestLocation);
-			MakePart(Owner, C.Moving, A.Cube, A.Dark, FVector::ZeroVector,
-				D.Kind == EGECabKind::Key ? FVector(3.6f, 1.0f, 1.4f) : FVector(2.6f, 2.6f, 1.6f), Tag, true);
-			MakePart(Owner, C.Moving, A.Cube, C.Mid, FVector(1.2f, 0.0f, 0.75f), FVector(0.9f, 0.3f, 0.12f), Tag, false);
+			Part(C.Moving, A.Selector, nullptr, FVector::ZeroVector, FVector(1.0f), Tag, true);
+			// weiße Zeigerlinie auf der Griffleiste
+			MakePart(Owner, C.Moving, A.Cube, C.Mid, FVector(0.6f, 0.0f, 2.17f), FVector(1.6f, 0.22f, 0.04f), Tag, false);
 			break;
 		}
 		case EGECabKind::Lever:
 		{
-			// Fahrschalter auf eigenem Sockel links neben der Tasterplatte
-			MakePart(Owner, Console, A.Cube, A.Dark, FVector(D.X, D.Y, 92.0f + 2.0f), FVector(12.0f, 10.0f, 4.0f), Tag, true);
-			C.RestLocation = FVector(D.X, D.Y, 92.0f + 4.5f);
+			// Fahrschalter auf eigenem Gehäuse links neben der Tasterplatte; Hebel schwenkt in der Kulisse
+			const FVector Base(D.X, D.Y, DeskZ);
+			Part(Console, A.LeverGate, nullptr, Base, FVector(1.0f), Tag, true);
+			C.RestLocation = Base + FVector(0, 0, 3.2f);
 			C.Moving = MakePivot(C.RestLocation);
-			MakePart(Owner, C.Moving, A.Sphere, A.Metal, FVector::ZeroVector, FVector(2.4f, 2.4f, 2.4f), Tag, true);
-			MakePart(Owner, C.Moving, A.Cylinder, A.Metal, FVector(0, 0, 6.5f), FVector(1.2f, 1.2f, 13.0f), Tag, true);
-			MakePart(Owner, C.Moving, A.Sphere, C.Mid, FVector(0, 0, 13.5f), FVector(4.4f, 4.4f, 4.4f), Tag, true);
+			MakePart(Owner, C.Moving, A.Cylinder, A.Metal, FVector(0, 0, 5.5f), FVector(1.1f, 1.1f, 11.0f), Tag, true);
+			Part(C.Moving, A.LeverKnob, nullptr, FVector(0, 0, 12.0f), FVector(1.0f), Tag, true);
+			Text(D.Label, FVector(D.X - 7.6f, D.Y, DeskZ + 0.05f), 0.75f, FColor(220, 222, 225));
+			bLegend = false;
 			break;
 		}
 		}
 
-		// Beschriftung flach auf der Platte, lesbar vom Fahrersitz
-		UTextRenderComponent* Label = NewObject<UTextRenderComponent>(Owner);
-		Label->SetupAttachment(Console);
-		Label->SetText(FText::FromString(D.Label));
-		Label->SetWorldSize(D.Z > 0.0f ? 0.85f : 1.15f);
-		Label->SetTextRenderColor(D.Z > 0.0f ? FColor(225, 228, 230) : FColor(20, 20, 22)); // hell auf dem dunklen Sprechstellengehäuse
-		Label->SetHorizontalAlignment(EHTA_Center);
-		Label->SetVerticalAlignment(EVRTA_TextCenter);
-		Label->RegisterComponent();
-		Label->SetRelativeLocationAndRotation(FVector(D.X - 3.4f, D.Y, PlateZ + D.Z + 0.05f), FRotator(90.0f, 180.0f, 0.0f));
+		if (bLegend)
+		{
+			// Weißes Beschriftungsschild, Breite nach Textlänge
+			const float TextSize = 0.58f * S;
+			const float Width = FMath::Max(3.4f * S, FCString::Strlen(D.Label) * TextSize * 0.62f + 0.8f * S);
+			const FVector L(D.X + D.LegendDX, D.Y + D.LegendDY, PlateZ + D.Z);
+			Part(Console, A.Legend, nullptr, L, FVector(S, Width / 3.4f, 1.0f), NAME_None, false);
+			Text(D.Label, L + FVector(0, 0, 0.115f), TextSize, FColor(15, 15, 15));
+		}
 		Controls.Add(C);
 	}
 
-	// Anzeige der Gegensprechstelle (Display X 24..28, Y 67..81)
-	IntercomDisplay = NewObject<UTextRenderComponent>(Owner);
-	IntercomDisplay->SetupAttachment(Console);
-	IntercomDisplay->SetWorldSize(0.9f);
-	IntercomDisplay->SetTextRenderColor(FColor(120, 255, 150));
-	IntercomDisplay->SetHorizontalAlignment(EHTA_Center);
-	IntercomDisplay->SetVerticalAlignment(EVRTA_TextCenter);
-	IntercomDisplay->RegisterComponent();
-	IntercomDisplay->SetRelativeLocationAndRotation(FVector(26.0f, 74.0f, PlateZ + IntercomZ + 0.35f), FRotator(90.0f, 180.0f, 0.0f));
+	// Anzeige der Gegensprechstelle (Display X 23,7..27,3, Y 64,2..73,8)
+	IntercomDisplay = Text(TEXT("BEREIT"), FVector(25.5f, 69.0f, PlateZ + IntercomZ + 0.17f), 0.8f, FColor(120, 255, 150));
 }
 
 void FGECabControls::Press(FName Id)

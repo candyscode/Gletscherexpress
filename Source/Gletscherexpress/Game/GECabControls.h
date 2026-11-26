@@ -38,6 +38,17 @@ struct FGECabAssets
 	UMaterialInterface* Dark = nullptr;
 	UMaterialInterface* Metal = nullptr;
 	UMaterialInterface* Yellow = nullptr;
+	// Bedienelement-Teile aus Blender (build_cab.py, SM_Ctl*)
+	UStaticMesh* Bezel = nullptr;
+	UStaticMesh* Lens = nullptr;
+	UStaticMesh* Selector = nullptr;
+	UStaticMesh* KeyBarrel = nullptr;
+	UStaticMesh* Key = nullptr;
+	UStaticMesh* MushroomHead = nullptr;
+	UStaticMesh* MushroomCollar = nullptr;
+	UStaticMesh* Legend = nullptr;
+	UStaticMesh* LeverGate = nullptr;
+	UStaticMesh* LeverKnob = nullptr;
 };
 
 struct FGECabControl

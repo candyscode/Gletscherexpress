@@ -44,7 +44,8 @@ Ziel und Vorbild: siehe `PROJEKT-BRIEFING.md`. Realistischer Standseilbahn-Simul
   Bahnsteigtreppen mit Sperren. Lumen mit Hardware-Raytracing (SM6), Volumennebel, Post-Process im Actor.
 - Kanzel: eigene Konstruktion in `build_nose()` (Schulterring, geneigte gerahmte Frontscheibe, Eckscheiben,
   Pufferkasten mit LED, Wischer, Fahrertür); talseitiger Kommandostand liegt eine Stufe tiefer (`CAB_FLOOR_TAL`).
-- FREY-Touchpanel (`Game/GEFreyPanel.*`, Slate-Leaf-Widget in 1280x800-Basiskoordinaten): als Pultmonitor in beiden
+- FREY-Touchpanel (`Game/GEFreyPanel.*`, Slate-Leaf-Widget in 1280x800-Basiskoordinaten): auf dem HMI-Touchpanel
+  in der Mitte der Alu-Tasterplatte (wie im Foto; flach, 26 x 16,25 cm, kein eigener Monitor mehr), in beiden
   Kommandoständen (FWidgetRenderer -> Render-Target -> `M_ScreenRT`) und als bedienbare Großansicht auf Taste F
   (Navigation, Durchsagen). Energiemodell (4 Batteriesysteme, Generator, Ladeschiene), Drehmoment in % im SimCore.
 - Offen: Kalkflecken in der Bergkaverne weicher (Material-Blend), Sound/Durchsagen hörbar, Gegensprechanlage.
@@ -57,6 +58,9 @@ Ziel und Vorbild: siehe `PROJEKT-BRIEFING.md`. Realistischer Standseilbahn-Simul
   Kommandostand als eigener Raum (Trennwand mit verschlossener Tür), Pult `SM_CabConsole` (`build_cab.py`).
 - Bedienelemente im 3D-Fahrstand (`Game/GECabControls.*`): Taster/Leuchtmelder/Not-Halt/Schlüssel/Fahrhebel,
   Klick per Linienzug (Glas ignoriert Sichtbarkeitskanal), FREY-Bildschirm per unsichtbarem Klick-Quader + `ClickAt`.
+  Seit 2026-11-26 aus Blender-Teilen `SM_Ctl*` (build_cab.py): Chrom-Frontring + Leuchtkappe, Wahlschalter-Knebel,
+  Schlüsselschalter mit Schlüssel, Not-Halt-Pilz mit Kragen/gelbem Schild, weiße Beschriftungsschilder, Fahrschalter
+  mit Kulisse. Pult: Rundkante, gefaste Platte, Senkschrauben, Gegensprechstelle im Hochformat, Sitz mit Fußkreuz.
 - Bahnsteigsperren: Sockel + LED (rot/grün per Station-MID) + Schrankenbaum mit senkrechten Gitterstäben, Zaunfelder.
 - Ton: synthetisch (`Scripts/make_sounds.py`) + Durchsagen per Windows-Sprachausgabe Hedda (`make_announcements.ps1`),
   Import `import_sounds.py`; Ereignisse aus `FunicularSim::PopEvents()` lösen Töne aus.
@@ -85,6 +89,11 @@ Ziel und Vorbild: siehe `PROJEKT-BRIEFING.md`. Realistischer Standseilbahn-Simul
 - FBX-Import spiegelt Blender-Y: Blender +Y = Unreal -Y. Bahnsteig, Zugtüren und Wartungstreppe liegen auf Unreal -Y.
 - Streckenmodule sind in Blender schon geneigt modelliert (Ursprung auf der Schienenlinie) → in Unreal nur verschieben/gieren.
 - Materialskript baut Master-Materialien nicht neu, wenn sie existieren (Referenzen bleiben); Instanzen werden aktualisiert.
+- FBX-Reimport behält die ALTE Materialslot-Liste → `import_meshes.py` löscht jedes Mesh vor dem Import (sonst falsche
+  Oberflächen über verschobene Slot-Indizes). Prüfen: Slotliste per Editor-Python ausgeben.
+- Flächen nie bündig übereinander (z. B. Front auf Gehäuse): ≥ 1 mm Abstand, sonst Flimmern (Z-Fighting).
+- Computer-Use: Klicks kommen nur an, wenn das Spielfenster wirklich vorn ist – vor Klicks `focus_game.ps1` ausführen.
+  Diagnose: Log-Zeilen `GECab: Klick …` / `GECab: Treffer …`.
 - Erster Start nach Shader-Änderungen dauert (SM6/Raytracing), das Fenster bleibt so lange schwarz.
 - Fernbedienung/Tests: `Scripts\focus_game.ps1` holt das Spielfenster nach vorn. Per Computer-Use nie
   `open_application` auf UnrealEditor anwenden, das startet einen leeren Editor.
