@@ -15,7 +15,8 @@ public class Gletscherexpress : ModuleRules
 			"Slate",
 			"SlateCore",
 			"UMG",
-			"RenderCore"
+			"RenderCore",
+			"AudioMixer"
 		});
 
 		// SimCore (engine-unabhängiger Steuerungskern) und Game-Klassen per "SimCore/..." bzw. "Game/..." einbinden

@@ -309,6 +309,10 @@ void AGEPlayerController::PlayerTick(float DeltaTime)
 	{
 		Railway->DebugExportMonitors();
 	}
+	if (WasInputKeyJustPressed(EKeys::F10) && Railway.IsValid())
+	{
+		Railway->ToggleAudioRecording();
+	}
 
 	float MouseDx = 0.0f;
 	float MouseDy = 0.0f;

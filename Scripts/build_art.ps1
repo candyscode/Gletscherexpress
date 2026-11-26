@@ -14,6 +14,7 @@ if (-not $SkipSounds) {
     $py = Join-Path $env:LOCALAPPDATA "Programs\Python\Python312\python.exe"
     & $py (Join-Path $PSScriptRoot "make_sounds.py")
     & "$PSScriptRoot\make_announcements.ps1"
+    & $py (Join-Path $PSScriptRoot "process_announcements.py")
 }
 & "$PSScriptRoot\editor_python.ps1" create_materials.py
 & "$PSScriptRoot\editor_python.ps1" import_meshes.py

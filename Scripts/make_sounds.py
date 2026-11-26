@@ -11,16 +11,35 @@ OUT = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), 
 random.seed(7)
 
 
-def write(name, samples):
+# Ziel-Lautheit (RMS in dBFS) je Ton, damit Alarm, Signale und Durchsagen zueinander passen
+TARGET_RMS = {"Rolling": -20.0, "Hum": -21.0, "Chime": -19.0, "DoorMotor": -21.0, "GateBeep": -22.0,
+              "Brake": -18.0, "Alarm": -19.0, "Click": -24.0, "Horn": -16.0}
+
+
+def fade_edges(x, fade_in=0.004, fade_out=0.012):
+    """Kurze Ein-/Ausblendung gegen Knackser am Anfang und Ende (nicht für Schleifen)."""
+    ni, no = int(fade_in * RATE), int(fade_out * RATE)
+    for i in range(min(ni, len(x))):
+        x[i] *= i / ni
+    for i in range(min(no, len(x))):
+        x[-1 - i] *= i / no
+    return x
+
+
+def write(name, samples, loop=False):
     os.makedirs(OUT, exist_ok=True)
-    peak = max(1e-9, max(abs(s) for s in samples))
-    scale = 0.85 / peak
+    if not loop:
+        samples = fade_edges(list(samples))
+    rms = math.sqrt(sum(s * s for s in samples) / len(samples)) or 1e-9
+    gain = 10 ** (TARGET_RMS[name] / 20.0) / rms
+    # weicher Begrenzer statt harter Spitzen (tanh), Spitze bleibt unter -1 dBFS
+    out = [0.89 * math.tanh(s * gain / 0.89) for s in samples]
     path = os.path.join(OUT, "SW_%s.wav" % name)
     with wave.open(path, "wb") as w:
         w.setnchannels(1)
         w.setsampwidth(2)
         w.setframerate(RATE)
-        w.writeframes(b"".join(struct.pack("<h", int(max(-1.0, min(1.0, s * scale)) * 32767)) for s in samples))
+        w.writeframes(b"".join(struct.pack("<h", int(max(-1.0, min(1.0, s)) * 32767)) for s in out))
     print("geschrieben:", path)
 
 
@@ -132,11 +151,13 @@ def brake():
 
 
 def alarm():
-    out = []
+    # Zweiton-Signal mit stetiger Phase (kein Knacks beim Tonwechsel)
+    out, ph = [], 0.0
     for k in range(8):
         f = 960.0 if k % 2 == 0 else 770.0
-        out += [0.7 * math.sin(2 * math.pi * f * i / RATE) + 0.2 * math.sin(2 * math.pi * 3 * f * i / RATE)
-                for i in range(int(0.25 * RATE))]
+        for i in range(int(0.25 * RATE)):
+            ph += 2 * math.pi * f / RATE
+            out.append(0.7 * math.sin(ph) + 0.2 * math.sin(3 * ph))
     return out
 
 
@@ -160,8 +181,8 @@ def horn():
 
 
 def main():
-    write("Rolling", rolling())
-    write("Hum", hum())
+    write("Rolling", rolling(), loop=True)
+    write("Hum", hum(), loop=True)
     write("Chime", chime())
     write("DoorMotor", door_motor())
     write("GateBeep", gate_beep())

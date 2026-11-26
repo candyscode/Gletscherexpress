@@ -60,6 +60,9 @@ public:
 	void AdjustLever(float Delta);
 	/** Diagnose: Monitorbilder (Kamera, FREY) als PNG nach Saved/ schreiben. */
 	void DebugExportMonitors();
+	/** Diagnose: Tonausgabe des Spiels aufnehmen (Start/Stopp) -> Saved/Audio/aufnahme_N.wav. */
+	void ToggleAudioRecording();
+	bool IsRecordingAudio() const { return bRecordingAudio; }
 	/** Fahrertür-Bereich in Reichweite? Liefert den Zug. */
 	bool FindNearbyCab(const FVector& Position, int32& OutTrain) const;
 	/** Sicherer Ausstiegspunkt aus dem Fahrstand: im ersten Fahrgastabteil hinter dem Kommandostand. */
@@ -114,6 +117,9 @@ private:
 	float CaptureTimer = 0.0f;
 	double RealTime = 0.0;
 	bool bBuilt = false;
+	bool bRecordingAudio = false;
+	bool bDepartureSignalled = false;
+	int32 RecordingCount = 0;
 	TArray<FGECabControls> CabControls;
 	TSharedPtr<SGEFreyPanel> FreyScreenWidget;
 	FWidgetRenderer* ScreenRenderer = nullptr;

@@ -60,12 +60,19 @@ Ziel und Vorbild: siehe `PROJEKT-BRIEFING.md`. Realistischer Standseilbahn-Simul
 - Bahnsteigsperren: Sockel + LED (rot/grün per Station-MID) + Schrankenbaum mit senkrechten Gitterstäben, Zaunfelder.
 - Ton: synthetisch (`Scripts/make_sounds.py`) + Durchsagen per Windows-Sprachausgabe Hedda (`make_announcements.ps1`),
   Import `import_sounds.py`; Ereignisse aus `FunicularSim::PopEvents()` lösen Töne aus.
+  Roh-Durchsagen liegen in `SourceArt/Sounds/raw`, `process_announcements.py` macht den Lautsprecherklang (Band 280–4200 Hz,
+  Kompression, −18 dB). `make_sounds.py` gleicht per Ziel-RMS je Ton an. Gesamtlautstärke `GERailway::MasterGain`.
+- Ton-Diagnose: F10 startet/stoppt eine Aufnahme der Spielausgabe → `Saved/Audio/aufnahme_N.wav` (beginnt einige
+  Sekunden verzögert); Log-Zeilen `GESound:` je abgespieltem Ton. Mischung zuletzt: Durchsage/Gong ≈ −20 dB,
+  Fahrgeräusch bei 12 m/s ≈ −25 dB im Fahrstand, Spitzen ≤ −6 dB.
 - Bergkaverne: Material `M_RockWhitewash` (weltfestes Rauschen mischt Fels/Kalk).
 - Kameramonitor (Szenen-Capture, `bAlwaysPersistRenderingState`) zeigt Livebild; Monitor sitzt bei Pult-Y -60
   (weiter außen steckte er in der Kanzelwand). Diagnose: Taste F9 schreibt `Saved/monitor_kamera.png` und `monitor_frey.png`.
 - [E] im Spiel getestet: Einstieg vom Bahnsteig an der Fahrertür (Zaun dort offen) und von innen an der Trennwand,
   Ausstieg ins erste Abteil.
-- Offen/ungeprüft: Ton nicht angehört; Kamera-Umschalter (Drehknopf) im Spiel nicht getestet.
+- Kamera-Umschalter (Drehknopf KAMERA) im Spiel getestet: Front → Bahnsteig Tal → Bergkaverne.
+- Ton per Aufnahme (F10) geprüft, aber nicht von einem Menschen angehört. Offen: Grundgeräusch im Stillstand
+  (Lüftung/Tunnel), Gegensprechanlage.
 
 ## Fallstricke
 - Eingabemodus GameAndUI: `SetHideCursorDuringCapture(false)` lassen, sonst geht jeder zweite Pult-Klick verloren.

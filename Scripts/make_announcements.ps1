@@ -1,6 +1,7 @@
-# Erzeugt die Durchsagen mit der deutschen Windows-Sprachausgabe (Microsoft Hedda) als WAV nach SourceArt\Sounds.
+# Erzeugt die Durchsagen mit der deutschen Windows-Sprachausgabe (Microsoft Hedda) als Roh-WAV nach SourceArt\Sounds\raw.
+# Scripts\process_announcements.py macht daraus den Lautsprecherklang (SourceArt\Sounds\SW_Ann_*.wav).
 Add-Type -AssemblyName System.Speech
-$out = Join-Path (Split-Path -Parent $PSScriptRoot) "SourceArt\Sounds"
+$out = Join-Path (Split-Path -Parent $PSScriptRoot) "SourceArt\Sounds\raw"
 New-Item -ItemType Directory -Force $out | Out-Null
 $texts = [ordered]@{
     "Ann_Abfahrt"  = "Bitte zurücktreten. Die Türen schließen. Der Gletscherexpress fährt ab."

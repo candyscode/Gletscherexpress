@@ -16,6 +16,7 @@
 #include "Game/GEFreyPanel.h"
 #include "Kismet/GameplayStatics.h"
 #include "Kismet/KismetRenderingLibrary.h"
+#include "AudioMixerBlueprintLibrary.h"
 #include "Materials/MaterialInstanceDynamic.h"
 #include "Materials/MaterialInterface.h"
 #include "RenderDeferredCleanup.h"
@@ -38,6 +39,7 @@ constexpr double PlatformEdge = 1.30;    // m von Gleismitte
 constexpr double FenceLine = 1.42;       // m von Gleismitte (Bahnsteigseite = Unreal -Y)
 constexpr double StepAboveRail = 1.28;   // m, mittlere Stufenhöhe über der Schienenlinie (= Abteilboden an den Türen)
 constexpr double TrainHalf = 14.5;       // m
+constexpr float MasterGain = 1.8f;       // Gesamtlautstärke aller Töne (+5 dB, per Tonaufnahme F10 abgestimmt)
 constexpr double FloorOff = 0.75;        // m, Abteilboden über Schienenlinie am bergseitigen Abteilende (build_train.py)
 constexpr double CabLen = 2.15;          // m, Länge des Kommandostands (build_train.py)
 constexpr double ConsoleU = 13.30;       // m, Pultvorderkante ab Zugmitte
@@ -705,12 +707,14 @@ void AGERailwayActor::BuildSound()
 			Sounds.Add(FName(Name), S);
 		}
 	}
+	UE_LOG(LogTemp, Log, TEXT("GESound: %d von %d Toenen geladen"), Sounds.Num(), static_cast<int32>(UE_ARRAY_COUNT(SoundNames)));
 	NearAttenuation = NewObject<USoundAttenuation>(this);
 	NearAttenuation->Attenuation.bAttenuate = true;
 	NearAttenuation->Attenuation.bSpatialize = true;
 	NearAttenuation->Attenuation.AttenuationShape = EAttenuationShape::Sphere;
-	NearAttenuation->Attenuation.AttenuationShapeExtents = FVector(500.0f);
-	NearAttenuation->Attenuation.FalloffDistance = 3500.0f;
+	// Innenradius über die ganze Zuglänge (29 m): Durchsagen und Fahrgeräusch im Fahrstand so laut wie im Abteil
+	NearAttenuation->Attenuation.AttenuationShapeExtents = FVector(1500.0f);
+	NearAttenuation->Attenuation.FalloffDistance = 4000.0f;
 	FarAttenuation = NewObject<USoundAttenuation>(this);
 	FarAttenuation->Attenuation = NearAttenuation->Attenuation;
 	FarAttenuation->Attenuation.AttenuationShapeExtents = FVector(2000.0f);
@@ -933,14 +937,16 @@ void AGERailwayActor::PlayAt(USoundBase* Sound, USceneComponent* AttachTo, const
 	{
 		return;
 	}
+	UE_LOG(LogTemp, Log, TEXT("GESound: %s"), *Sound->GetName());
 	if (AttachTo)
 	{
-		UGameplayStatics::SpawnSoundAttached(Sound, AttachTo, NAME_None, Location, EAttachLocation::KeepRelativeOffset, true, Volume, 1.0f,
+		UGameplayStatics::SpawnSoundAttached(Sound, AttachTo, NAME_None, Location, EAttachLocation::KeepRelativeOffset, true,
+			Volume * GERailway::MasterGain, 1.0f,
 			0.0f, NearAttenuation);
 	}
 	else
 	{
-		UGameplayStatics::PlaySoundAtLocation(this, Sound, Location, Volume, 1.0f, 0.0f, NearAttenuation);
+		UGameplayStatics::PlaySoundAtLocation(this, Sound, Location, Volume * GERailway::MasterGain, 1.0f, 0.0f, NearAttenuation);
 	}
 }
 
@@ -954,13 +960,13 @@ void AGERailwayActor::UpdateSound()
 	{
 		if (A)
 		{
-			A->SetVolumeMultiplier(FMath::Pow(Speed01, 0.7f) * 0.9f);
+			A->SetVolumeMultiplier(FMath::Pow(Speed01, 0.7f) * 0.9f * MasterGain);
 			A->SetPitchMultiplier(0.55f + 0.6f * Speed01);
 		}
 	}
 	if (DriveAudio)
 	{
-		DriveAudio->SetVolumeMultiplier(0.15f + 0.85f * Speed01);
+		DriveAudio->SetVolumeMultiplier((0.15f + 0.85f * Speed01) * MasterGain);
 		DriveAudio->SetPitchMultiplier(0.6f + 0.55f * Speed01);
 	}
 
@@ -989,6 +995,13 @@ void AGERailwayActor::UpdateSound()
 			case gex::SimEvent::Abfahrtssignal:
 				PlayAt(S(TEXT("Chime")), Body, InTrain);
 				break;
+			case gex::SimEvent::Abfahrt:
+				// Halbautomatik/Hand: kein vorgeschaltetes Abfahrtssignal -> Gong beim Anfahren
+				if (!bDepartureSignalled)
+				{
+					PlayAt(S(TEXT("Chime")), Body, InTrain);
+				}
+				break;
 			case gex::SimEvent::AnkunftBerg:
 			case gex::SimEvent::AnkunftTal:
 				PlayAt(S(bAtBerg ? TEXT("Ann_Berg") : TEXT("Ann_Tal")), Body, InTrain);
@@ -1009,6 +1022,14 @@ void AGERailwayActor::UpdateSound()
 			default:
 				break;
 			}
+		}
+		if (Ev == gex::SimEvent::Abfahrtssignal)
+		{
+			bDepartureSignalled = true;
+		}
+		else if (Ev == gex::SimEvent::Abfahrt)
+		{
+			bDepartureSignalled = false;
 		}
 		// Sperren piepen beim Öffnen und Schließen
 		if (Ev == gex::SimEvent::TuerenOeffnen || Ev == gex::SimEvent::TuerenSchliessen)
@@ -1093,6 +1114,22 @@ void AGERailwayActor::DebugExportMonitors()
 		UKismetRenderingLibrary::ExportRenderTarget(this, FreyTarget, FPaths::ProjectSavedDir(), TEXT("monitor_frey.png"));
 	}
 	UE_LOG(LogTemp, Log, TEXT("GEDebug: Monitorbilder nach %s geschrieben"), *FPaths::ProjectSavedDir());
+}
+
+void AGERailwayActor::ToggleAudioRecording()
+{
+	if (!bRecordingAudio)
+	{
+		UAudioMixerBlueprintLibrary::StartRecordingOutput(this, 600.0f);
+		bRecordingAudio = true;
+		UE_LOG(LogTemp, Log, TEXT("GEDebug: Tonaufnahme gestartet"));
+		return;
+	}
+	bRecordingAudio = false;
+	const FString Name = FString::Printf(TEXT("aufnahme_%d"), ++RecordingCount);
+	const FString Dir = FPaths::ConvertRelativePathToFull(FPaths::ProjectSavedDir() / TEXT("Audio"));
+	UAudioMixerBlueprintLibrary::StopRecordingOutput(this, EAudioRecordingExportType::WavFile, Name, Dir);
+	UE_LOG(LogTemp, Log, TEXT("GEDebug: Tonaufnahme %s/%s.wav"), *Dir, *Name);
 }
 
 void AGERailwayActor::AdjustLever(float Delta)
