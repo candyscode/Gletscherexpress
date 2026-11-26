@@ -18,7 +18,9 @@ class UExponentialHeightFogComponent;
 class UInstancedStaticMeshComponent;
 class UMaterialInstanceDynamic;
 class UMaterialInterface;
+class UPointLightComponent;
 class UPostProcessComponent;
+class USpotLightComponent;
 class USceneCaptureComponent2D;
 class USoundAttenuation;
 class USoundBase;
@@ -51,6 +53,9 @@ public:
 	void SetCabTrain(int32 TrainIndex);
 	int32 GetCabTrain() const { return CabTrain; }
 	void AddCabLook(float DeltaYaw, float DeltaPitch);
+	/** Vorbeugen zum Pult (0 = Sitz, 1 = über dem Pult). */
+	void AddCabLean(float Delta) { CabLeanTarget = FMath::Clamp(CabLeanTarget + Delta, 0.0f, 1.0f); }
+	void ToggleCabLean() { CabLeanTarget = CabLeanTarget > 0.5f ? 0.0f : 1.0f; }
 	FTransform GetDefaultViewpoint() const;
 	/** Startpunkt zu Fuß auf dem Bahnsteig der Talstation (Kapselmitte) und Blickrichtung. */
 	FTransform GetWalkStart() const;
@@ -80,7 +85,7 @@ private:
 	UStaticMeshComponent* CreateMeshComponent(FName Name, const TCHAR* MeshPath, bool bCollision = true);
 	UStaticMeshComponent* AddMeshComponent(USceneComponent* Parent, UStaticMesh* Mesh, UMaterialInterface* Material,
 		const FVector& Location, const FRotator& Rotation, const FVector& Scale, bool bCollision);
-	void AddPointLight(USceneComponent* Parent, const FVector& Location, float Lumen, float RadiusMeters,
+	UPointLightComponent* AddPointLight(USceneComponent* Parent, const FVector& Location, float Lumen, float RadiusMeters,
 		const FLinearColor& Color, bool bShadows = false, float SourceRadius = 5.0f);
 	void AddSign(const FVector& Location, const FRotator& Rotation, const FString& Text, float SizeCm, const FColor& Color);
 	void AddModule(UInstancedStaticMeshComponent* Ism, double X, double Lateral, double YawDeg, const FVector& Scale = FVector::OneVector,
@@ -96,6 +101,7 @@ private:
 	void UpdateDynamic(float DeltaSeconds);
 	void UpdateMonitors(float DeltaSeconds);
 	void UpdateSound();
+	void UpdateLights();
 	void PlayAt(USoundBase* Sound, USceneComponent* AttachTo, const FVector& Location, float Volume = 1.0f);
 	/** Pult, an dem die Gegensprechstelle gerade hörbar ist (aktiver Fahrstand, sonst Zug 1 vorn). */
 	USceneComponent* IntercomConsole() const;
@@ -112,6 +118,9 @@ private:
 	int32 CabTrain = -1;
 	float CabYaw = 0.0f;
 	float CabPitch = 0.0f;
+	float CabLean = 0.0f;
+	float CabLeanTarget = 0.0f;
+	int32 LightStateKey = -1;
 	int32 RopeSegments = 0;
 	int32 CameraSource = 0;
 	float LampTestTimer = 0.0f;
@@ -123,6 +132,8 @@ private:
 	bool bDepartureSignalled = false;
 	int32 RecordingCount = 0;
 	TArray<FGECabControls> CabControls;
+	UPROPERTY()
+	TArray<TObjectPtr<UMaterialInstanceDynamic>> CabControlMids;
 	TSharedPtr<SGEFreyPanel> FreyScreenWidget;
 	FWidgetRenderer* ScreenRenderer = nullptr;
 	gex::DoorState LastStationDoor[2] = {gex::DoorState::Zu, gex::DoorState::Zu};
@@ -199,6 +210,12 @@ private:
 	TArray<TObjectPtr<UStaticMeshComponent>> Consoles;
 	UPROPERTY()
 	TObjectPtr<UCameraComponent> CabCamera;
+	UPROPERTY()
+	TArray<TObjectPtr<UPointLightComponent>> InteriorLights;   // je Zug 4 Deckenleuchten
+	UPROPERTY()
+	TArray<TObjectPtr<UPointLightComponent>> CabLights;        // je Kommandostand (Index = CabIndex)
+	UPROPERTY()
+	TArray<TObjectPtr<USpotLightComponent>> Headlights;        // je Kommandostand (Index = CabIndex)
 	UPROPERTY()
 	TObjectPtr<UTextureRenderTarget2D> FreyTarget;
 	UPROPERTY()

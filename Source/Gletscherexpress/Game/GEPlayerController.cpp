@@ -270,7 +270,7 @@ FText AGEPlayerController::GetHelpText() const
 	default:
 		return FText::Format(NSLOCTEXT("GE", "HelpCab",
 			"Ansicht: {0}   [C] wechseln   [E] aussteigen   [Tab] Pult   [F] FREY-Panel\n"
-			"Linksklick: Taster, Schalter und Touchpanel bedienen   W/S Fahrhebel   X Fahrhebel 0   Maus rechts/Pfeile umsehen"), Cam);
+			"Linksklick: Taster, Schalter und Touchpanel bedienen   W/S Fahrhebel   X Fahrhebel 0   Mausrad/V vorbeugen   Maus rechts/Pfeile umsehen"), Cam);
 	}
 }
 
@@ -464,6 +464,10 @@ void AGEPlayerController::TickCab(float DeltaTime, float LookDx, float LookDy, b
 	if (IsInputKeyDown(EKeys::W)) { Rail->AdjustLever(0.35f * DeltaTime); }
 	if (IsInputKeyDown(EKeys::S)) { Rail->AdjustLever(-0.35f * DeltaTime); }
 	if (WasInputKeyJustPressed(EKeys::X)) { Rail->AdjustLever(-1.0f); }
+	// Vorbeugen zum Pult: Mausrad stufenweise, V umschalten
+	if (WasInputKeyJustPressed(EKeys::MouseScrollUp)) { Rail->AddCabLean(0.34f); }
+	if (WasInputKeyJustPressed(EKeys::MouseScrollDown)) { Rail->AddCabLean(-0.34f); }
+	if (WasInputKeyJustPressed(EKeys::V)) { Rail->ToggleCabLean(); }
 	if (WasInputKeyJustPressed(EKeys::E))
 	{
 		ExitCab();

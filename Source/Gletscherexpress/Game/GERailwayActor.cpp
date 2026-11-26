@@ -80,7 +80,7 @@ const FVector HiddenScale(0.0001, 0.0001, 0.0001);
 const TCHAR* SoundNames[] = {TEXT("Rolling"), TEXT("Hum"), TEXT("Chime"), TEXT("DoorMotor"), TEXT("GateBeep"), TEXT("Brake"),
 	TEXT("Alarm"), TEXT("Click"), TEXT("Horn"), TEXT("Ann_Abfahrt"), TEXT("Ann_Berg"), TEXT("Ann_Tal"), TEXT("Ann_Tueren"),
 	TEXT("Ann_Stoerung"), TEXT("AmbTunnel"), TEXT("AmbCabin"), TEXT("SprechRuf"), TEXT("SprechNotruf"), TEXT("Sprech_Leitstand"),
-	TEXT("Sprech_Tal"), TEXT("Sprech_Notruf")};
+	TEXT("Sprech_Tal"), TEXT("Sprech_Notruf"), TEXT("ClickKey"), TEXT("ClickKnob")};
 const FVector IntercomSpeaker(36.0, 73.0, 96.0); // Lautsprecher der Gegensprechstelle am Pult [cm]
 } // namespace GERailway
 
@@ -282,7 +282,7 @@ void AGERailwayActor::AddModule(UInstancedStaticMeshComponent* Ism, double X, do
 	Ism->AddInstance(FTransform(FRotator(0.0, YawDeg, 0.0), Location, Scale), true);
 }
 
-void AGERailwayActor::AddPointLight(USceneComponent* Parent, const FVector& Location, float Lumen, float RadiusMeters,
+UPointLightComponent* AGERailwayActor::AddPointLight(USceneComponent* Parent, const FVector& Location, float Lumen, float RadiusMeters,
 	const FLinearColor& Color, bool bShadows, float SourceRadius)
 {
 	UPointLightComponent* Light = NewObject<UPointLightComponent>(this);
@@ -304,6 +304,7 @@ void AGERailwayActor::AddPointLight(USceneComponent* Parent, const FVector& Loca
 	{
 		Light->SetWorldLocation(Location);
 	}
+	return Light;
 }
 
 void AGERailwayActor::AddSign(const FVector& Location, const FRotator& Rotation, const FString& Text, float SizeCm, const FColor& Color)
@@ -535,14 +536,15 @@ void AGERailwayActor::BuildTrains()
 	{
 		for (const double U : {-10.0, -3.5, 3.5, 10.0})
 		{
-			AddPointLight(Body, FVector(U * F.X, 0.0, U * F.Z + 3.2) * CmPerM, 650.0f, 5.0f, FLinearColor(1.0f, 0.72f, 0.45f), false, 30.0f);
+			InteriorLights.Add(AddPointLight(Body, FVector(U * F.X, 0.0, U * F.Z + 3.2) * CmPerM, 650.0f, 5.0f,
+				FLinearColor(1.0f, 0.72f, 0.45f), false, 30.0f));
 		}
 		for (const double Sign : {1.0, -1.0})
 		{
 			// Kabinenlicht im Kommandostand
 			const double Uc = Sign * (TrainHalf - 1.1);
-			AddPointLight(Body, FVector(Uc * F.X, 0.0, (CabFloor(Sign > 0.0) + 2.3) * 1.0) * CmPerM, 350.0f, 3.5f,
-				FLinearColor(1.0f, 0.95f, 0.9f), false, 20.0f);
+			CabLights.Add(AddPointLight(Body, FVector(Uc * F.X, 0.0, (CabFloor(Sign > 0.0) + 2.3) * 1.0) * CmPerM, 350.0f, 3.5f,
+				FLinearColor(1.0f, 0.95f, 0.9f), false, 20.0f));
 
 			USpotLightComponent* Spot = NewObject<USpotLightComponent>(this);
 			Spot->SetupAttachment(Body);
@@ -560,6 +562,7 @@ void AGERailwayActor::BuildTrains()
 			const double U = Sign * (TrainHalf + 0.15);
 			Spot->SetRelativeLocationAndRotation(FVector(U * F.X, 0.0, U * F.Z + 0.6) * CmPerM,
 				FRotator(Sign * SlopeDeg, Sign > 0.0 ? 0.0 : 180.0, 0.0));
+			Headlights.Add(Spot);
 		}
 	}
 }
@@ -570,7 +573,8 @@ void AGERailwayActor::BuildCabs()
 	const FVector F = TrackForward();
 
 	// FREY-Panel: Slate-Widget -> Render-Target, Kamera-Monitor: Szenen-Capture -> Render-Target
-	ScreenRenderer = new FWidgetRenderer(true, true);
+	// keine Gamma-Korrektur im Renderer: das sRGB-Render-Target wandelt selbst (sonst doppelt -> blasses Bild)
+	ScreenRenderer = new FWidgetRenderer(false, true);
 	FreyScreenWidget = SNew(SGEFreyPanel).Railway(this).Interactive(false);
 	FreyTarget = NewObject<UTextureRenderTarget2D>(this);
 	FreyTarget->RenderTargetFormat = RTF_RGBA8_SRGB;
@@ -594,7 +598,7 @@ void AGERailwayActor::BuildCabs()
 
 	UMaterialInstanceDynamic* FreyMid = UMaterialInstanceDynamic::Create(ScreenMaterial, this);
 	FreyMid->SetTextureParameterValue(TEXT("ScreenTex"), FreyTarget);
-	FreyMid->SetScalarParameterValue(TEXT("Brightness"), 2.4f);
+	FreyMid->SetScalarParameterValue(TEXT("Brightness"), 4.0f);
 	FreyMid->SetScalarParameterValue(TEXT("Roughness"), 0.25f);
 	UMaterialInstanceDynamic* CamMid = UMaterialInstanceDynamic::Create(ScreenMaterial, this);
 	CamMid->SetTextureParameterValue(TEXT("ScreenTex"), CameraTarget);
@@ -667,7 +671,7 @@ void AGERailwayActor::BuildCabs()
 			AddScreen(CamMid, FVector(40.0, -60.0, 119.0), 14.0, 0.40, 0.25, false, true);
 
 			FGECabControls& Controls = CabControls[CabIndex(Train, bUp)];
-			Controls.Build(this, Console, Assets, 3);
+			Controls.Build(this, Console, Assets, 3, CabControlMids);
 		}
 	}
 }
@@ -807,6 +811,51 @@ void AGERailwayActor::Tick(float DeltaSeconds)
 		UpdateDynamic(DeltaSeconds);
 		UpdateMonitors(DeltaSeconds);
 		UpdateSound();
+		UpdateLights();
+	}
+}
+
+void AGERailwayActor::UpdateLights()
+{
+	// Licht nach Schalterstellung; Scheinwerfer nur am führenden Ende jedes Zuges
+	const int32 Fg = Sim->GetSwitch(gex::CabSwitch::LichtFahrgast);
+	const int32 Kab = Sim->GetSwitch(gex::CabSwitch::LichtKabine);
+	const int32 Sw = Sim->GetSwitch(gex::CabSwitch::Scheinwerfer);
+	const bool bBerg = Sim->GetDirection() == gex::Direction::Berg;
+	const int32 Key = Fg + 2 * Kab + 4 * Sw + 16 * (bBerg ? 1 : 0);
+	if (Key == LightStateKey)
+	{
+		return;
+	}
+	LightStateKey = Key;
+	for (UPointLightComponent* L : InteriorLights)
+	{
+		if (L)
+		{
+			L->SetIntensity(Fg ? 650.0f : 0.0f);
+		}
+	}
+	for (UPointLightComponent* L : CabLights)
+	{
+		if (L)
+		{
+			L->SetIntensity(Kab ? 350.0f : 0.0f);
+		}
+	}
+	for (int32 I = 0; I < Headlights.Num(); ++I)
+	{
+		USpotLightComponent* S = Headlights[I];
+		if (!S)
+		{
+			continue;
+		}
+		const int32 Train = I / 2;
+		const bool bUphillEnd = (I % 2) == 0;
+		const bool bTrainGoesUp = (Train == 0) == bBerg;
+		const bool bLeading = bUphillEnd == bTrainGoesUp;
+		S->SetIntensity(bLeading && Sw > 0 ? (Sw == 2 ? 24000.0f : 9000.0f) : 0.0f);
+		S->SetInnerConeAngle(Sw == 2 ? 5.0f : 8.0f);
+		S->SetOuterConeAngle(Sw == 2 ? 15.0f : 26.0f);
 	}
 }
 
@@ -926,8 +975,12 @@ void AGERailwayActor::UpdateDynamic(float DeltaSeconds)
 	{
 		const bool bUp = (Cab % 2) == 0;
 		const FTransform Ct = Consoles[Cab]->GetComponentTransform();
-		const FVector Eye = Ct.TransformPosition(FVector(-42.0, 0.0, 128.0));
-		const FRotator Look(bUp ? -13.0f + CabPitch : -19.0f + CabPitch, CabYaw, 0.0f);
+		CabLean = FMath::FInterpTo(CabLean, CabLeanTarget, DeltaSeconds, 6.0f);
+		// Sitz -> über die Pultvorderkante gebeugt (FREY-Panel und Schilder lesbar)
+		const FVector Eye = Ct.TransformPosition(FMath::Lerp(FVector(-42.0, 0.0, 128.0), FVector(-4.0, 0.0, 116.0), CabLean));
+		// beim Vorbeugen den Blick auf Pult und FREY-Panel senken
+		const float BasePitch = (bUp ? -13.0f : -19.0f) - 24.0f * CabLean;
+		const FRotator Look(BasePitch + CabPitch, CabYaw, 0.0f);
 		CabCamera->SetWorldLocationAndRotation(Eye, Ct.GetRotation() * Look.Quaternion());
 	}
 }
@@ -1055,7 +1108,6 @@ void AGERailwayActor::UpdateSound()
 		for (int32 Train = 0; Train < 2; ++Train)
 		{
 			USceneComponent* Body = TrainBodies[Train];
-			const bool bAtBerg = Sim->GetTrainPosition(Train) > 0.5 * P.TrackLength;
 			switch (Ev)
 			{
 			case gex::SimEvent::TuerenOeffnen:
@@ -1063,7 +1115,10 @@ void AGERailwayActor::UpdateSound()
 				PlayAt(S(TEXT("DoorMotor")), Body, FVector(0.0, -110.0, 150.0), 0.7f);
 				break;
 			case gex::SimEvent::TuerenSchliessen:
-				PlayAt(S(TEXT("Ann_Abfahrt")), Body, InTrain);
+				if (Sim->GetSwitch(gex::CabSwitch::Lautsprecher) == 1)
+				{
+					PlayAt(S(TEXT("Ann_Abfahrt")), Body, InTrain);
+				}
 				PlayAt(S(TEXT("DoorMotor")), Body, FVector(0.0, -110.0, 150.0), 0.7f);
 				break;
 			case gex::SimEvent::Abfahrtssignal:
@@ -1076,10 +1131,13 @@ void AGERailwayActor::UpdateSound()
 					PlayAt(S(TEXT("Chime")), Body, InTrain);
 				}
 				break;
-			case gex::SimEvent::AnkunftBerg:
-			case gex::SimEvent::AnkunftTal:
-				PlayAt(S(bAtBerg ? TEXT("Ann_Berg") : TEXT("Ann_Tal")), Body, InTrain);
+			case gex::SimEvent::DurchsageAnkunft:
+			{
+				// Zug 1 fährt in Fahrtrichtung, Zug 2 entgegengesetzt
+				const bool bToBerg = (Train == 0) == (Sim->GetDirection() == gex::Direction::Berg);
+				PlayAt(S(bToBerg ? TEXT("Ann_Berg") : TEXT("Ann_Tal")), Body, InTrain);
 				break;
+			}
 			case gex::SimEvent::Sicherheitsbremse:
 			case gex::SimEvent::Schienenbremse:
 				PlayAt(S(TEXT("Brake")), Body, FVector(0.0, 0.0, 50.0));
@@ -1104,6 +1162,11 @@ void AGERailwayActor::UpdateSound()
 		else if (Ev == gex::SimEvent::Abfahrt)
 		{
 			bDepartureSignalled = false;
+		}
+		if (Ev == gex::SimEvent::Bremsprobe)
+		{
+			// Sicherheitsbremse an der Treibscheibe (Bergstation) fällt ein
+			PlayAt(S(TEXT("Brake")), nullptr, TrackPoint(P.TrackLength + 20.0, 0.0, 4.0), 1.0f);
 		}
 		// Gegensprechstelle: Stimme der Gegenstelle bzw. Klick beim Auflegen
 		if (Ev == gex::SimEvent::SprechVerbunden)
@@ -1144,7 +1207,9 @@ bool AGERailwayActor::HandleControlHit(const FHitResult& Hit)
 	{
 		CabControls[Cab].Press(Id);
 	}
-	TObjectPtr<USoundBase>* Click = Sounds.Find(TEXT("Click"));
+	const EGECabKind Kind = CabControls.IsValidIndex(Cab) ? CabControls[Cab].KindOf(Id) : EGECabKind::Push;
+	const TCHAR* ClickName = Kind == EGECabKind::Key ? TEXT("ClickKey") : (Kind == EGECabKind::Knob ? TEXT("ClickKnob") : TEXT("Click"));
+	TObjectPtr<USoundBase>* Click = Sounds.Find(ClickName);
 	PlayAt(Click ? Click->Get() : nullptr, nullptr, Hit.ImpactPoint, 0.6f);
 
 	gex::FunicularSim& S = *Sim;
@@ -1173,6 +1238,15 @@ bool AGERailwayActor::HandleControlHit(const FHitResult& Hit)
 	else if (Name == TEXT("KEY_MODE")) S.SetMode(static_cast<gex::Mode>((static_cast<int32>(S.GetMode()) + 1) % 4));
 	else if (Name == TEXT("KNOB_CAM")) CameraSource = (CameraSource + 1) % 3;
 	else if (Name == TEXT("LEVER")) S.SetLever(0.0);
+	else if (Name == TEXT("SW_ANTRIEB")) S.ToggleSwitch(gex::CabSwitch::Antrieb);
+	else if (Name == TEXT("SW_TUER")) S.ToggleSwitch(gex::CabSwitch::Tuerfreigabe);
+	else if (Name == TEXT("SW_LICHT_FG")) S.ToggleSwitch(gex::CabSwitch::LichtFahrgast);
+	else if (Name == TEXT("SW_LICHT_KAB")) S.ToggleSwitch(gex::CabSwitch::LichtKabine);
+	else if (Name == TEXT("SW_SCHEINW")) S.ToggleSwitch(gex::CabSwitch::Scheinwerfer);
+	else if (Name == TEXT("SW_HEIZUNG")) S.ToggleSwitch(gex::CabSwitch::Heizung);
+	else if (Name == TEXT("SW_LAUTSPR")) S.ToggleSwitch(gex::CabSwitch::Lautsprecher);
+	else if (Name == TEXT("SW_LADEN")) S.ToggleSwitch(gex::CabSwitch::Ladeschiene);
+	else if (Name == TEXT("BREMSPROBE")) S.StartBrakeTest();
 	else if (Name == TEXT("SPR_BERG")) S.IntercomCall(gex::IntercomPartner::Leitstand);
 	else if (Name == TEXT("SPR_TAL")) S.IntercomCall(gex::IntercomPartner::Talstation);
 	else if (Name == TEXT("SPR_AN")) S.IntercomAnswer();

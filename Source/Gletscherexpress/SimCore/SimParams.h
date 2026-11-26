@@ -74,11 +74,20 @@ struct Params
 	double DwellTime = 45.0;           // s Fahrgastwechsel
 	double DepartureWarnTime = 5.0;    // s Abfahrtssignal
 	double IntercomRingTime = 4.0;     // s bis die gerufene Stelle abhebt (Annahme)
+	double DoorOpenDelay = 2.5;        // s nach dem Halt, bis die Automatik die Türen öffnet (Annahme)
+	double ArrivalAnnounceDistance = 170.0; // m Restweg, ab dem die Ankunftsdurchsage läuft (Annahme)
+	double BrakeTestTime = 4.0;        // s Dauer der Bremsprobe Sicherheitsbremse
 	double HandStopDelay = 2.0;        // s Stillstand mit Hebel 0 -> Bremse fällt ein
 
 	// --- Energie-Management Fahrzeug (4 Batteriesysteme 24 VDC je Fahrzeug, Generatoren, Ladeschiene) ---
 	double BatteryCapacityWh = 2400.0;  // Wh je System (Annahme)
-	double BatteryLoadW = 420.0;        // W Verbrauch je System (Licht, Heizung, Infotainment; Annahme)
+	// Verbrauch je Batteriesystem [W] nach Schalterstellung (Annahmen; Grundstellung ergibt ca. 420 W)
+	double BatteryBaseW = 95.0;         // Steuerung, Infotainment, Sprechstellen
+	double LightPassengerW = 140.0;     // Fahrgastraumbeleuchtung
+	double LightCabW = 25.0;            // Kommandostandbeleuchtung
+	double HeadlightW = 55.0;           // je Stufe (Abblend 1x, Fern 2x)
+	double HeatingW = 90.0;             // je Stufe (Automatik 1x, ein 2x)
+	double SpeakerW = 15.0;             // Lautsprecherverstärker
 	double GeneratorWPerMs = 85.0;      // W Ladeleistung je System pro m/s Fahrgeschwindigkeit (Annahme)
 	double ChargingRailW = 900.0;       // W je System über die Ladeschiene in der Station (Annahme)
 	double ChargingRailVoltage = 28.8;  // V

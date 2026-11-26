@@ -71,6 +71,10 @@ public:
 	void SetPassengers(int train, int count);
 	void SetTrainingFault(TrainingFault fault, bool active);
 	void Announce(Announcement kind);
+	// Wahl-/Schlüsselschalter und Bremsprobe
+	void SetSwitch(CabSwitch which, int position);
+	void ToggleSwitch(CabSwitch which); // nächste Stellung (zyklisch)
+	void StartBrakeTest();
 	// Gegensprechanlage
 	void IntercomCall(IntercomPartner target);
 	void IntercomAnswer();
@@ -116,6 +120,10 @@ public:
 	bool IsTrackBrakeTripped() const { return TrackBrakeTripped; }
 	bool IsAtStation() const;
 	bool IsTrainingFaultActive(TrainingFault fault) const { return TrainingFaults[static_cast<int>(fault)]; }
+	int GetSwitch(CabSwitch which) const { return Switches[static_cast<int>(which)]; }
+	bool IsBrakeTestRunning() const { return BrakeTestTimer > 0.0; }
+	/** Verbrauch eines Batteriesystems nach Schalterstellungen [W]. */
+	double GetBatteryLoadW() const;
 	IntercomState GetIntercomState() const { return Intercom; }
 	IntercomPartner GetIntercomPartner() const { return IntercomWith; }
 	/** Fahrgastnotruf steht an (bis er angenommen und beendet wurde). */
@@ -154,6 +162,7 @@ private:
 	void UpdatePhysics(double h);
 	void UpdateEnergy(double h);
 	void UpdateIntercom(double h);
+	void UpdateBrakeTest(double h);
 
 	void React(int code);
 	void BeginTrip();
@@ -200,6 +209,11 @@ private:
 	bool SafetyTripped = false;
 	bool TrackBrakeTripped = false;
 	bool NotHaltPressed = false;
+
+	std::array<int, static_cast<int>(CabSwitch::Count)> Switches{};
+	double BrakeTestTimer = 0.0;
+	double BrakeTestApplyTime = -1.0;
+	bool ArrivalAnnounced = false;
 
 	IntercomState Intercom = IntercomState::Ruhe;
 	IntercomPartner IntercomWith = IntercomPartner::Keiner;

@@ -51,11 +51,23 @@ const FDef Defs[] = {
 	{TEXT("L_HAND"), 34, -42, EGECabKind::Lamp, Green, TEXT("HAND")},
 	{TEXT("L_REV"), 34, -34, EGECabKind::Lamp, Green, TEXT("REV")},
 	{TEXT("L_STOER"), 34, -26, EGECabKind::Lamp, Red, TEXT("STÖRUNG")},
-	{TEXT("KEY_MODE"), 22, 19, EGECabKind::Key, White, TEXT("BETRIEBSART")},
-	{TEXT("KNOB_CAM"), 22, 31, EGECabKind::Knob, White, TEXT("KAMERA")},
-	{TEXT("L_FAHRT"), 32, 19, EGECabKind::Lamp, Green, TEXT("FAHRT")},
-	{TEXT("L_BREMSE"), 32, 31, EGECabKind::Lamp, Yellow, TEXT("BREMSE")},
-	{TEXT("NOTHALT"), 28, 52, EGECabKind::Mushroom, Red, TEXT("NOT-HALT")},
+	// Rechte Schaltergruppe (wie im Foto 3 Reihen x 5): Schlüssel-/Wahlschalter, Bremsprobe, Leuchtmelder
+	{TEXT("KEY_MODE"), 17, 18.0f, EGECabKind::Key, White, TEXT("BETRIEBSART")},
+	{TEXT("SW_ANTRIEB"), 17, 24.2f, EGECabKind::Key, White, TEXT("ANTRIEB")},
+	{TEXT("SW_TUER"), 17, 30.4f, EGECabKind::Key, White, TEXT("TÜRFREIGABE")},
+	{TEXT("BREMSPROBE"), 17, 36.6f, EGECabKind::Push, White, TEXT("BREMSPROBE")},
+	{TEXT("KNOB_CAM"), 17, 42.8f, EGECabKind::Knob, White, TEXT("KAMERA")},
+	{TEXT("SW_LICHT_FG"), 25, 18.0f, EGECabKind::Knob, White, TEXT("LICHT FG")},
+	{TEXT("SW_LICHT_KAB"), 25, 24.2f, EGECabKind::Knob, White, TEXT("LICHT KAB")},
+	{TEXT("SW_SCHEINW"), 25, 30.4f, EGECabKind::Knob, White, TEXT("SCHEINWERFER")},
+	{TEXT("SW_HEIZUNG"), 25, 36.6f, EGECabKind::Knob, White, TEXT("HEIZUNG")},
+	{TEXT("SW_LAUTSPR"), 25, 42.8f, EGECabKind::Knob, White, TEXT("LAUTSPR FG")},
+	{TEXT("L_FAHRT"), 33, 18.0f, EGECabKind::Lamp, Green, TEXT("FAHRT")},
+	{TEXT("L_BREMSE"), 33, 24.2f, EGECabKind::Lamp, Yellow, TEXT("BREMSE")},
+	{TEXT("L_ANTRIEB"), 33, 30.4f, EGECabKind::Lamp, Green, TEXT("ANTRIEB")},
+	{TEXT("L_TUERFREI"), 33, 36.6f, EGECabKind::Lamp, Green, TEXT("TÜREN FREI")},
+	{TEXT("SW_LADEN"), 33, 42.8f, EGECabKind::Knob, White, TEXT("LADESCHIENE")},
+	{TEXT("NOTHALT"), 28, 54.5f, EGECabKind::Mushroom, Red, TEXT("NOT-HALT")},
 	{TEXT("LEVER"), 26, -80, EGECabKind::Lever, White, TEXT("FAHRSCHALTER")},
 	// Gegensprechstelle (Gehäuse X 10..38, Y 61,5..76,5 aus build_cab.py): Funktionstasten zwischen Tastenfeld und Display
 	{TEXT("SPR_BERG"), 20.6f, 63.6f, EGECabKind::Push, White, TEXT("RUF BERG"), IntercomZ, IntercomS, 1.9f},
@@ -64,6 +76,20 @@ const FDef Defs[] = {
 	{TEXT("SPR_ENDE"), 20.6f, 74.4f, EGECabKind::Push, Red, TEXT("ENDE"), IntercomZ, IntercomS, 1.9f},
 	{TEXT("L_NOTRUF"), 28.9f, 65.0f, EGECabKind::Lamp, Red, TEXT("NOTRUF"), IntercomZ, IntercomS, 0.0f, 4.6f},
 };
+
+/** Schalter im Steuerungskern zu einer Bedienelement-Id, sonst -1. */
+int32 SwitchFromId(const FString& Id)
+{
+	if (Id == TEXT("SW_ANTRIEB")) return static_cast<int32>(gex::CabSwitch::Antrieb);
+	if (Id == TEXT("SW_TUER")) return static_cast<int32>(gex::CabSwitch::Tuerfreigabe);
+	if (Id == TEXT("SW_LICHT_FG")) return static_cast<int32>(gex::CabSwitch::LichtFahrgast);
+	if (Id == TEXT("SW_LICHT_KAB")) return static_cast<int32>(gex::CabSwitch::LichtKabine);
+	if (Id == TEXT("SW_SCHEINW")) return static_cast<int32>(gex::CabSwitch::Scheinwerfer);
+	if (Id == TEXT("SW_HEIZUNG")) return static_cast<int32>(gex::CabSwitch::Heizung);
+	if (Id == TEXT("SW_LAUTSPR")) return static_cast<int32>(gex::CabSwitch::Lautsprecher);
+	if (Id == TEXT("SW_LADEN")) return static_cast<int32>(gex::CabSwitch::Ladeschiene);
+	return -1;
+}
 
 UStaticMeshComponent* MakePart(AActor* Owner, USceneComponent* Parent, UStaticMesh* Mesh, UMaterialInterface* Mat,
 	const FVector& Loc, const FVector& ScaleCm, FName Tag, bool bClickable)
@@ -115,7 +141,8 @@ FGECabControl* FGECabControls::Find(FName Id)
 	return Controls.FindByPredicate([Id](const FGECabControl& C) { return C.Id == Id; });
 }
 
-void FGECabControls::Build(AActor* Owner, USceneComponent* Console, const FGECabAssets& A, int32 CameraSourceCount)
+void FGECabControls::Build(AActor* Owner, USceneComponent* Console, const FGECabAssets& A, int32 CameraSourceCount,
+	TArray<TObjectPtr<UMaterialInstanceDynamic>>& KeepAlive)
 {
 	using namespace GECab;
 	CameraSources = FMath::Max(1, CameraSourceCount);
@@ -162,6 +189,7 @@ void FGECabControls::Build(AActor* Owner, USceneComponent* Console, const FGECab
 		const float S = D.Scale;
 		const FVector P(D.X, D.Y, PlateZ + D.Z);
 		C.Mid = UMaterialInstanceDynamic::Create(A.Emissive, Owner);
+		KeepAlive.Add(C.Mid); // sonst räumt die Speicherbereinigung ungenutzte MIDs ab -> Absturz in Update()
 		bool bLegend = true;
 		switch (D.Kind)
 		{
@@ -237,6 +265,12 @@ void FGECabControls::Build(AActor* Owner, USceneComponent* Console, const FGECab
 	IntercomDisplay = Text(TEXT("BEREIT"), FVector(25.5f, 69.0f, PlateZ + IntercomZ + 0.17f), 0.8f, FColor(120, 255, 150));
 }
 
+EGECabKind FGECabControls::KindOf(FName Id) const
+{
+	const FGECabControl* C = Controls.FindByPredicate([Id](const FGECabControl& X) { return X.Id == Id; });
+	return C ? C->Kind : EGECabKind::Push;
+}
+
 void FGECabControls::Press(FName Id)
 {
 	if (FGECabControl* C = Find(Id))
@@ -297,12 +331,15 @@ void FGECabControls::Update(const gex::FunicularSim& Sim, float DeltaSeconds, do
 		else if (Id == TEXT("SPR_TAL")) bLit = TalkWith == gex::IntercomPartner::Talstation && (Talk == gex::IntercomState::Verbunden || bBlink);
 		else if (Id == TEXT("SPR_AN")) bLit = (Talk == gex::IntercomState::Eingehend && bBlink) || Talk == gex::IntercomState::Verbunden;
 		else if (Id == TEXT("SPR_ENDE")) bLit = Talk == gex::IntercomState::Rufen || Talk == gex::IntercomState::Verbunden;
+		else if (Id == TEXT("L_ANTRIEB")) bLit = Sim.GetSwitch(gex::CabSwitch::Antrieb) == 1 && !Sim.IsDriveTripped();
+		else if (Id == TEXT("L_TUERFREI")) bLit = Sim.GetSwitch(gex::CabSwitch::Tuerfreigabe) == 1;
+		else if (Id == TEXT("BREMSPROBE")) bLit = Sim.IsBrakeTestRunning() && bBlink;
 		else if (Id == TEXT("L_NOTRUF")) bLit = Sim.IsPassengerEmergency() && (Talk != gex::IntercomState::Eingehend || bFastBlink);
 		bLit = bLit || C.PressTimer > 0.0f || bLampTest;
 
 		if (C.Mid)
 		{
-			const bool bIndicator = Id == TEXT("KEY_MODE") || Id == TEXT("KNOB_CAM");
+			const bool bIndicator = C.Kind == EGECabKind::Knob || C.Kind == EGECabKind::Key;
 			C.Mid->SetVectorParameterValue(TEXT("Color"), C.Color * (bLit ? 1.0f : 0.25f));
 			C.Mid->SetVectorParameterValue(TEXT("EmissiveColor"), C.Color);
 			C.Mid->SetScalarParameterValue(TEXT("EmissiveStrength"), bIndicator ? 3.0f : (bLit ? 14.0f : 0.05f));
@@ -320,11 +357,28 @@ void FGECabControls::Update(const gex::FunicularSim& Sim, float DeltaSeconds, do
 			C.Moving->SetRelativeLocation(C.RestLocation - FVector(0, 0, Sim.IsNotHaltPressed() ? 1.0f : 0.0f));
 			break;
 		case EGECabKind::Key:
-			C.Moving->SetRelativeRotation(FRotator(0.0f, -45.0f + 30.0f * static_cast<int32>(Mode), 0.0f));
-			break;
 		case EGECabKind::Knob:
-			C.Moving->SetRelativeRotation(FRotator(0.0f, -40.0f + 80.0f * CameraSource / FMath::Max(1, CameraSources - 1), 0.0f));
+		{
+			// Stellung: Betriebsart (4), Kamera (n) oder Schalter im Kern (2/3 Stellungen), je um 90° verteilt
+			float Angle = 0.0f;
+			const int32 Sw = GECab::SwitchFromId(Id);
+			if (Id == TEXT("KEY_MODE"))
+			{
+				Angle = -45.0f + 30.0f * static_cast<int32>(Mode);
+			}
+			else if (Id == TEXT("KNOB_CAM"))
+			{
+				Angle = -40.0f + 80.0f * CameraSource / FMath::Max(1, CameraSources - 1);
+			}
+			else if (Sw >= 0)
+			{
+				const gex::CabSwitch Which = static_cast<gex::CabSwitch>(Sw);
+				const int32 N = gex::SwitchPositions(Which);
+				Angle = -45.0f + 90.0f * Sim.GetSwitch(Which) / FMath::Max(1, N - 1);
+			}
+			C.Moving->SetRelativeRotation(FRotator(0.0f, Angle, 0.0f));
 			break;
+		}
 		case EGECabKind::Lever:
 			C.Moving->SetRelativeRotation(FRotator(-30.0f * static_cast<float>(Sim.GetLever()), 0.0f, 0.0f));
 			break;

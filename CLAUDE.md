@@ -34,9 +34,10 @@ Ziel und Vorbild: siehe `PROJEKT-BRIEFING.md`. Realistischer Standseilbahn-Simul
 
 ## Stand (2026-11-25)
 - MVP spielbar: Berg-/Talfahrt, Ausweiche, 2 Züge am Seil, Steuerpult (Slate), Fahrstand + freie Kamera.
-- Steuerungskern: 133 Testprüfungen grün (Stand 2026-11-26). UE-Build per `Scripts\build.ps1` sauber (UE 5.8.4).
+- Steuerungskern: 159 Testprüfungen grün (Stand 2026-11-26). UE-Build per `Scripts\build.ps1` sauber (UE 5.8.4).
 - Im Spiel getestet: Start, Not-Halt, Quittieren, Zeitraffer, Kreuzung in der Ausweiche, Halt Bergstation.
-- Nicht im Spiel getestet: Umsehen mit rechter Maustaste, Automatik-Umlauf, Übungsfehler (nur Kern-Tests).
+- Im Spiel getestet (2026-11-26): Automatik-Umlauf (x20), Übungsfehler Seillage (auslösen, beheben, quittieren).
+- Nicht im Spiel getestet: Umsehen mit rechter Maustaste (per Fernsteuerung nicht möglich).
 
 ## Grafik (Stand 2026-11-25)
 - Zug nach Carvatech-Design (Kanzel, gestufte Abteile, Glas, EXPRESS-/Steinbock-Linien, Innenraum, Kommandostände),
@@ -75,6 +76,14 @@ Ziel und Vorbild: siehe `PROJEKT-BRIEFING.md`. Realistischer Standseilbahn-Simul
 - [E] im Spiel getestet: Einstieg vom Bahnsteig an der Fahrertür (Zaun dort offen) und von innen an der Trennwand,
   Ausstieg ins erste Abteil.
 - Kamera-Umschalter (Drehknopf KAMERA) im Spiel getestet: Front → Bahnsteig Tal → Bergkaverne.
+- Schalter (2026-11-26, Logik im SimCore `CabSwitch`): Antrieb/Türfreigabe (Schlüssel), Licht FG, Licht Kabine,
+  Scheinwerfer (aus/Abblend/Fern), Heizung (aus/Auto/ein), Lautsprecher FG, Ladeschiene; Bremsprobe (Taster).
+  Wirkung: Startfreigabe, Türsperre (Automatik wartet), Batterieverbrauch, Ladeschiene, Durchsagen, Licht im Zug,
+  Scheinwerfer nur am führenden Zugende. 3D-Pult rechte Gruppe 3 x 5 wie im Foto; Steuerpult Abschnitt SCHALTER.
+- Ankunftsdurchsage läuft ab 170 m Restweg (Einfahrt), Automatik öffnet Türen 2,5 s nach dem Halt.
+- Vorbeugen im Fahrstand: Mausrad oder V (Auge über die Pultkante, Blick gesenkt) – FREY-Panel und Schilder lesbar.
+- FREY-Bild: `FWidgetRenderer(false, …)` – das sRGB-Render-Target wandelt selbst; mit Gamma-Korrektur wäre es
+  doppelt (blasses Bild). M_ScreenRT hat Specular 0,05 (entspiegelt).
 - Ton per Aufnahme (F10) geprüft; Durchsagen per Windows-Spracherkennung gegengeprüft (Umlaute korrekt).
 - Grundgeräusch: `AmbTunnel` (Tal, Ausweiche, Berg) und `AmbCabin` (Lüfter je Zug), Stillstand im Fahrstand ≈ −35 dB.
 - Gegensprechanlage (Stand 2026-11-26): Logik im SimCore (`IntercomCall/Answer/HangUp`, Zustände Ruhe/Rufen/Eingehend/
@@ -93,6 +102,9 @@ Ziel und Vorbild: siehe `PROJEKT-BRIEFING.md`. Realistischer Standseilbahn-Simul
   Oberflächen über verschobene Slot-Indizes). Prüfen: Slotliste per Editor-Python ausgeben.
 - Flächen nie bündig übereinander (z. B. Front auf Gehäuse): ≥ 1 mm Abstand, sonst Flimmern (Z-Fighting).
 - Computer-Use: Klicks kommen nur an, wenn das Spielfenster wirklich vorn ist – vor Klicks `focus_game.ps1` ausführen.
+  Am rechten oberen Rand des Steuerpults (QUITTIEREN, RICHTUNG) kamen Klicks per Fernsteuerung nicht an (Hover ja) –
+  vermutlich unsichtbares Overlay-Fenster; von Hand prüfen. Ersatz: Tasten im 3D-Pult.
+- Bedienelement-MIDs nur roh referenziert → müssen in `CabControlMids` (UPROPERTY) stehen, sonst GC-Absturz.
   Diagnose: Log-Zeilen `GECab: Klick …` / `GECab: Treffer …`.
 - Erster Start nach Shader-Änderungen dauert (SM6/Raytracing), das Fenster bleibt so lange schwarz.
 - Fernbedienung/Tests: `Scripts\focus_game.ps1` holt das Spielfenster nach vorn. Per Computer-Use nie

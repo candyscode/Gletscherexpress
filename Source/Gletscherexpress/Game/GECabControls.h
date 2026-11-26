@@ -65,10 +65,14 @@ struct FGECabControl
 class FGECabControls
 {
 public:
-	void Build(AActor* Owner, USceneComponent* Console, const FGECabAssets& Assets, int32 CameraSourceCount);
+	/** KeepAlive: GC-sichere Liste (UPROPERTY im Besitzer) – die Leucht-Materialien werden nur hier roh referenziert. */
+	void Build(AActor* Owner, USceneComponent* Console, const FGECabAssets& Assets, int32 CameraSourceCount,
+		TArray<TObjectPtr<UMaterialInstanceDynamic>>& KeepAlive);
 	void Update(const gex::FunicularSim& Sim, float DeltaSeconds, double RealTime, bool bLampTest, int32 CameraSource);
 	void Press(FName Id);
 
+	/** Bauart eines Elements (für das passende Klickgeräusch). */
+	EGECabKind KindOf(FName Id) const;
 	/** Id eines angeklickten Elements (aus dem Komponenten-Tag "GE:<Id>"), sonst NAME_None. */
 	static FName IdFromComponent(const UPrimitiveComponent* Comp);
 

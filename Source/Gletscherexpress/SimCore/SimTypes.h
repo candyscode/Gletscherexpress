@@ -51,6 +51,7 @@ enum class Reaction
 enum class AutoPhase
 {
 	Aus,
+	Ankunft, // Halt in der Station, Türen öffnen nach kurzer Verzögerung
 	TuerenOeffnen,
 	Fahrgastwechsel,
 	TuerenSchliessen,
@@ -122,8 +123,64 @@ enum class SimEvent
 	SprechRuf,       // abgehender Ruf beginnt (Rufton)
 	SprechNotruf,    // Fahrgastnotruf kommt an (Notrufton)
 	SprechVerbunden, // Gegenstelle spricht
-	SprechEnde
+	SprechEnde,
+	DurchsageAnkunft, // Ankunftsdurchsage während der Einfahrt
+	Bremsprobe,       // Bremsprobe Sicherheitsbremse beginnt
+	Schalter          // ein Wahl-/Schlüsselschalter wurde umgestellt
 };
+
+// Wahl- und Schlüsselschalter am Kommandopult (rechte Schaltergruppe)
+enum class CabSwitch
+{
+	Antrieb,       // Schlüssel: Hauptantrieb aus/ein (Startfreigabe)
+	Tuerfreigabe,  // Schlüssel: Türen gesperrt/frei
+	LichtFahrgast, // Fahrgastraumbeleuchtung aus/ein
+	LichtKabine,   // Kommandostandbeleuchtung aus/ein
+	Scheinwerfer,  // aus/Abblend/Fern
+	Heizung,       // aus/Auto/ein
+	Lautsprecher,  // Fahrgastraum-Lautsprecher aus/ein
+	Ladeschiene,   // Ladeschienenkontakt aus/ein
+	Count
+};
+
+inline int SwitchPositions(CabSwitch value)
+{
+	return (value == CabSwitch::Scheinwerfer || value == CabSwitch::Heizung) ? 3 : 2;
+}
+
+inline const char* ToText(CabSwitch value)
+{
+	switch (value)
+	{
+	case CabSwitch::Antrieb: return "Antrieb";
+	case CabSwitch::Tuerfreigabe: return "Türfreigabe";
+	case CabSwitch::LichtFahrgast: return "Licht Fahrgastraum";
+	case CabSwitch::LichtKabine: return "Licht Kommandostand";
+	case CabSwitch::Scheinwerfer: return "Scheinwerfer";
+	case CabSwitch::Heizung: return "Heizung";
+	case CabSwitch::Lautsprecher: return "Lautsprecher Fahrgastraum";
+	case CabSwitch::Ladeschiene: return "Ladeschiene";
+	case CabSwitch::Count: break;
+	}
+	return "?";
+}
+
+inline const char* SwitchPositionText(CabSwitch value, int position)
+{
+	if (value == CabSwitch::Scheinwerfer)
+	{
+		return position == 0 ? "aus" : (position == 1 ? "Abblendlicht" : "Fernlicht");
+	}
+	if (value == CabSwitch::Heizung)
+	{
+		return position == 0 ? "aus" : (position == 1 ? "Automatik" : "ein");
+	}
+	if (value == CabSwitch::Tuerfreigabe)
+	{
+		return position == 0 ? "gesperrt" : "frei";
+	}
+	return position == 0 ? "aus" : "ein";
+}
 
 enum class Announcement
 {
@@ -201,6 +258,7 @@ inline const char* ToText(AutoPhase value)
 	switch (value)
 	{
 	case AutoPhase::Aus: return "aus";
+	case AutoPhase::Ankunft: return "Ankunft";
 	case AutoPhase::TuerenOeffnen: return "Türen öffnen";
 	case AutoPhase::Fahrgastwechsel: return "Fahrgastwechsel";
 	case AutoPhase::TuerenSchliessen: return "Türen schließen";

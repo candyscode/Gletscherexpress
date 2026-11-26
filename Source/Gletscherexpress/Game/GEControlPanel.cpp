@@ -272,6 +272,7 @@ void SGEControlPanel::Construct(const FArguments& InArgs)
 	Add(BuildPermissions());
 	Add(BuildFaults());
 	Add(BuildIntercom());
+	Add(BuildSwitches());
 	Add(BuildTraining());
 	Add(BuildLoad());
 	Add(BuildLog());
@@ -891,6 +892,72 @@ TSharedRef<SWidget> SGEControlPanel::BuildIntercom()
 		SNew(SVerticalBox)
 		+ SVerticalBox::Slot().AutoHeight().Padding(2.0f, 0.0f, 2.0f, 3.0f)[Status]
 		+ SVerticalBox::Slot().AutoHeight()[Row]);
+}
+
+TSharedRef<SWidget> SGEControlPanel::BuildSwitches()
+{
+	using namespace GEPanel;
+	TSharedRef<SVerticalBox> Box = SNew(SVerticalBox);
+	TSharedPtr<SHorizontalBox> Row;
+	const int32 Count = static_cast<int32>(gex::CabSwitch::Count);
+	for (int32 Index = 0; Index <= Count; ++Index)
+	{
+		if (Index % 3 == 0)
+		{
+			Row = SNew(SHorizontalBox);
+			Box->AddSlot().AutoHeight()[Row.ToSharedRef()];
+		}
+		if (Index == Count)
+		{
+			// letzte Zelle: Bremsprobe
+			Row->AddSlot().FillWidth(1.0f).Padding(2.0f)
+			[
+				MakeButton(LOCTEXT("BrakeTest", "BREMSPROBE"),
+					[this]()
+					{
+						if (gex::FunicularSim* Sim = GetSim())
+						{
+							Sim->StartBrakeTest();
+						}
+					},
+					TAttribute<FSlateColor>::CreateLambda([this]()
+					{
+						const gex::FunicularSim* Sim = GetSim();
+						return FSlateColor(Sim && Sim->IsBrakeTestRunning() ? LampYellow : ButtonGray);
+					}))
+			];
+			continue;
+		}
+		const gex::CabSwitch Which = static_cast<gex::CabSwitch>(Index);
+		Row->AddSlot().FillWidth(1.0f).Padding(2.0f)
+		[
+			MakeButton(TAttribute<FText>::CreateLambda([this, Which]()
+				{
+					const gex::FunicularSim* Sim = GetSim();
+					// Kurzformen, damit die Beschriftung in die Taste passt
+					static const TCHAR* Short[] = {TEXT("Antrieb"), TEXT("Türfreigabe"), TEXT("Licht FG"), TEXT("Licht Kabine"),
+						TEXT("Scheinwerfer"), TEXT("Heizung"), TEXT("Lautspr. FG"), TEXT("Ladeschiene")};
+					FString Pos = Sim ? UTF8_TO_TCHAR(gex::SwitchPositionText(Which, Sim->GetSwitch(Which))) : TEXT("");
+					Pos = Pos.Replace(TEXT("Abblendlicht"), TEXT("Abblend")).Replace(TEXT("Fernlicht"), TEXT("Fern"))
+							  .Replace(TEXT("Automatik"), TEXT("Auto"));
+					const int32 I = static_cast<int32>(Which);
+					return FText::FromString(FString::Printf(TEXT("%s: %s"), I < UE_ARRAY_COUNT(Short) ? Short[I] : TEXT("?"), *Pos));
+				}),
+				[this, Which]()
+				{
+					if (gex::FunicularSim* Sim = GetSim())
+					{
+						Sim->ToggleSwitch(Which);
+					}
+				},
+				TAttribute<FSlateColor>::CreateLambda([this, Which]()
+				{
+					const gex::FunicularSim* Sim = GetSim();
+					return FSlateColor(Sim && Sim->GetSwitch(Which) > 0 ? FLinearColor(0.12f, 0.32f, 0.5f) : ButtonGray);
+				}))
+		];
+	}
+	return MakeSection(LOCTEXT("Switches", "SCHALTER  (Klick = umschalten)"), Box);
 }
 
 TSharedRef<SWidget> SGEControlPanel::BuildTraining()

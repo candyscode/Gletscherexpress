@@ -118,6 +118,10 @@ void FunicularSim::Reset()
 	IntercomWith = IntercomPartner::Keiner;
 	IntercomTimer = 0.0;
 	EmergencyActive = false;
+	Switches.fill(1); // alles ein, Scheinwerfer Abblendlicht, Heizung Automatik, Türen frei, Antrieb ein
+	BrakeTestTimer = 0.0;
+	BrakeTestApplyTime = -1.0;
+	ArrivalAnnounced = false;
 
 	ServiceBrake = Brake{true, 1.0};
 	SafetyBrake = Brake{};
@@ -252,6 +256,8 @@ std::vector<Permission> FunicularSim::GetPermissions() const
 	list.push_back({"Seillage in Ordnung", !TrainingFaults[static_cast<int>(TrainingFault::Seillage)]});
 	list.push_back({"Positionsmessung plausibel", std::fabs(EncoderDrift) <= P.EncoderMaxDeviation});
 	list.push_back({"Fahrhebel in Nullstellung", !handMode || Lever < 0.02});
+	list.push_back({"Antrieb eingeschaltet", GetSwitch(CabSwitch::Antrieb) == 1});
+	list.push_back({"Keine Bremsprobe", BrakeTestTimer <= 0.0});
 	return list;
 }
 
@@ -414,6 +420,11 @@ void FunicularSim::DoorsOpen()
 		SetHint("Türen öffnen nur in der Station");
 		return;
 	}
+	if (GetSwitch(CabSwitch::Tuerfreigabe) == 0)
+	{
+		SetHint("Türfreigabe gesperrt (Schlüsselschalter TÜRFREIGABE)");
+		return;
+	}
 	for (TrainState& train : Trains)
 	{
 		CommandOpen(train.Door);
@@ -519,6 +530,11 @@ void FunicularSim::SetTrainingFault(TrainingFault fault, bool active)
 
 void FunicularSim::Announce(Announcement kind)
 {
+	if (GetSwitch(CabSwitch::Lautsprecher) == 0)
+	{
+		SetHint("Durchsage nicht möglich: Lautsprecher Fahrgastraum aus");
+		return;
+	}
 	Info(ToText(kind));
 	Events.push_back(kind == Announcement::Tueren ? SimEvent::DurchsageTueren : SimEvent::DurchsageStoerung);
 }
@@ -618,7 +634,7 @@ std::vector<SimEvent> FunicularSim::PopEvents()
 
 double FunicularSim::GetChargingRailVoltage() const
 {
-	return (State == OpState::Stillstand && IsAtStation()) ? P.ChargingRailVoltage : 0.0;
+	return (State == OpState::Stillstand && IsAtStation() && GetSwitch(CabSwitch::Ladeschiene) == 1) ? P.ChargingRailVoltage : 0.0;
 }
 
 bool FunicularSim::IsBatteryCharging(int train) const
@@ -642,12 +658,94 @@ void FunicularSim::UpdateEnergy(double h)
 	{
 		for (int s = 0; s < 4; ++s)
 		{
-			const double load = P.BatteryLoadW * (0.9 + 0.05 * s);
+			const double load = GetBatteryLoadW() * (0.9 + 0.05 * s);
 			const double net = rail + generator - load;
 			double& soc = train.BatterySoc[s];
 			soc = ClampValue(soc + net * h / (P.BatteryCapacityWh * 3600.0), 0.0, 1.0);
 		}
 	}
+}
+
+double FunicularSim::GetBatteryLoadW() const
+{
+	return P.BatteryBaseW + P.LightPassengerW * GetSwitch(CabSwitch::LichtFahrgast) + P.LightCabW * GetSwitch(CabSwitch::LichtKabine) +
+		   P.HeadlightW * GetSwitch(CabSwitch::Scheinwerfer) + P.HeatingW * GetSwitch(CabSwitch::Heizung) +
+		   P.SpeakerW * GetSwitch(CabSwitch::Lautsprecher);
+}
+
+void FunicularSim::SetSwitch(CabSwitch which, int position)
+{
+	const int index = static_cast<int>(which);
+	position = std::clamp(position, 0, SwitchPositions(which) - 1);
+	if (Switches[index] == position)
+	{
+		return;
+	}
+	if (which == CabSwitch::Antrieb && position == 0 && (IsMovingState() || std::fabs(V) >= StandstillSpeed))
+	{
+		SetHint("Antrieb nur im Stillstand ausschalten");
+		return;
+	}
+	Switches[index] = position;
+	Info(std::string(ToText(which)) + ": " + SwitchPositionText(which, position));
+	Events.push_back(SimEvent::Schalter);
+}
+
+void FunicularSim::ToggleSwitch(CabSwitch which)
+{
+	SetSwitch(which, (GetSwitch(which) + 1) % SwitchPositions(which));
+}
+
+void FunicularSim::StartBrakeTest()
+{
+	if (State != OpState::Stillstand || std::fabs(V) >= StandstillSpeed)
+	{
+		SetHint("Bremsprobe nur im Stillstand");
+		return;
+	}
+	if (SafetyTripped || BrakeTestTimer > 0.0)
+	{
+		SetHint(SafetyTripped ? "Bremsprobe nicht möglich: Sicherheitsbremse ausgelöst" : "Bremsprobe läuft bereits");
+		return;
+	}
+	BrakeTestTimer = P.BrakeTestTime;
+	BrakeTestApplyTime = -1.0;
+	SafetyBrake.Commanded = true;
+	Info("Bremsprobe Sicherheitsbremse gestartet");
+	Events.push_back(SimEvent::Bremsprobe);
+}
+
+void FunicularSim::UpdateBrakeTest(double h)
+{
+	if (BrakeTestTimer <= 0.0)
+	{
+		return;
+	}
+	const double elapsed = P.BrakeTestTime - BrakeTestTimer;
+	if (BrakeTestApplyTime < 0.0 && SafetyBrake.Applied >= 0.999)
+	{
+		BrakeTestApplyTime = elapsed;
+	}
+	BrakeTestTimer -= h;
+	if (BrakeTestTimer > 0.0)
+	{
+		return;
+	}
+	BrakeTestTimer = 0.0;
+	if (!SafetyTripped)
+	{
+		SafetyBrake.Commanded = false;
+	}
+	char buffer[160];
+	if (BrakeTestApplyTime >= 0.0 && BrakeTestApplyTime <= 2.0 * P.SafetyBrakeApplyTime + 0.05)
+	{
+		std::snprintf(buffer, sizeof(buffer), "Bremsprobe i. O.: Sicherheitsbremse angelegt nach %.2f s", BrakeTestApplyTime);
+	}
+	else
+	{
+		std::snprintf(buffer, sizeof(buffer), "Bremsprobe NICHT i. O.: Sicherheitsbremse nicht rechtzeitig angelegt");
+	}
+	Info(buffer);
 }
 
 void FunicularSim::ApplyRandomLoads()
@@ -672,6 +770,7 @@ void FunicularSim::BeginTrip()
 	State = OpState::Anfahren;
 	DriveOn = true;
 	ServiceBrake.Commanded = false;
+	ArrivalAnnounced = DistanceToGo(S, Dir) <= P.ArrivalAnnounceDistance; // kurze Fahrten ohne Durchsage
 	Integrator = 0.0;
 	VSet = 0.0;
 	VSetAbs = 0.0;
@@ -714,8 +813,8 @@ void FunicularSim::FinishStop()
 		Dir = Opposite(Dir);
 		if (CurrentMode == Mode::Automatik && AutoRunning)
 		{
-			Phase = AutoPhase::TuerenOeffnen;
-			DoorsOpen();
+			Phase = AutoPhase::Ankunft;
+			PhaseTimer = P.DoorOpenDelay;
 		}
 	}
 	else
@@ -818,6 +917,7 @@ void FunicularSim::Step(double h)
 	UpdatePhysics(h);
 	UpdateEnergy(h);
 	UpdateIntercom(h);
+	UpdateBrakeTest(h);
 }
 
 void FunicularSim::UpdateDoors(double h)
@@ -875,6 +975,21 @@ void FunicularSim::UpdateAutomatic(double h)
 	}
 	switch (Phase)
 	{
+	case AutoPhase::Ankunft:
+		PhaseTimer -= h;
+		if (PhaseTimer <= 0.0)
+		{
+			if (GetSwitch(CabSwitch::Tuerfreigabe) == 1)
+			{
+				DoorsOpen();
+				Phase = AutoPhase::TuerenOeffnen;
+			}
+			else if (Hint.empty() || Time - HintTime > 10.0)
+			{
+				SetHint("Automatik wartet auf Türfreigabe");
+			}
+		}
+		break;
 	case AutoPhase::TuerenOeffnen:
 	{
 		bool allOpen = true;
@@ -991,6 +1106,14 @@ void FunicularSim::UpdateControl(double h)
 		const double plan = GetPlanSpeedAt(S, Dir);
 		const double d = DistanceToGo(S, Dir);
 		command = std::min(target, plan);
+		if (!ArrivalAnnounced && d <= P.ArrivalAnnounceDistance)
+		{
+			ArrivalAnnounced = true;
+			if (GetSwitch(CabSwitch::Lautsprecher) == 1)
+			{
+				Events.push_back(SimEvent::DurchsageAnkunft);
+			}
+		}
 
 		if (d <= P.CreepZone)
 		{

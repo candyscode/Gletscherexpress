@@ -14,7 +14,8 @@ random.seed(7)
 # Ziel-Lautheit (RMS in dBFS) je Ton, damit Alarm, Signale und Durchsagen zueinander passen
 TARGET_RMS = {"Rolling": -20.0, "Hum": -21.0, "Chime": -19.0, "DoorMotor": -21.0, "GateBeep": -22.0,
               "Brake": -18.0, "Alarm": -19.0, "Click": -24.0, "Horn": -16.0,
-              "AmbTunnel": -24.0, "AmbCabin": -27.0, "SprechRuf": -24.0, "SprechNotruf": -20.0}
+              "AmbTunnel": -24.0, "AmbCabin": -27.0, "SprechRuf": -24.0, "SprechNotruf": -20.0,
+              "ClickKey": -22.0, "ClickKnob": -22.0}
 
 
 def fade_edges(x, fade_in=0.004, fade_out=0.012):
@@ -168,6 +169,27 @@ def click():
             for i in range(n)]
 
 
+def click_key():
+    """Schlüsselschalter: metallisches Doppelklicken (Zuhaltung, dann Rastung)."""
+    n = int(0.12 * RATE)
+    out = [0.0] * n
+    for t0, amp, f in ((0.0, 0.7, 3900.0), (0.055, 1.0, 3100.0)):
+        k0 = int(t0 * RATE)
+        for i in range(int(0.04 * RATE)):
+            env = math.exp(-i / 70.0)
+            out[k0 + i] += amp * env * (random.uniform(-1, 1) * 0.6 + math.sin(2 * math.pi * f * i / RATE)
+                                         + 0.5 * math.sin(2 * math.pi * f * 1.73 * i / RATE))
+    return out
+
+
+def click_knob():
+    """Wahlschalter: dumpfe Rastung mit kurzem Kunststoffklacken."""
+    n = int(0.07 * RATE)
+    thud = lowpass([random.uniform(-1, 1) for _ in range(n)], 1200.0)
+    return [math.exp(-i / 160.0) * (2.5 * thud[i] + 0.4 * math.sin(2 * math.pi * 900 * i / RATE))
+            + math.exp(-i / 40.0) * 0.5 * random.uniform(-1, 1) for i in range(n)]
+
+
 def horn():
     n = int(1.6 * RATE)
     out = []
@@ -241,6 +263,8 @@ def main():
     write("Brake", brake())
     write("Alarm", alarm())
     write("Click", click())
+    write("ClickKey", click_key())
+    write("ClickKnob", click_knob())
     write("Horn", horn())
     write("AmbTunnel", amb_tunnel(), loop=True)
     write("AmbCabin", amb_cabin(), loop=True)

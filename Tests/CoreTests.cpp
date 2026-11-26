@@ -433,6 +433,119 @@ void TestPassengerEmergencyDuringTrip()
 	sim.SetTrainingFault(TrainingFault::Fahrgastnotruf, false);
 	Expect(sim.GetIntercomState() == IntercomState::Ruhe, "Übungsfehler zurückgenommen beendet den Ruf");
 }
+void TestCabSwitches()
+{
+	std::printf("Test: Wahl- und Schlüsselschalter\n");
+	FunicularSim sim;
+	Expect(sim.GetSwitch(CabSwitch::Antrieb) == 1 && sim.GetSwitch(CabSwitch::Tuerfreigabe) == 1, "Grundstellung: Antrieb ein, Türen frei");
+	const double loadOn = sim.GetBatteryLoadW();
+	Expect(std::fabs(loadOn - 420.0) < 1.0, Fmt("Grundverbrauch ca. 420 W (%.0f W)", loadOn));
+	sim.SetSwitch(CabSwitch::LichtFahrgast, 0);
+	sim.SetSwitch(CabSwitch::Heizung, 0);
+	Expect(sim.GetBatteryLoadW() < loadOn - 200.0, "Licht und Heizung aus senken den Verbrauch");
+	sim.SetSwitch(CabSwitch::Scheinwerfer, 5);
+	Expect(sim.GetSwitch(CabSwitch::Scheinwerfer) == 2, "Stellung wird begrenzt (Fernlicht)");
+	sim.ToggleSwitch(CabSwitch::Scheinwerfer);
+	Expect(sim.GetSwitch(CabSwitch::Scheinwerfer) == 0, "Umschalten ist zyklisch");
+
+	// Antrieb aus -> keine Startfreigabe
+	sim.SetSwitch(CabSwitch::Antrieb, 0);
+	Expect(!sim.StartPermitted(), "Antrieb aus sperrt den Start");
+	sim.PressStart();
+	Run(sim, 5.0);
+	Expect(sim.GetState() == OpState::Stillstand, "kein Anfahren mit Antrieb aus");
+	sim.SetSwitch(CabSwitch::Antrieb, 1);
+	Expect(sim.StartPermitted(), "Antrieb ein gibt den Start frei");
+	sim.PressStart();
+	Run(sim, 20.0);
+	sim.SetSwitch(CabSwitch::Antrieb, 0);
+	Expect(sim.GetSwitch(CabSwitch::Antrieb) == 1, "Antrieb lässt sich während der Fahrt nicht ausschalten");
+
+	// Türfreigabe gesperrt
+	FunicularSim doors;
+	doors.SetSwitch(CabSwitch::Tuerfreigabe, 0);
+	doors.DoorsOpen();
+	Run(doors, 5.0);
+	Expect(doors.GetTrain(0).Door == DoorState::Zu, "Türfreigabe gesperrt: Türen bleiben zu");
+	doors.SetSwitch(CabSwitch::Tuerfreigabe, 1);
+	doors.DoorsOpen();
+	Run(doors, 5.0);
+	Expect(doors.GetTrain(0).Door == DoorState::Offen, "Türfreigabe frei: Türen öffnen");
+
+	// Lautsprecher aus -> keine Durchsage
+	FunicularSim speaker;
+	speaker.PopEvents();
+	speaker.SetSwitch(CabSwitch::Lautsprecher, 0);
+	speaker.PopEvents();
+	speaker.Announce(Announcement::Tueren);
+	Expect(!HasEvent(speaker.PopEvents(), SimEvent::DurchsageTueren), "Lautsprecher aus: keine Durchsage");
+
+	// Ladeschiene aus -> keine Spannung in der Station
+	FunicularSim rail;
+	Expect(rail.GetChargingRailVoltage() > 0.0, "Ladeschiene in der Station unter Spannung");
+	rail.SetSwitch(CabSwitch::Ladeschiene, 0);
+	Expect(rail.GetChargingRailVoltage() == 0.0, "Ladeschienenkontakt aus: keine Spannung");
+}
+
+void TestBrakeTest()
+{
+	std::printf("Test: Bremsprobe Sicherheitsbremse\n");
+	FunicularSim sim;
+	sim.PopEvents();
+	sim.StartBrakeTest();
+	Expect(sim.IsBrakeTestRunning() && HasEvent(sim.PopEvents(), SimEvent::Bremsprobe), "Bremsprobe läuft");
+	Run(sim, 1.0);
+	Expect(sim.GetSafetyBrake().Applied > 0.99, "Sicherheitsbremse angelegt");
+	Expect(!sim.StartPermitted(), "kein Start während der Bremsprobe");
+	Run(sim, sim.GetParams().BrakeTestTime + 1.5);
+	Expect(!sim.IsBrakeTestRunning() && sim.GetSafetyBrake().Applied < 0.01, "Sicherheitsbremse nach der Probe gelöst");
+	Expect(!sim.GetFaults().AnyPending(), "Bremsprobe erzeugt keine Störung");
+	bool ok = false;
+	for (const LogEntry& entry : sim.GetFaults().Log())
+	{
+		ok = ok || entry.Text.find("Bremsprobe i. O.") != std::string::npos;
+	}
+	Expect(ok, "Protokoll: Bremsprobe i. O.");
+	Expect(sim.StartPermitted(), "nach der Bremsprobe startbereit");
+	sim.PressStart();
+	Run(sim, 10.0);
+	sim.StartBrakeTest();
+	Expect(!sim.IsBrakeTestRunning(), "keine Bremsprobe während der Fahrt");
+}
+
+void TestArrivalSequence()
+{
+	std::printf("Test: Ankunftsdurchsage und verzögertes Türöffnen (Automatik)\n");
+	FunicularSim sim;
+	sim.SetMode(Mode::Automatik);
+	sim.PressStart();
+	double announceAt = -1.0;
+	double arriveAt = -1.0;
+	double doorsAt = -1.0;
+	RunUntil(sim, [&] {
+		for (const SimEvent e : sim.PopEvents())
+		{
+			if (e == SimEvent::DurchsageAnkunft && announceAt < 0.0) announceAt = sim.GetTime();
+			if (e == SimEvent::AnkunftBerg && arriveAt < 0.0) arriveAt = sim.GetTime();
+			if (e == SimEvent::TuerenOeffnen && doorsAt < 0.0) doorsAt = sim.GetTime();
+		}
+		return doorsAt > 0.0;
+	}, 900.0);
+	Expect(announceAt > 0.0 && arriveAt > announceAt + 8.0, Fmt("Durchsage %.0f s vor der Ankunft", arriveAt - announceAt));
+	Expect(doorsAt >= arriveAt + sim.GetParams().DoorOpenDelay - 0.1, "Türen öffnen erst nach der Verzögerung");
+
+	// Türfreigabe gesperrt: Automatik wartet in der Station
+	FunicularSim blocked;
+	blocked.SetMode(Mode::Automatik);
+	blocked.SetSwitch(CabSwitch::Tuerfreigabe, 0);
+	blocked.PressStart();
+	RunUntil(blocked, [&] { return blocked.GetAutoPhase() == AutoPhase::Ankunft; }, 900.0);
+	Run(blocked, 20.0);
+	Expect(blocked.GetAutoPhase() == AutoPhase::Ankunft && blocked.GetTrain(0).Door == DoorState::Zu, "Automatik wartet auf Türfreigabe");
+	blocked.SetSwitch(CabSwitch::Tuerfreigabe, 1);
+	Run(blocked, 6.0);
+	Expect(blocked.GetTrain(0).Door == DoorState::Offen, "nach Freigabe öffnen die Türen");
+}
 } // namespace
 
 int main()
@@ -455,6 +568,9 @@ int main()
 	TestIntercomCall();
 	TestPassengerEmergency();
 	TestPassengerEmergencyDuringTrip();
+	TestCabSwitches();
+	TestBrakeTest();
+	TestArrivalSequence();
 
 	std::printf("\n%d Prüfungen, %d Fehler\n", Checks, Failures);
 	return Failures == 0 ? 0 : 1;

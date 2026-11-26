@@ -95,9 +95,9 @@ def build_console():
     b.cylinder(V(0.25, -0.38, 0.14), V(0.25, 0.38, 0.14), 0.018, "MI_Stainless", segs=16)    # Fußstütze
 
     # Alu-Tasterplatte (aufgesetzt, gefaste Kante) mit Senkschrauben
-    chamfer_box(b, 0.10, 0.44, -0.66, 0.42, DESK_Z, PLATE_TOP, 0.0015, "MI_BrushedAlu")
+    chamfer_box(b, 0.10, 0.44, -0.66, 0.475, DESK_Z, PLATE_TOP, 0.0015, "MI_BrushedAlu")
     for x in (0.112, 0.428):
-        for y in (-0.648, -0.38, -0.12, 0.14, 0.408):
+        for y in (-0.648, -0.38, -0.12, 0.17, 0.463):
             lathe(b, [(0.0038, 0.0), (0.0038, 0.0004), (0.0030, 0.0009), (0.0004, 0.001)], "MI_Stainless", segs=12,
                   center=tuple(V(x, y, PLATE_TOP)))
 
@@ -202,9 +202,9 @@ def part_key_barrel():
 def part_key():
     """Steckender Schlüssel: Bart (Edelstahl) und Griff (schwarz), Griff quer zu +X."""
     b = gx.Builder("SM_CtlKey")
-    box(b, -0.0008, 0.0008, -0.0035, 0.0035, 0.0076, 0.0200, "MI_Stainless")
-    chamfer_box(b, -0.0025, 0.0025, -0.0120, 0.0120, 0.0200, 0.0400, 0.002, "MI_KnobBlack")
-    b.cylinder(V(-0.003, 0.0, 0.034), V(0.003, 0.0, 0.034), 0.0035, "MI_Chrome", segs=12)    # Ring-Öse
+    box(b, -0.0013, 0.0013, -0.0040, 0.0040, 0.0074, 0.0135, "MI_Stainless")
+    chamfer_box(b, -0.0030, 0.0030, -0.0110, 0.0110, 0.0135, 0.0315, 0.0025, "MI_KnobBlack")
+    b.cylinder(V(-0.0035, 0.0, 0.026), V(0.0035, 0.0, 0.026), 0.0032, "MI_Chrome", segs=12)  # Ring-Öse
     return b.finish()
 
 

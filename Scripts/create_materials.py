@@ -300,7 +300,9 @@ def build_screen():
     """Bildschirm: Render-Target als Selbstleuchten, schwarze glatte Oberfläche (spiegelt etwas)."""
     mat = new_material("M_ScreenRT")
     if mat is None:
-        return unreal.load_asset(MAT_DST + "/M_ScreenRT")
+        mat = unreal.load_asset(MAT_DST + "/M_ScreenRT")
+        ensure_screen_specular(mat)
+        return mat
     t = MEL.create_material_expression(mat, unreal.MaterialExpressionTextureSampleParameter2D, -800, 0)
     t.set_editor_property("parameter_name", "ScreenTex")
     t.set_editor_property("texture", tex("T_concrete_wall_008_diff"))
@@ -310,8 +312,24 @@ def build_screen():
     MEL.connect_material_property(vector(mat, "Color", (0.01, 0.01, 0.012, 1), -500, -200), "",
                                   unreal.MaterialProperty.MP_BASE_COLOR)
     MEL.connect_material_property(scalar(mat, "Roughness", 0.12, -500, 300), "", unreal.MaterialProperty.MP_ROUGHNESS)
+    ensure_screen_specular(mat, save=False)
     finish(mat)
     return mat
+
+
+def ensure_screen_specular(mat, save=True):
+    """Entspiegelter Bildschirm: Specular fast 0 (sonst grauer Schleier durch Spiegelung bei flachem Blickwinkel).
+    Wird auch an ein vorhandenes M_ScreenRT nachgerüstet (idempotent)."""
+    try:
+        node = MEL.get_material_property_input_node(mat, unreal.MaterialProperty.MP_SPECULAR)
+    except Exception:
+        node = None
+    if node is not None:
+        return
+    MEL.connect_material_property(scalar(mat, "Specular", 0.05, -500, 400), "", unreal.MaterialProperty.MP_SPECULAR)
+    unreal.log("M_ScreenRT: Specular nachgerüstet")
+    if save:
+        finish(mat)
 
 
 # ---------------------------------------------------------------------------
