@@ -57,6 +57,17 @@ def configure(name):
         mesh.set_material(i, mi)
     settings = mesh.get_editor_property("nanite_settings")
     settings.set_editor_property("enabled", name not in NO_NANITE)
+    # Raytracing (Schatten, Lumen-Treffer) nutzt das Fallback-Netz: volle Auflösung, sonst werfen die vereinfachten
+    # Dreiecke kantige Eigenschatten auf Fels und Röhre (dunkle Vielecke)
+    for prop, val in (("fallback_target", getattr(unreal.NaniteFallbackTarget, "PERCENT_TRIANGLES", None)),
+                      ("fallback_percent_triangles", 1.0), ("fallback_relative_error", 0.0),
+                      ("keep_percent_triangles", 1.0)):
+        if val is None:
+            continue
+        try:
+            settings.set_editor_property(prop, val)
+        except Exception as exc:
+            unreal.log_warning("Nanite-Einstellung %s nicht gesetzt: %s" % (prop, exc))
     try:
         unreal.get_editor_subsystem(unreal.StaticMeshEditorSubsystem).set_nanite_settings(mesh, settings, True)
     except Exception:

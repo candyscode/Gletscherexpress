@@ -16,13 +16,38 @@ EAL = unreal.EditorAssetLibrary
 # ---------------------------------------------------------------------------
 # Texturen
 # ---------------------------------------------------------------------------
+def jpeg_width(path):
+    """Bildbreite aus dem JPEG-Kopf (SOF-Marker), ohne Zusatzbibliotheken; 0 wenn unbekannt."""
+    try:
+        with open(path, "rb") as f:
+            data = f.read(1 << 20)
+        i = 2
+        while i < len(data) - 9:
+            if data[i] != 0xFF:
+                i += 1
+                continue
+            marker = data[i + 1]
+            length = (data[i + 2] << 8) | data[i + 3]
+            if marker in (0xC0, 0xC1, 0xC2):
+                return (data[i + 7] << 8) | data[i + 8]
+            i += 2 + length
+    except OSError:
+        pass
+    return 0
+
+
 def import_textures():
+    """Importiert neue Texturen und solche, deren Quelle eine andere Auflösung hat (z. B. 2K -> 4K)."""
     tasks = []
-    if EAL.does_directory_exist(TEX_DST) and len(EAL.list_assets(TEX_DST)) >= 30:
-        return  # schon importiert
     for name in sorted(os.listdir(TEX_SRC)):
         if not name.lower().endswith((".jpg", ".png")):
             continue
+        base = os.path.splitext(name)[0]
+        existing = unreal.load_asset(TEX_DST + "/" + base) if EAL.does_asset_exist(TEX_DST + "/" + base) else None
+        if existing is not None:
+            width = jpeg_width(os.path.join(TEX_SRC, name))
+            if width == 0 or existing.blueprint_get_size_x() == width:
+                continue
         task = unreal.AssetImportTask()
         task.filename = os.path.join(TEX_SRC, name)
         task.destination_path = TEX_DST
@@ -355,15 +380,18 @@ def build_glass():
 
 
 def build_whitewash():
-    """Fels mit weichen Kalk-/Spritzbetonflecken: weltfestes Rauschen mischt Fels- und Putztextur."""
-    mat = new_material("M_RockWhitewash")
+    """Gekalkter Fels (Bergkaverne): der Kalkanstrich folgt dem Fels – Reliefnormalen bleiben erhalten, Kalk sitzt
+    auf den Graten (AO hoch), Klüfte bleiben dunkler; großflächiges weltfestes Rauschen lässt den Fels stellenweise
+    durchscheinen, senkrecht gestreckte Sinter-/Schmutzfahnen dunkeln den Anstrich ab."""
+    mat = new_material("M_RockWhitewash2")
     if mat is None:
-        return unreal.load_asset(MAT_DST + "/M_RockWhitewash")
-    uv = MEL.create_material_expression(mat, unreal.MaterialExpressionTextureCoordinate, -1600, 0)
-    uvs = multiply(mat, uv, "", scalar(mat, "Tiling", 0.25, -1600, 120), "", -1400, 60)
+        return unreal.load_asset(MAT_DST + "/M_RockWhitewash2")
+    uv = MEL.create_material_expression(mat, unreal.MaterialExpressionTextureCoordinate, -1900, 0)
+    uvs = multiply(mat, uv, "", scalar(mat, "Tiling", 0.25, -1900, 120), "", -1700, 60)
+    masks = unreal.MaterialSamplerType.SAMPLERTYPE_MASKS
 
     def sampler(name, texname, y, kind=None):
-        e = MEL.create_material_expression(mat, unreal.MaterialExpressionTextureSampleParameter2D, -1150, y)
+        e = MEL.create_material_expression(mat, unreal.MaterialExpressionTextureSampleParameter2D, -1450, y)
         e.set_editor_property("parameter_name", name)
         if kind:
             e.set_editor_property("sampler_type", kind)
@@ -371,48 +399,89 @@ def build_whitewash():
         MEL.connect_material_expressions(uvs, "", e, "UVs")
         return e
 
-    lin = unreal.MaterialSamplerType.SAMPLERTYPE_LINEAR_COLOR
-    rock_c = sampler("RockColor", "T_rock_wall_10_diff", -500)
-    rock_n = sampler("RockNormal", "T_rock_wall_10_nor", -250, unreal.MaterialSamplerType.SAMPLERTYPE_NORMAL)
-    rock_a = sampler("RockARM", "T_rock_wall_10_arm", 0, lin)
-    lime_c = sampler("LimeColor", "T_white_plaster_rough_01_diff", 250)
-    lime_a = sampler("LimeARM", "T_white_plaster_rough_01_arm", 500, lin)
+    def node(cls, x, y):
+        return MEL.create_material_expression(mat, cls, x, y)
 
-    noise = MEL.create_material_expression(mat, unreal.MaterialExpressionNoise, -1150, 760)
-    noise.set_editor_property("scale", 0.0045)
-    noise.set_editor_property("levels", 5)
-    noise.set_editor_property("output_min", 0.0)
-    noise.set_editor_property("output_max", 1.0)
-    sub = MEL.create_material_expression(mat, unreal.MaterialExpressionSubtract, -900, 760)
-    MEL.connect_material_expressions(noise, "", sub, "A")
-    MEL.connect_material_expressions(scalar(mat, "Threshold", 0.62, -1150, 900), "", sub, "B")
-    sharp = multiply(mat, sub, "", scalar(mat, "Sharpness", 5.0, -900, 900), "", -700, 800)
-    mask = MEL.create_material_expression(mat, unreal.MaterialExpressionSaturate, -520, 800)
-    MEL.connect_material_expressions(sharp, "", mask, "")
-
-    def lerp(a, a_out, b2, b_out, y):
-        e = MEL.create_material_expression(mat, unreal.MaterialExpressionLinearInterpolate, -300, y)
+    def op(cls, a, a_out, b2, b_out, x, y):
+        e = node(cls, x, y)
         MEL.connect_material_expressions(a, a_out, e, "A")
         MEL.connect_material_expressions(b2, b_out, e, "B")
-        MEL.connect_material_expressions(mask, "", e, "Alpha")
         return e
 
-    rock_tinted = multiply(mat, rock_c, "RGB", vector(mat, "RockTint", (0.95, 0.92, 0.88, 1), -900, -600), "", -700, -520)
-    lime_tinted = multiply(mat, lime_c, "RGB", vector(mat, "LimeTint", (1.0, 1.0, 0.97, 1), -900, 200), "", -700, 260)
-    base = lerp(rock_tinted, "", lime_tinted, "", -400)
+    def lerp3(a, a_out, b2, b_out, alpha, alpha_out, x, y):
+        e = node(unreal.MaterialExpressionLinearInterpolate, x, y)
+        MEL.connect_material_expressions(a, a_out, e, "A")
+        MEL.connect_material_expressions(b2, b_out, e, "B")
+        MEL.connect_material_expressions(alpha, alpha_out, e, "Alpha")
+        return e
+
+    def noise(scale, levels, pos, x, y):
+        n = node(unreal.MaterialExpressionNoise, x, y)
+        n.set_editor_property("scale", scale)
+        n.set_editor_property("levels", levels)
+        n.set_editor_property("output_min", 0.0)
+        n.set_editor_property("output_max", 1.0)
+        if pos is not None:
+            MEL.connect_material_expressions(pos, "", n, "Position")
+        return n
+
+    rock_c = sampler("RockColor", "T_rock_wall_10_diff", -700)
+    rock_n = sampler("RockNormal", "T_rock_wall_10_nor", -450, unreal.MaterialSamplerType.SAMPLERTYPE_NORMAL)
+    rock_a = sampler("RockARM", "T_rock_wall_10_arm", -200, masks)
+    lime_c = sampler("LimeColor", "T_white_plaster_rough_01_diff", 50)
+    lime_a = sampler("LimeARM", "T_white_plaster_rough_01_arm", 300, masks)
+
+    def chan(src, ch, x, y):
+        m = node(unreal.MaterialExpressionComponentMask, x, y)
+        m.set_editor_property(ch, True)
+        MEL.connect_material_expressions(src, "", m, "")
+        return m
+
+    rock_ao = chan(rock_a, "r", -1200, -200)
+    # Deckungsmaske: großflächiges Rauschen + Grate (AO) - Schwelle, weich
+    cover_n = noise(0.0022, 5, None, -1450, 600)
+    ridge = multiply(mat, rock_ao, "", scalar(mat, "RidgeWeight", 0.55, -1450, 760), "", -1200, 700)
+    cov = op(unreal.MaterialExpressionAdd, cover_n, "", ridge, "", -1000, 640)
+    cov2 = op(unreal.MaterialExpressionSubtract, cov, "", scalar(mat, "Coverage", 0.62, -1200, 840), "", -850, 680)
+    cov3 = multiply(mat, cov2, "", scalar(mat, "Softness", 2.4, -1000, 860), "", -700, 720)
+    mask = node(unreal.MaterialExpressionSaturate, -550, 720)
+    MEL.connect_material_expressions(cov3, "", mask, "")
+
+    # Sinterfahnen: Weltposition senkrecht gestaucht -> lange senkrechte Streifen
+    wp = node(unreal.MaterialExpressionWorldPosition, -1700, 1000)
+    squash = node(unreal.MaterialExpressionConstant3Vector, -1700, 1120)
+    squash.set_editor_property("constant", unreal.LinearColor(1.0, 1.0, 0.08, 1))
+    wps = multiply(mat, wp, "", squash, "", -1500, 1040)
+    streak_n = noise(0.012, 3, wps, -1300, 1040)
+    streak0 = op(unreal.MaterialExpressionSubtract, streak_n, "", scalar(mat, "StreakThreshold", 0.55, -1300, 1180), "", -1100, 1080)
+    streak1 = multiply(mat, streak0, "", scalar(mat, "StreakStrength", 1.6, -1100, 1200), "", -950, 1120)
+    streak = node(unreal.MaterialExpressionSaturate, -800, 1120)
+    MEL.connect_material_expressions(streak1, "", streak, "")
+
+    # Kalkfarbe: Kalktextur x Relief (Klüfte dunkler) x Schmutzfahnen
+    lime_t = multiply(mat, lime_c, "RGB", vector(mat, "LimeTint", (0.93, 0.92, 0.88, 1), -1200, 80), "", -1000, 60)
+    relief = lerp3(scalar(mat, "CreviceDark", 0.45, -1200, 200), "", scalar(mat, "One", 1.0, -1200, 260), "",
+                   rock_ao, "", -1000, 200)
+    lime_r = multiply(mat, lime_t, "", relief, "", -800, 100)
+    dirt_col = vector(mat, "StreakTint", (0.55, 0.50, 0.42, 1), -1000, 300)
+    lime_d = lerp3(lime_r, "", multiply(mat, lime_r, "", dirt_col, "", -800, 260), "", streak, "", -600, 160)
+    rock_t = multiply(mat, rock_c, "RGB", vector(mat, "RockTint", (0.80, 0.78, 0.74, 1), -1200, -800), "", -1000, -720)
+    base = lerp3(rock_t, "", lime_d, "", mask, "", -350, -300)
     MEL.connect_material_property(base, "", unreal.MaterialProperty.MP_BASE_COLOR)
-    arm = lerp(rock_a, "RGB", lime_a, "RGB", 0)
-    rough = MEL.create_material_expression(mat, unreal.MaterialExpressionComponentMask, -100, 0)
-    rough.set_editor_property("g", True)
-    MEL.connect_material_expressions(arm, "", rough, "")
+
+    # Rauheit, AO
+    rock_r = chan(rock_a, "g", -1200, -120)
+    lime_r2 = chan(lime_a, "g", -1200, 400)
+    lime_rough = op(unreal.MaterialExpressionMax, lime_r2, "", scalar(mat, "LimeRoughMin", 0.85, -1200, 460), "", -1000, 420)
+    rough = lerp3(rock_r, "", lime_rough, "", mask, "", -350, 0)
     MEL.connect_material_property(rough, "", unreal.MaterialProperty.MP_ROUGHNESS)
-    ao = MEL.create_material_expression(mat, unreal.MaterialExpressionComponentMask, -100, 120)
-    ao.set_editor_property("r", True)
-    MEL.connect_material_expressions(arm, "", ao, "")
-    MEL.connect_material_property(ao, "", unreal.MaterialProperty.MP_AMBIENT_OCCLUSION)
-    flat = MEL.create_material_expression(mat, unreal.MaterialExpressionConstant3Vector, -700, -200)
+    MEL.connect_material_property(rock_ao, "", unreal.MaterialProperty.MP_AMBIENT_OCCLUSION)
+
+    # Normalen: Felsrelief bleibt unter dem Anstrich, nur leicht geglättet
+    flat = node(unreal.MaterialExpressionConstant3Vector, -1200, -380)
     flat.set_editor_property("constant", unreal.LinearColor(0, 0, 1, 1))
-    nrm = lerp(rock_n, "RGB", flat, "", -250)
+    soft_n = lerp3(rock_n, "RGB", flat, "", scalar(mat, "LimeNormalFlatten", 0.35, -1200, -300), "", -1000, -400)
+    nrm = lerp3(rock_n, "RGB", soft_n, "", mask, "", -350, -500)
     MEL.connect_material_property(nrm, "", unreal.MaterialProperty.MP_NORMAL)
     finish(mat)
     return mat
@@ -464,6 +533,8 @@ def instance(name, parent, scalars=None, vectors=None, textures=None):
     else:
         mi = AT.create_asset(name, MAT_DST, unreal.MaterialInstanceConstant, unreal.MaterialInstanceConstantFactoryNew())
     MEL.set_material_instance_parent(mi, parent)
+    if mi.get_editor_property("parent") != parent:      # greift bei frisch angelegtem Master nicht immer
+        mi.set_editor_property("parent", parent)
     for key, value in (scalars or {}).items():
         MEL.set_material_instance_scalar_parameter_value(mi, key, value)
     for key, value in (vectors or {}).items():
@@ -523,7 +594,7 @@ def main():
     solid("MI_Stainless", (0.75, 0.75, 0.74), metallic=1.0, roughness=0.18)
     solid("MI_Rubber", (0.03, 0.03, 0.03), roughness=0.8)
     solid("MI_Bogie", (0.06, 0.06, 0.065), metallic=0.6, roughness=0.55)
-    instance("MI_RockWhitewash", unreal.load_asset(MAT_DST + "/M_RockWhitewash"))
+    instance("MI_RockWhitewash", unreal.load_asset(MAT_DST + "/M_RockWhitewash2"))
     solid("MI_TrainRoof", (0.10, 0.105, 0.11), metallic=0.4, roughness=0.55, speckle=0.25)
     solid("MI_DeskSpeckle", (0.60, 0.53, 0.44), roughness=0.6, speckle=0.75)
     solid("MI_BrushedAlu", (0.66, 0.67, 0.69), metallic=0.35, roughness=0.38)
@@ -562,8 +633,9 @@ def main():
     solid("MI_GalvSteel", (0.55, 0.56, 0.57), metallic=1.0, roughness=0.45)
     solid("MI_RopeSteel", (0.35, 0.35, 0.34), metallic=1.0, roughness=0.35)
     # Fehlerhafte Vorversion des Anti-Kachel-Masters entfernen (Instanzen hängen jetzt an M_SurfaceHQ2)
-    if EAL.does_asset_exist(MAT_DST + "/M_SurfaceHQ"):
-        EAL.delete_asset(MAT_DST + "/M_SurfaceHQ")
+    for old in ("M_SurfaceHQ", "M_RockWhitewash"):     # Vorversionen (Instanzen hängen an den *2-Masters)
+        if EAL.does_asset_exist(MAT_DST + "/" + old):
+            EAL.delete_asset(MAT_DST + "/" + old)
     unreal.log("Materialbibliothek fertig")
 
 

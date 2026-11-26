@@ -132,6 +132,7 @@ AGERailwayActor::AGERailwayActor()
 	EscapeSignIsm = CreateIsm(TEXT("EscapeSigns"), TEXT("/Game/Art/Meshes/SM_EscapeSign.SM_EscapeSign"), false, false);
 	HmPlateIsm = CreateIsm(TEXT("HmPlates"), TEXT("/Game/Art/Meshes/SM_HmPlate.SM_HmPlate"), false, false);
 	MarkerIsm = CreateIsm(TEXT("MarkerLights"), TEXT("/Game/Art/Meshes/SM_MarkerLight.SM_MarkerLight"), false, false);
+	StationLightIsm = CreateIsm(TEXT("StationLights"), TEXT("/Game/Art/Meshes/SM_StationLight.SM_StationLight"), false, false);
 	if (RopeMaterial)
 	{
 		RopeIsm->SetMaterial(0, RopeMaterial);
@@ -294,6 +295,24 @@ void AGERailwayActor::AddModule(UInstancedStaticMeshComponent* Ism, double X, do
 	Ism->AddInstance(FTransform(FRotator(0.0, YawDeg, 0.0), Location, Scale), true);
 }
 
+void AGERailwayActor::MakeStripLight(UPointLightComponent* Light)
+{
+	// Bahnsteigleuchten sind Lichtbänder (~1,5 m) entlang der Strecke: Kapsellicht statt Punkt -> weiche
+	// Raytracing-Schatten statt harter Facettenschatten auf dem Fels
+	if (Light)
+	{
+		Light->SetSourceLength(150.0f);
+		Light->SetSourceRadius(18.0f);
+		Light->SetWorldRotation(TrackForward().Rotation());
+		if (StationLightIsm)
+		{
+			// Leuchte waagrecht, nur in Streckenrichtung gedreht; ohne Schatten (das Licht sitzt im Gehäuse)
+			StationLightIsm->AddInstance(FTransform(FRotator(0.0, TrackForward().Rotation().Yaw, 0.0),
+				Light->GetComponentLocation()), true);
+		}
+	}
+}
+
 UPointLightComponent* AGERailwayActor::AddPointLight(USceneComponent* Parent, const FVector& Location, float Lumen, float RadiusMeters,
 	const FLinearColor& Color, bool bShadows, float SourceRadius)
 {
@@ -426,8 +445,8 @@ void AGERailwayActor::BuildTrackAndTunnel()
 		{
 			if (bLoopZone)
 			{
-				AddPointLight(nullptr, TrackPoint(Xc, -3.0, 3.75), 2200.0f, 22.0f, FLinearColor(1.0f, 0.86f, 0.65f));
-				AddPointLight(nullptr, TrackPoint(Xc + 5.0, 3.0, 3.75), 2200.0f, 22.0f, FLinearColor(1.0f, 0.86f, 0.65f));
+				AddPointLight(nullptr, TrackPoint(Xc, -3.0, 3.75), 2200.0f, 22.0f, FLinearColor(1.0f, 0.86f, 0.65f), true, 15.0f);
+				AddPointLight(nullptr, TrackPoint(Xc + 5.0, 3.0, 3.75), 2200.0f, 22.0f, FLinearColor(1.0f, 0.86f, 0.65f), true, 15.0f);
 			}
 			else
 			{
@@ -1074,7 +1093,7 @@ void AGERailwayActor::BuildStations()
 		for (double U = -21.0; U < 34.0; U += 7.5)
 		{
 			const FVector Pos = GetActorLocation() + FVector(U * TrackForward().X, Lat, U * TrackForward().Z + 4.65) * CmPerM;
-			AddPointLight(nullptr, Pos, 4500.0f, 18.0f, FLinearColor(1.0f, 0.95f, 0.88f), FMath::IsNearlyEqual(Lat, -2.8), 12.0f);
+			MakeStripLight(AddPointLight(nullptr, Pos, 4500.0f, 18.0f, FLinearColor(1.0f, 0.95f, 0.88f), FMath::IsNearlyEqual(Lat, -2.8), 12.0f));
 		}
 	}
 	for (const double Lat : {0.0, -3.5})
@@ -1082,7 +1101,7 @@ void AGERailwayActor::BuildStations()
 		for (double U = -30.0; U < 23.0; U += 8.0)
 		{
 			const FVector Pos = TrackPoint(L + U, Lat, 7.6) - FVector(0.0, 0.0, 1.75 * CmPerM);
-			AddPointLight(nullptr, Pos, 5000.0f, 22.0f, FLinearColor(1.0f, 0.93f, 0.82f), FMath::IsNearlyZero(Lat), 12.0f);
+			MakeStripLight(AddPointLight(nullptr, Pos, 5000.0f, 22.0f, FLinearColor(1.0f, 0.93f, 0.82f), FMath::IsNearlyZero(Lat), 12.0f));
 		}
 	}
 

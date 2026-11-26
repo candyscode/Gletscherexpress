@@ -399,11 +399,11 @@ def build_berg_cavern():
     # Abschluss bergseitig (Maschinenraumwand) und Portal talseitig
     end = rows[-1]
     centre = T(u1, CAV_C[0], CAV_C[1])
-    for j in range(segs):
-        jn = (j + 1) % segs
-        # beidseitig: die Wand war einseitig falsch herum und damit unsichtbar (Blick ins Leere bzw. auf den Himmel)
-        b.face([end[j], end[jn], centre], "MI_Concrete")
-        b.face([end[jn], end[j], centre], "MI_Concrete")
+    # Stirnwand als eine ebene Fläche (gleiche Texturprojektion überall, kein Sternmuster), beidseitig sichtbar
+    end_pts = [Vector(v) for v in end]
+    b.face(end_pts, "MI_Concrete")
+    b.face(list(reversed(end_pts)), "MI_Concrete")
+    _ = centre
     start = rows[0]
     inner = [T(u0, *p) for p in circle(segs)]
     for j in range(segs):
@@ -508,6 +508,22 @@ def build_marker_light():
     return b.finish()
 
 
+def build_station_light():
+    """Lichtband der Bahnsteighallen: 1,6 m Aluprofil mit opalem Diffusor, an zwei Pendeln abgehängt.
+    Ursprung = Lichtpunkt (2 cm unter dem Diffusor), Längsachse X (Unreal dreht nur um die Hochachse)."""
+    b = gx.Builder("SM_StationLight")
+    length = 1.60
+    b.box((0.0, 0.0, 0.065), (length, 0.11, 0.07), "MI_BrushedAlu")            # Profil
+    b.box((0.0, 0.0, 0.026), (length - 0.04, 0.085, 0.012), "MI_LampTunnel")  # Diffusor (leuchtet)
+    for x in (-length / 2 - 0.004, length / 2 + 0.004):
+        b.box((x, 0.0, 0.06), (0.012, 0.115, 0.075), "MI_FrameBlack")         # Endkappen
+    for x in (-0.55, 0.55):
+        b.cylinder((x, 0.0, 0.10), (x, 0.0, 1.45), 0.006, "MI_GalvSteel", segs=8)  # Pendel
+        b.cylinder((x, 0.0, 1.43), (x, 0.0, 1.47), 0.035, "MI_GalvSteel", segs=12)  # Deckenrosette
+    b.cylinder((0.0, 0.03, 0.10), (0.0, 0.03, 1.45), 0.004, "MI_Cable", segs=6)   # Zuleitung
+    return b.finish()
+
+
 def main():
     gx.reset_scene()
     objs = {
@@ -528,6 +544,7 @@ def main():
         "escape": build_escape_sign(),
         "hm": build_hm_plate(),
         "marker": build_marker_light(),
+        "stlight": build_station_light(),
         "exit": build_berg_exit(),
     }
     for o in objs.values():

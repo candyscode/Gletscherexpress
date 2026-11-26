@@ -117,6 +117,7 @@ private:
 		const FVector& Location, const FRotator& Rotation, const FVector& Scale, bool bCollision);
 	UPointLightComponent* AddPointLight(USceneComponent* Parent, const FVector& Location, float Lumen, float RadiusMeters,
 		const FLinearColor& Color, bool bShadows = false, float SourceRadius = 5.0f);
+	void MakeStripLight(UPointLightComponent* Light);
 	void AddSign(const FVector& Location, const FRotator& Rotation, const FString& Text, float SizeCm, const FColor& Color);
 	void AddModule(UInstancedStaticMeshComponent* Ism, double X, double Lateral, double YawDeg, const FVector& Scale = FVector::OneVector,
 		double ExtraZ = 0.0);
@@ -249,6 +250,8 @@ private:
 	TObjectPtr<UInstancedStaticMeshComponent> HmPlateIsm;
 	UPROPERTY()
 	TObjectPtr<UInstancedStaticMeshComponent> MarkerIsm;
+	UPROPERTY()
+	TObjectPtr<UInstancedStaticMeshComponent> StationLightIsm;   // Lichtbänder Bahnsteighallen (Tal, Berg)
 	UPROPERTY()
 	TArray<TObjectPtr<UStaticMesh>> PersonMeshes;
 	UPROPERTY()
