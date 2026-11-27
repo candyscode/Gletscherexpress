@@ -317,6 +317,7 @@ private:
 	FVector ExitDoorCenter = FVector::ZeroVector;
 	FVector ExitDoorClosed[2];
 	float ExitDoorOpen = 0.0f;
+	bool bExitDoorWanted = false;
 	float OutsideBlend = -1.0f;
 	void UpdateOutside(float DeltaSeconds);
 	UPROPERTY()

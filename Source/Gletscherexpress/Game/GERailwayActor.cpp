@@ -97,7 +97,8 @@ const FVector HiddenScale(0.0001, 0.0001, 0.0001);
 const TCHAR* SoundNames[] = {TEXT("Rolling"), TEXT("Hum"), TEXT("Chime"), TEXT("DoorMotor"), TEXT("GateBeep"), TEXT("Brake"),
 	TEXT("Alarm"), TEXT("Click"), TEXT("Horn"), TEXT("Ann_Abfahrt"), TEXT("Ann_Berg"), TEXT("Ann_Tal"), TEXT("Ann_Tueren"),
 	TEXT("Ann_Stoerung"), TEXT("AmbTunnel"), TEXT("AmbCabin"), TEXT("SprechRuf"), TEXT("SprechNotruf"), TEXT("Sprech_Leitstand"),
-	TEXT("Sprech_Tal"), TEXT("Sprech_Notruf"), TEXT("ClickKey"), TEXT("ClickKnob")};
+	TEXT("Sprech_Tal"), TEXT("Sprech_Notruf"), TEXT("ClickKey"), TEXT("ClickKnob"), TEXT("DoorOpen"), TEXT("DoorClose"),
+	TEXT("CabDoorOpen"), TEXT("CabDoorClose"), TEXT("SlideDoor")};
 const FVector IntercomSpeaker(36.0, 73.0, 96.0); // Lautsprecher der Gegensprechstelle am Pult [cm]
 } // namespace GERailway
 
@@ -1550,6 +1551,14 @@ void AGERailwayActor::UpdateOutside(float DeltaSeconds)
 	const FVector Cam = PC->PlayerCameraManager->GetCameraLocation();
 	// Schiebetür: auf, wenn jemand näher als 3,5 m ist
 	const bool bNear = FVector::Dist(Cam, ExitDoorCenter) < 350.0;
+	if (bNear != bExitDoorWanted)
+	{
+		bExitDoorWanted = bNear;
+		if (TObjectPtr<USoundBase>* Snd = Sounds.Find(FName(TEXT("SlideDoor"))))
+		{
+			PlayAt(Snd->Get(), nullptr, ExitDoorCenter + FVector(0.0, 0.0, 120.0), 0.8f);
+		}
+	}
 	ExitDoorOpen = FMath::FInterpConstantTo(ExitDoorOpen, bNear ? 1.0f : 0.0f, DeltaSeconds, 1.0f / 1.6f);
 	const float Ease = static_cast<float>(SmoothStep(ExitDoorOpen));
 	for (int32 Side = 0; Side < ExitDoorLeaves.Num(); ++Side)
@@ -1998,14 +2007,22 @@ void AGERailwayActor::UpdateSound()
 			{
 			case gex::SimEvent::TuerenOeffnen:
 				PlayAt(S(TEXT("Chime")), Body, InTrain);
-				PlayAt(S(TEXT("DoorMotor")), Body, FVector(0.0, -110.0, 150.0), 0.7f);
+				for (const int32 K : {0, 2, 4, 6})        // jede zweite Tür mit eigenem Antrieb hörbar
+				{
+					const double U = DoorCenter(K, P.Compartments, P.TrainLength / P.Compartments);
+					PlayAt(S(TEXT("DoorOpen")), Body, FVector(U * TrackForward().X * CmPerM, -110.0, (U * TrackForward().Z + 2.2) * CmPerM), 0.55f);
+				}
 				break;
 			case gex::SimEvent::TuerenSchliessen:
 				if (Sim->GetSwitch(gex::CabSwitch::Lautsprecher) == 1)
 				{
 					PlayAt(S(TEXT("Ann_Abfahrt")), Body, InTrain);
 				}
-				PlayAt(S(TEXT("DoorMotor")), Body, FVector(0.0, -110.0, 150.0), 0.7f);
+				for (const int32 K : {0, 2, 4, 6})
+				{
+					const double U = DoorCenter(K, P.Compartments, P.TrainLength / P.Compartments);
+					PlayAt(S(TEXT("DoorClose")), Body, FVector(U * TrackForward().X * CmPerM, -110.0, (U * TrackForward().Z + 2.2) * CmPerM), 0.55f);
+				}
 				break;
 			case gex::SimEvent::Abfahrtssignal:
 				PlayAt(S(TEXT("Chime")), Body, InTrain);
@@ -2179,6 +2196,12 @@ bool AGERailwayActor::HandleCabDoorClick(const FHitResult& Hit)
 		return false;
 	}
 	Sim->ToggleCabDoor(I / 2, I % 2);
+	const gex::DoorState NewState = Sim->GetTrain(I / 2).CabDoor[I % 2];
+	const bool bOpening = NewState == gex::DoorState::Oeffnet || NewState == gex::DoorState::Offen;
+	if (TObjectPtr<USoundBase>* Snd = Sounds.Find(FName(bOpening ? TEXT("CabDoorOpen") : TEXT("CabDoorClose"))))
+	{
+		PlayAt(Snd->Get(), CabDoorLeaves[I], FVector(60.0, 0.0, 100.0), 0.9f);
+	}
 	UE_LOG(LogTemp, Log, TEXT("GECab: Klinke Fahrertür Zug %d Ende %d"), I / 2 + 1, I % 2);
 	return true;
 }

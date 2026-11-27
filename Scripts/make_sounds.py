@@ -15,7 +15,8 @@ random.seed(7)
 TARGET_RMS = {"Rolling": -20.0, "Hum": -21.0, "Chime": -19.0, "DoorMotor": -21.0, "GateBeep": -22.0,
               "Brake": -18.0, "Alarm": -19.0, "Click": -24.0, "Horn": -16.0,
               "AmbTunnel": -24.0, "AmbCabin": -27.0, "SprechRuf": -24.0, "SprechNotruf": -20.0,
-              "ClickKey": -22.0, "ClickKnob": -22.0}
+              "ClickKey": -22.0, "ClickKnob": -22.0, "DoorOpen": -21.0, "DoorClose": -21.0,
+              "CabDoorOpen": -22.0, "CabDoorClose": -20.0, "SlideDoor": -24.0}
 
 
 def fade_edges(x, fade_in=0.004, fade_out=0.012):
@@ -54,6 +55,89 @@ def lowpass(x, cutoff):
     return out
 
 
+def biquad(x, kind, f0, q=0.707):
+    """RBJ-Biquad: 'bp' (Bandpass, Spitze 1), 'hp', 'lp'."""
+    w = 2 * math.pi * f0 / RATE
+    al = math.sin(w) / (2 * q)
+    c = math.cos(w)
+    if kind == "bp":
+        b0, b1, b2 = al, 0.0, -al
+    elif kind == "hp":
+        b0, b1, b2 = (1 + c) / 2, -(1 + c), (1 + c) / 2
+    else:
+        b0, b1, b2 = (1 - c) / 2, 1 - c, (1 - c) / 2
+    a0, a1, a2 = 1 + al, -2 * c, 1 - al
+    b0, b1, b2, a1, a2 = b0 / a0, b1 / a0, b2 / a0, a1 / a0, a2 / a0
+    y, x1, x2, y1, y2 = [], 0.0, 0.0, 0.0, 0.0
+    for v in x:
+        o = b0 * v + b1 * x1 + b2 * x2 - a1 * y1 - a2 * y2
+        x2, x1, y2, y1 = x1, v, y1, o
+        y.append(o)
+    return y
+
+
+def reverb(x, mix=0.3, size=1.0, damp=0.35):
+    """Schroeder-Hall (4 Kämme + 2 Allpässe) – Tunnel-/Röhrenklang."""
+    n = len(x)
+    out = [0.0] * n
+    for d, g in ((1557, 0.84), (1617, 0.83), (1491, 0.82), (1422, 0.81)):
+        d = int(d * size)
+        buf = [0.0] * d
+        lp, k = 0.0, 0
+        for i in range(n):
+            yv = buf[k]
+            lp = yv * (1 - damp) + lp * damp
+            buf[k] = x[i] + lp * g
+            out[i] += yv * 0.25
+            k = (k + 1) % d
+    for d, g in ((556, 0.5), (225, 0.5)):
+        buf = [0.0] * d
+        k = 0
+        for i in range(n):
+            bv = buf[k]
+            yv = -out[i] * g + bv
+            buf[k] = out[i] + bv * g
+            out[i] = yv
+            k = (k + 1) % d
+    return [x[i] * (1 - mix) + out[i] * mix for i in range(n)]
+
+
+def mix_in(dst, src, t0, gain=1.0):
+    k0 = int(t0 * RATE)
+    for i, v in enumerate(src):
+        if 0 <= k0 + i < len(dst):
+            dst[k0 + i] += v * gain
+    return dst
+
+
+def ping(freq, dur, decay, partials=((1.0, 1.0), (2.32, 0.4), (4.1, 0.2))):
+    """Metallisch angeschlagener Körper (Seilrolle, Riegel): unharmonische Teiltöne."""
+    n = int(dur * RATE)
+    return [sum(a * math.sin(2 * math.pi * freq * r * i / RATE) * math.exp(-i / RATE / (decay / r ** 0.5))
+                for r, a in partials) for i in range(n)]
+
+
+def thud(dur, f0=60.0, decay=0.08):
+    n = int(dur * RATE)
+    nz = lowpass(lowpass(noise(n), 300.0), 300.0)
+    return [(math.sin(2 * math.pi * f0 * i / RATE) + 2.0 * nz[i]) * math.exp(-i / RATE / decay) for i in range(n)]
+
+
+def motor(dur, f_start, f_end, grain=0.35):
+    """Kleiner Getriebemotor (Türantrieb): Grundton + Oberwellen + Getrieberauschen, Ein-/Auslauf."""
+    n = int(dur * RATE)
+    nz = biquad(noise(n), "bp", 1400.0, 1.2)
+    out, ph = [], 0.0
+    for i in range(n):
+        t = i / RATE
+        f = f_start + (f_end - f_start) * min(1.0, t / dur)
+        ph += 2 * math.pi * f / RATE
+        env = min(1.0, t / 0.15) * min(1.0, (dur - t) / 0.2)
+        out.append(env * (0.5 * math.sin(ph) + 0.3 * math.sin(2 * ph) + 0.18 * math.sin(3 * ph)
+                          + 0.1 * math.sin(7 * ph) + grain * nz[i]))
+    return out
+
+
 def noise(n):
     return [random.uniform(-1.0, 1.0) for _ in range(n)]
 
@@ -70,18 +154,31 @@ def loop_seamless(x, fade=0.3):
 
 
 def rolling():
-    n = int(6.3 * RATE)
-    rumble = lowpass(lowpass(noise(n), 140.0), 140.0)
-    hiss = lowpass(noise(n), 2200.0)
+    """Fahrgeräusch im Zug (bei v_max; Unreal verstellt Tonhöhe/Lautstärke mit der Geschwindigkeit):
+    Rad-Schiene-Rumpeln, Seilrollen im Takt (Anschlag + Nachklingen), leises Schienensingen, Fahrtwind,
+    alles mit Röhrenhall."""
+    dur = 8.5
+    n = int(dur * RATE)
+    rumble = biquad(biquad(noise(n), "lp", 180.0), "lp", 180.0)
+    body = biquad(noise(n), "bp", 420.0, 0.8)
+    wind = biquad(biquad(noise(n), "hp", 500.0), "lp", 3500.0)
+    sing = biquad(noise(n), "bp", 2350.0, 18.0)
     out = []
     for i in range(n):
         t = i / RATE
-        thump = 0.0
-        ph = (t % 0.9) / 0.9        # Seilrollen/Schienenstöße
-        if ph < 0.06:
-            thump = math.sin(2 * math.pi * 55 * t) * (1.0 - ph / 0.06)
-        tone = 0.25 * math.sin(2 * math.pi * 92 * t) + 0.12 * math.sin(2 * math.pi * 184 * t)
-        out.append(2.2 * rumble[i] + 0.08 * hiss[i] + 0.6 * thump + tone * 0.5)
+        swell = 0.6 + 0.4 * math.sin(2 * math.pi * t / dur * 2 + 0.7) ** 2
+        out.append(2.4 * rumble[i] + 0.5 * body[i] + 0.10 * wind[i] + 0.9 * sing[i] * swell
+                   + 0.06 * math.sin(2 * math.pi * 105 * t) + 0.03 * math.sin(2 * math.pi * 210 * t))
+    # Seilrollen: alle ~0,85 s überfährt das Seil eine Rolle (Doppelanschlag Zug/Seil), leicht unregelmäßig
+    rnd = random.Random(11)
+    t0 = 0.2
+    while t0 < dur - 0.4:
+        f = rnd.uniform(560.0, 640.0)
+        mix_in(out, ping(f, 0.35, 0.09), t0, 0.35)
+        mix_in(out, thud(0.18, 70.0, 0.05), t0, 0.9)
+        mix_in(out, thud(0.12, 85.0, 0.04), t0 + 0.11, 0.5)
+        t0 += 0.85 + rnd.uniform(-0.05, 0.05)
+    out = reverb(out, mix=0.32, size=1.3, damp=0.45)
     return loop_seamless(out)
 
 
@@ -106,15 +203,16 @@ def tone(freq, dur, decay, harmonics=((1, 1.0), (2, 0.35), (3, 0.15), (4.2, 0.08
 
 
 def chime():
-    a = tone(784.0, 1.6, 0.55)
-    b = tone(659.3, 1.8, 0.6)
-    off = int(0.45 * RATE)
-    out = [0.0] * (off + len(b))
-    for i, v in enumerate(a):
-        out[i] += v
-    for i, v in enumerate(b):
-        out[off + i] += v
-    return out
+    """Zweiklang-Gong (G5 - E5) mit glockenartigen Teiltönen und Lautsprecherband."""
+    bell = ((1.0, 1.0, 1.0), (2.0, 0.45, 0.6), (2.76, 0.25, 0.35), (5.4, 0.1, 0.18), (8.9, 0.04, 0.1))
+    def strike(f, dur):
+        n = int(dur * RATE)
+        return [sum(a * math.sin(2 * math.pi * f * r * i / RATE) * math.exp(-i / RATE / (1.1 * d)) for r, a, d in bell)
+                * min(1.0, i / 60.0) for i in range(n)]
+    out = [0.0] * int(2.6 * RATE)
+    mix_in(out, strike(784.0, 2.0), 0.0)
+    mix_in(out, strike(659.3, 2.1), 0.5)
+    return biquad(biquad(out, "hp", 300.0), "lp", 5000.0)
 
 
 def door_motor():
@@ -129,6 +227,57 @@ def door_motor():
         if t > 1.75:
             thunk = math.sin(2 * math.pi * 70 * (t - 1.75)) * math.exp(-(t - 1.75) / 0.08) * 2.0
         out.append(env * (0.5 * nz[i] * 3 + 0.25 * whine) + thunk)
+    return out
+
+
+def door_open():
+    """Fahrgasttür öffnen: Entriegeln (Klack), Antrieb läuft hoch, weicher Endanschlag."""
+    out = [0.0] * int(2.4 * RATE)
+    mix_in(out, ping(1900.0, 0.08, 0.02, ((1.0, 1.0), (1.7, 0.6))), 0.0, 0.6)
+    mix_in(out, thud(0.1, 120.0, 0.03), 0.0, 0.8)
+    mix_in(out, motor(1.6, 140.0, 190.0), 0.12, 0.8)
+    mix_in(out, thud(0.25, 75.0, 0.07), 1.72, 1.1)
+    return out
+
+
+def door_close():
+    """Fahrgasttür schließen: Warntöne (3 x 2,6 kHz), Antrieb, Gummidichtung, Verriegeln."""
+    out = [0.0] * int(3.4 * RATE)
+    for k in range(3):
+        mix_in(out, [math.sin(2 * math.pi * 2600 * i / RATE) * min(1.0, i / 80.0) * min(1.0, (int(0.18 * RATE) - i) / 80.0)
+                     for i in range(int(0.18 * RATE))], k * 0.32, 0.55)
+    mix_in(out, motor(1.6, 190.0, 140.0), 1.0, 0.8)
+    mix_in(out, thud(0.3, 60.0, 0.09), 2.55, 1.4)                                   # Dichtung schlägt zu
+    mix_in(out, ping(2200.0, 0.08, 0.02, ((1.0, 1.0), (1.5, 0.5))), 2.75, 0.7)      # Verriegelung
+    return out
+
+
+def cab_door_open():
+    """Fahrertür öffnen: Klinke, Schloss, leises Scharnier."""
+    out = [0.0] * int(1.0 * RATE)
+    mix_in(out, ping(2600.0, 0.06, 0.015, ((1.0, 1.0), (1.9, 0.5))), 0.0, 0.7)
+    mix_in(out, ping(1500.0, 0.09, 0.02, ((1.0, 1.0), (2.3, 0.4))), 0.09, 0.9)
+    creak = biquad(noise(int(0.5 * RATE)), "bp", 900.0, 8.0)
+    mix_in(out, [v * math.sin(math.pi * i / len(creak)) for i, v in enumerate(creak)], 0.25, 0.6)
+    return out
+
+
+def cab_door_close():
+    """Fahrertür zuziehen: Schwung, Anschlag mit Dichtung, Schloss rastet ein."""
+    out = [0.0] * int(1.0 * RATE)
+    whoosh = biquad(noise(int(0.3 * RATE)), "lp", 700.0)
+    mix_in(out, [v * math.sin(math.pi * i / len(whoosh)) for i, v in enumerate(whoosh)], 0.0, 0.5)
+    mix_in(out, thud(0.35, 55.0, 0.1), 0.28, 1.6)
+    mix_in(out, ping(1800.0, 0.1, 0.025, ((1.0, 1.0), (2.1, 0.6))), 0.30, 0.8)
+    mix_in(out, ping(3000.0, 0.05, 0.012), 0.36, 0.5)
+    return out
+
+
+def slide_door():
+    """Automatische Glasschiebetür: Linearantrieb surrt, Zahnriemen, sanfter Halt."""
+    out = [0.0] * int(2.0 * RATE)
+    mix_in(out, motor(1.5, 95.0, 110.0, grain=0.6), 0.0, 0.6)
+    mix_in(out, thud(0.15, 90.0, 0.04), 1.45, 0.4)
     return out
 
 
@@ -153,14 +302,19 @@ def brake():
 
 
 def alarm():
-    # Zweiton-Signal mit stetiger Phase (kein Knacks beim Tonwechsel)
-    out, ph = [], 0.0
-    for k in range(8):
-        f = 960.0 if k % 2 == 0 else 770.0
-        for i in range(int(0.25 * RATE)):
-            ph += 2 * math.pi * f / RATE
-            out.append(0.7 * math.sin(ph) + 0.2 * math.sin(3 * ph))
-    return out
+    """Not-Halt-Hupe am Pult: Industriehupe (Rechteck ~ 420 Hz mit Membranresonanz), 0,45 s an / 0,15 s aus."""
+    out = []
+    for k in range(6):
+        n_on, n_off = int(0.45 * RATE), int(0.15 * RATE)
+        ph = 0.0
+        for i in range(n_on):
+            ph += 2 * math.pi * 420.0 / RATE
+            sq = math.tanh(3.0 * math.sin(ph))                     # weich begrenztes Rechteck
+            env = min(1.0, i / 200.0) * min(1.0, (n_on - i) / 300.0)
+            out.append(env * sq)
+        out += [0.0] * n_off
+    res = biquad(out, "bp", 2100.0, 3.0)                       # Membran/Trichter
+    return [0.55 * a + 0.9 * b for a, b in zip(biquad(out, "lp", 4000.0), res)]
 
 
 def click():
@@ -259,6 +413,11 @@ def main():
     write("Hum", hum(), loop=True)
     write("Chime", chime())
     write("DoorMotor", door_motor())
+    write("DoorOpen", door_open())
+    write("DoorClose", door_close())
+    write("CabDoorOpen", cab_door_open())
+    write("CabDoorClose", cab_door_close())
+    write("SlideDoor", slide_door())
     write("GateBeep", gate_beep())
     write("Brake", brake())
     write("Alarm", alarm())
