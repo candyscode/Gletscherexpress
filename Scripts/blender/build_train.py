@@ -55,7 +55,7 @@ def floor_of(k):
 
 
 CAB_FLOOR_UP = floor_of(N - 1)
-CAB_FLOOR_DN = (-HALF + CAB_LEN) * SA + FLOOR_OFF
+CAB_FLOOR_DN = floor_of(0)          # wie Abteil 1: Fahrertür und erste Fahrgasttür ebenerdig von einem Podest
 
 
 def floor_at(u):

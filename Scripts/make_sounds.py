@@ -12,7 +12,7 @@ random.seed(7)
 
 
 # Ziel-Lautheit (RMS in dBFS) je Ton, damit Alarm, Signale und Durchsagen zueinander passen
-TARGET_RMS = {"Rolling": -20.0, "Hum": -21.0, "Chime": -19.0, "DoorMotor": -21.0, "GateBeep": -22.0,
+TARGET_RMS = {"Rolling": -20.0, "Hum": -26.0, "Chime": -19.0, "DoorMotor": -21.0, "GateBeep": -22.0,
               "Brake": -18.0, "Alarm": -19.0, "Click": -24.0, "Horn": -16.0,
               "AmbTunnel": -24.0, "AmbCabin": -27.0, "SprechRuf": -24.0, "SprechNotruf": -20.0,
               "ClickKey": -22.0, "ClickKnob": -22.0, "DoorOpen": -21.0, "DoorClose": -21.0,
@@ -154,45 +154,42 @@ def loop_seamless(x, fade=0.3):
 
 
 def rolling():
-    """Fahrgeräusch im Zug (bei v_max; Unreal verstellt Tonhöhe/Lautstärke mit der Geschwindigkeit):
-    Rad-Schiene-Rumpeln, Seilrollen im Takt (Anschlag + Nachklingen), leises Schienensingen, Fahrtwind,
-    alles mit Röhrenhall."""
+    """Fahrgeräusch im Fahrstand (bei v_max; Unreal verstellt Tonhöhe/Lautstärke mit der Geschwindigkeit).
+    Bewusst ohne tonale Anteile (kein Klingeln beim Tonhöhenverstellen): tiefes Rad-Schiene-Rumpeln, breitbandiges
+    Seilrauschen, dumpfe Stöße der Seilrollen/Schienenstöße im Takt, Fahrtwind; dezenter Röhrenhall."""
     dur = 8.5
     n = int(dur * RATE)
-    rumble = biquad(biquad(noise(n), "lp", 180.0), "lp", 180.0)
-    body = biquad(noise(n), "bp", 420.0, 0.8)
-    wind = biquad(biquad(noise(n), "hp", 500.0), "lp", 3500.0)
-    sing = biquad(noise(n), "bp", 2350.0, 18.0)
+    rumble = biquad(biquad(noise(n), "lp", 140.0), "lp", 140.0)
+    mid = biquad(biquad(noise(n), "hp", 180.0), "lp", 900.0)
+    rope = biquad(biquad(noise(n), "hp", 300.0), "lp", 1600.0)
+    wind = biquad(biquad(noise(n), "hp", 600.0), "lp", 3000.0)
     out = []
     for i in range(n):
         t = i / RATE
-        swell = 0.6 + 0.4 * math.sin(2 * math.pi * t / dur * 2 + 0.7) ** 2
-        out.append(2.4 * rumble[i] + 0.5 * body[i] + 0.10 * wind[i] + 0.9 * sing[i] * swell
-                   + 0.06 * math.sin(2 * math.pi * 105 * t) + 0.03 * math.sin(2 * math.pi * 210 * t))
-    # Seilrollen: alle ~0,85 s überfährt das Seil eine Rolle (Doppelanschlag Zug/Seil), leicht unregelmäßig
+        sway = 1.0 + 0.18 * math.sin(2 * math.pi * 0.23 * t) + 0.1 * math.sin(2 * math.pi * 0.61 * t + 1.1)
+        rope_mod = 1.0 + 0.35 * math.sin(2 * math.pi * 1.18 * t) ** 2     # Seil schwingt im Rollentakt
+        out.append(3.0 * rumble[i] * sway + 0.55 * mid[i] + 0.22 * rope[i] * rope_mod + 0.07 * wind[i])
+    # Seilrollen/Schienenstöße: nur dumpfe, tiefe Stöße (kein Anschlagton)
     rnd = random.Random(11)
-    t0 = 0.2
+    t0 = 0.3
     while t0 < dur - 0.4:
-        f = rnd.uniform(560.0, 640.0)
-        mix_in(out, ping(f, 0.35, 0.09), t0, 0.35)
-        mix_in(out, thud(0.18, 70.0, 0.05), t0, 0.9)
-        mix_in(out, thud(0.12, 85.0, 0.04), t0 + 0.11, 0.5)
-        t0 += 0.85 + rnd.uniform(-0.05, 0.05)
-    out = reverb(out, mix=0.32, size=1.3, damp=0.45)
+        mix_in(out, biquad(thud(0.22, 55.0, 0.06), "lp", 260.0), t0, 1.1)
+        mix_in(out, biquad(thud(0.16, 65.0, 0.045), "lp", 260.0), t0 + 0.12, 0.6)
+        t0 += 0.85 + rnd.uniform(-0.04, 0.04)
+    out = reverb(out, mix=0.18, size=1.2, damp=0.6)
     return loop_seamless(out)
 
 
 def hum():
+    """Bordnetz/Lüfter des Fahrzeugs: leises Brummen (50/100 Hz) und Rauschen, keine hohen Töne
+    (die Tonhöhe folgt in Unreal der Geschwindigkeit - hohe Sinustöne klangen dabei wie Klingeln)."""
     n = int(4.3 * RATE)
-    nz = lowpass(noise(n), 400.0)
+    nz = biquad(biquad(noise(n), "lp", 350.0), "hp", 60.0)
     out = []
     for i in range(n):
         t = i / RATE
-        mod = 1.0 + 0.08 * math.sin(2 * math.pi * 0.7 * t)
-        v = (0.6 * math.sin(2 * math.pi * 50 * t) + 0.35 * math.sin(2 * math.pi * 100 * t)
-             + 0.2 * math.sin(2 * math.pi * 150 * t) + 0.12 * math.sin(2 * math.pi * 620 * t)
-             + 0.05 * math.sin(2 * math.pi * 1240 * t))
-        out.append(v * mod + 0.6 * nz[i])
+        v = 0.35 * math.sin(2 * math.pi * 50 * t) + 0.2 * math.sin(2 * math.pi * 100 * t)
+        out.append(0.4 * v + 1.2 * nz[i])
     return loop_seamless(out)
 
 

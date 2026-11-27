@@ -20,10 +20,11 @@ SEG = 10.0
 FLOOR_H = -0.35
 
 # Querschnitte (müssen zur Unreal-Seite passen, siehe GERailwayActor.cpp)
-BORED_C = (0.6, 1.3)
-BORED_R = 2.55
-CORR_C = (0.35, 1.6)
-CORR_R = 2.45
+# Lichtraum: Zug ±1,05 m breit, Dach 4,02 m (senkrecht ~3,85 m) über der Schiene -> Röhre mit ≥ 0,3 m Abstand
+BORED_C = (0.55, 1.55)
+BORED_R = 2.95
+CORR_C = (0.5, 1.7)
+CORR_R = 2.85
 LOOP_C = (0.0, 2.0)
 LOOP_AB = (4.6, 3.4)
 
@@ -74,8 +75,8 @@ def build_bored():
     b.track_box(-SEG / 2, SEG / 2, -1.9, 2.6, FLOOR_H - 0.3, FLOOR_H, "MI_TrackBed")
     # Feuerlöschleitung links unten, Kabel rechts, Lampe rechts oben
     b.cylinder(T(-SEG / 2, -1.55, 0.35), T(SEG / 2, -1.55, 0.35), 0.07, "MI_GalvSteel", segs=10, caps=False)
-    cables(b, -SEG / 2, SEG / 2, 2.95, 1.45)
-    lamp(b, 0.0, 1.95, 3.2)
+    cables(b, -SEG / 2, SEG / 2, 3.3, 1.45)
+    lamp(b, 0.0, 2.3, 3.6)
     return b.finish()
 
 
@@ -96,7 +97,7 @@ def build_corrugated():
         b.grid(rows_r, lambda i, j: "MI_GalvSteel")
     b.cylinder(T(-SEG / 2, yl + 0.5, 1.05), T(SEG / 2, yl + 0.5, 1.05), 0.07, "MI_GalvSteel", segs=10, caps=False)
     cables(b, -SEG / 2, SEG / 2, yr - 0.12, 1.2)
-    lamp(b, 0.0, 1.6, 3.55)
+    lamp(b, 0.0, 2.0, 3.9)
     return b.finish()
 
 
@@ -207,6 +208,127 @@ def build_platform_flight():
     return b.finish()
 
 
+# Zuggeometrie (wie build_train.py) für ebenerdige Podeste vor den Türen
+TRAIN_HALF, TRAIN_N, TRAIN_FLOOR_OFF = 14.5, 8, 0.75
+TRAIN_CL = 2 * TRAIN_HALF / TRAIN_N
+STRIP = 1.3                  # Podest-Streifen an der Bahnsteigkante (Rest der Breite = Gehtreppe)
+
+
+def train_floor(k):
+    return (-TRAIN_HALF + (k + 1) * TRAIN_CL) * SA + TRAIN_FLOOR_OFF
+
+
+def train_door(k):
+    c = -TRAIN_HALF + (k + 0.5) * TRAIN_CL
+    return c + 1.10 if k == 0 else (c - 1.10 if k == TRAIN_N - 1 else c)
+
+
+def platform_landings():
+    """Podeste (u0, u1, Höhe) vor den Türen; unten Fahrertür + Tür 1, oben Tür 8 + Fahrertür gemeinsam."""
+    out = [(-13.40, -10.95, train_floor(0))]
+    for k in range(1, TRAIN_N - 1):
+        c = train_door(k)
+        out.append((c - 0.75, c + 0.75, train_floor(k)))
+    out.append((10.95, 13.40, train_floor(TRAIN_N - 1)))
+    return out
+
+
+def build_platform(name, u_start, u_end):
+    """Bahnsteigtreppe einer Station (Ursprung Haltepunkt, y = 0 an der Bahnsteigkante, Breite FLIGHT_W).
+    Gehtreppe mit gleichmäßigen Stufen (Auftritt 0,56 m, Steigung 0,17 m - gut mit Skischuhen); an der Kante ein
+    1,3 m tiefer Streifen mit ebenen Podesten genau auf Höhe der Tür- bzw. Fahrstandsböden; wo der Sprung zur
+    nächsten Stufe zu hoch wäre, eine Zwischenstufe."""
+    b = gx.Builder(name)
+    going_u = SEG / 17
+    n = int(round((u_end - u_start) / going_u))
+    steps = []
+    for i in range(n):
+        ua = u_start + i * going_u
+        steps.append((ua * CA, (ua + going_u) * CA, (ua + going_u / 2) * SA + STEP_ABOVE_RAIL))
+
+    def put(seg, y0, y1, mark):
+        xa, xb, z = seg
+        b.box(((xa + xb) / 2, (y0 + y1) / 2, z - 1.6), (xb - xa + 0.002, y1 - y0, 3.2), "MI_ConcreteSteps")
+        if mark:
+            b.box((xa + 0.05, min(y1, 0.4) / 2, z + 0.004), (0.10, min(y1, 0.4), 0.012), "MI_YellowMark")
+
+    # Gehtreppe (Hauptbreite)
+    for seg in steps:
+        put(seg, STRIP, FLIGHT_W, False)
+    # Kantenstreifen: Stufen, durch Podeste ersetzt
+    strip = list(steps)
+    for (la, lb, zl) in platform_landings():
+        xa, xb = la * CA, lb * CA
+        if xb < steps[0][0] or xa > steps[-1][1]:
+            continue
+        new = []
+        for (sa_, sb_, z) in strip:
+            if sb_ <= xa or sa_ >= xb:
+                new.append((sa_, sb_, z))
+                continue
+            if sa_ < xa:
+                new.append((sa_, xa, z))
+            if sb_ > xb:
+                new.append((xb, sb_, z))
+        new.append((xa, xb, zl))
+        strip = sorted(new)
+    # Zwischenstufen an den Podestenden, wo der Höhensprung > 0,22 m ist
+    final = []
+    for i, seg in enumerate(strip):
+        final.append(list(seg))
+    for i in range(len(final) - 1):
+        a_, c_ = final[i], final[i + 1]
+        dz = c_[2] - a_[2]
+        if abs(dz) > 0.22:
+            # kürzere Seite (Nicht-Podest) um 0,38 m kürzen und Zwischenstufe einfügen
+            if (a_[1] - a_[0]) > (c_[1] - c_[0]):
+                cut = min(0.38, (a_[1] - a_[0]) * 0.5)
+                mid = [a_[1] - cut, a_[1], a_[2] + dz / 2]
+                a_[1] -= cut
+            else:
+                cut = min(0.38, (c_[1] - c_[0]) * 0.5)
+                mid = [c_[0], c_[0] + cut, a_[2] + dz / 2]
+                c_[0] += cut
+            final.append(mid)
+    final.sort()
+    prev_z = None
+    for seg in final:
+        put(tuple(seg), 0.0, STRIP, prev_z is None or seg[2] > prev_z + 0.01)
+        prev_z = seg[2]
+    # Gelbe Kantenlinie an der Bahnsteigkante entlang der Podeste
+    for (la, lb, zl) in platform_landings():
+        if lb * CA < steps[0][0] or la * CA > steps[-1][1]:
+            continue
+        b.box(((la + lb) / 2 * CA, 0.06, zl + 0.004), ((lb - la) * CA, 0.12, 0.012), "MI_YellowMark")
+    # Handlauf in Bahnsteigmitte
+    ya = 3.6
+    a = Vector((u_start * CA, ya, u_start * SA + STEP_ABOVE_RAIL + 1.0))
+    c = Vector((u_end * CA, ya, u_end * SA + STEP_ABOVE_RAIL + 1.0))
+    b.cylinder(a, c, 0.025, "MI_Stainless", segs=10, caps=False)
+    for i in range(0, n, 4):
+        xa, xb, z = steps[i]
+        b.cylinder(((xa + xb) / 2, ya, z), ((xa + xb) / 2, ya, z + 1.0), 0.022, "MI_Stainless", segs=8)
+    return b.finish()
+
+
+def build_service_gate():
+    """Tor im Zaun zur Maschinenhalle (1,0 m, Rohrrahmen mit Gitterfüllung, Hinweisschild). Ursprung = Scharnier
+    unten, Flügel entlang +X (Unreal dreht um Z)."""
+    b = gx.Builder("SM_ServiceGate")
+    w, h = 1.0, 1.1
+    for (p0, p1) in (((0.02, 0, 0.05), (0.02, 0, h)), ((w - 0.02, 0, 0.05), (w - 0.02, 0, h)),
+                     ((0.02, 0, h), (w - 0.02, 0, h)), ((0.02, 0, 0.08), (w - 0.02, 0, 0.08)),
+                     ((0.02, 0, 0.6), (w - 0.02, 0, 0.6))):
+        b.cylinder(p0, p1, 0.022, "MI_GalvSteel", segs=10)
+    x = 0.12
+    while x < w - 0.08:
+        b.cylinder((x, 0, 0.08), (x, 0, h), 0.008, "MI_GalvSteel", segs=6)
+        x += 0.1
+    b.box((w / 2, -0.015, 0.85), (0.34, 0.006, 0.22), "MI_YellowMark")              # "Kein Zutritt"
+    b.box((w - 0.06, -0.04, 0.95), (0.03, 0.06, 0.12), "MI_KnobBlack")             # Griff
+    return b.finish()
+
+
 def build_gate():
     """Bahnsteigsperre: grauer Sockel mit weißem Antriebskopf (zur Gleisseite), LED-Kopf separat."""
     b = gx.Builder("SM_GatePedestal")
@@ -303,7 +425,7 @@ def circle(n, scale=1.0):
              BORED_C[1] + BORED_R * scale * math.sin(2 * math.pi * j / n)) for j in range(n)]
 
 
-TAL_U0, TAL_U1 = -24.0, 36.0
+TAL_U0, TAL_U1 = -24.0, 20.0        # Talhalle endet kurz über dem Zug (Zug ±14,5 m), dann Maschinenhalle
 HALL_L, HALL_R = -3.6, 8.2
 HALL_H = 6.6
 
@@ -336,7 +458,7 @@ def build_tal_hall():
     zo = STEP_ABOVE_RAIL
     sheared(b, u0 - 0.4, u0, HALL_L - 0.3, HALL_R + 0.3, -3.5, zo, "MI_Plaster")
     sheared(b, u0 - 0.4, u0, HALL_L - 0.3, HALL_R + 0.3, zo + 3.12, HALL_H + 0.4, "MI_Plaster")
-    for ya, yb in ((HALL_L - 0.3, -3.3), (-1.5, 1.45), (8.1, HALL_R + 0.3)):
+    for ya, yb in ((HALL_L - 0.3, 1.45), (8.1, HALL_R + 0.3)):
         sheared(b, u0 - 0.4, u0, ya, yb, zo, zo + 3.12, "MI_Plaster")
     # Säulen
     u = -18.0
@@ -350,7 +472,7 @@ def build_tal_hall():
     return b.finish()
 
 
-MH_U0, MH_U1 = TAL_U1, 50.0          # Maschinenhalle zwischen Talstation und Tunnelportal (Unreal: MachineHallEnd)
+MH_U0, MH_U1 = TAL_U1, 40.0          # Maschinenhalle zwischen Talstation und Tunnelportal (Unreal: MachineHallEnd)
 
 
 def build_machine_hall():
@@ -408,6 +530,18 @@ def build_machine_hall():
             b.cylinder((xp, y, zf), (xp, y, zf + 1.07), 0.024, "MI_GalvSteel", segs=8)
             xp += 1.5
         b.box(((xa + xb) / 2, y, zf + 0.06), (xb - xa, 0.02, 0.12), "MI_YellowMark")   # Bordbrett
+    # Quer-Zaun Bahnsteig -> Maschinenhalle (kein Zutritt für Fahrgäste), Toröffnung Y 6,3..7,3 (Tor setzt Unreal)
+    def cross_rail(ya, yb):
+        for zr in (zf + 1.05, zf + 0.55):
+            b.cylinder((x0 + 0.08, ya, zr), (x0 + 0.08, yb, zr), 0.022, "MI_GalvSteel", segs=8, caps=False)
+        yy = ya
+        while yy <= yb + 1e-3:
+            b.cylinder((x0 + 0.08, yy, zf), (x0 + 0.08, yy, zf + 1.07), 0.024, "MI_GalvSteel", segs=8)
+            yy += 1.2
+        b.box((x0 + 0.08, (ya + yb) / 2, zf + 0.06), (0.02, yb - ya, 0.12), "MI_YellowMark")
+    cross_rail(1.45, 6.28)
+    cross_rail(7.32, yr - 0.05)
+    cross_rail(yl + 0.05, -1.45)
     rail_line(x0 + 0.05, x1 - 1.2, -1.55)
     rail_line(x0 + 0.05, (zf - 0.35) / SA * CA, 1.55)
     # Ausstattung an der Bahnsteigseite (Fotos): Stahlschränke, Elektrokästen, Steigleiter, Rolltor
@@ -597,7 +731,8 @@ def build_berg_exit():
 # ---------------------------------------------------------------------------
 TAL_ENTR_D = 26.0          # Tiefe Eingangsgebäude talwärts ab Stirnwand der Talhalle [m]
 TAL_ENTR_Y = (-4.2, 14.0)  # Breite (Blender-Y)
-TAL_GATES_Y = (1.9, 2.7, 3.5, 4.3, 5.1)   # Spurmitten der Zutrittsschranken
+TAL_SPLIT = 4.1            # Trennwand Ausgangsgang | Zugang (Blender-Y)
+TAL_GATES_Y = (5.6, 6.4, 7.2, 8.0, 8.8)   # Spurmitten der Zutrittsschranken
 TAL_GATE_X = 9.5           # Schrankenlinie ab Stirnwand talwärts
 
 
@@ -634,32 +769,44 @@ def build_tal_entrance():
     bx(xe, x0 - 0.4, yl, yl + 0.02, zb, zb + 1.2, "MI_Wood")                    # Holzsockel innen
     bx(xe, x0 - 0.4, yr - 0.02, yr, zb, zb + 1.2, "MI_Wood")
     fx = xe - 0.3
-    # Windfang: Glaswand mit zweiter Schiebetür (immer offen) 3 m hinter dem Eingang
+    # Grundriss (Blender-Y): Ausgangsgang Y yl..TAL_SPLIT (Ankommende: Bahnsteig -> Ausgangstür -> Gang -> eigene
+    # Außentür), rechts davon der Zugang (Eingang -> Kassenhalle/Schlange -> Schranken -> Warteraum -> Bahnsteig).
+    ys = TAL_SPLIT
+    # Trennwand Glas über die ganze Länge (Windfang bis Glasfront), Pfosten alle 1,5 m
+    bx(xe, x0 - 0.45, ys - 0.03, ys + 0.03, zb, zb + 2.8, "MI_TrainGlass")
+    bx(xe, x0 - 0.45, ys - 0.05, ys + 0.05, zb + 2.8, zb + 2.9, "MI_FrameBlack")
+    x = xe
+    while x < x0 - 0.5:
+        bx(x, x + 0.06, ys - 0.05, ys + 0.05, zb, zb + 2.9, "MI_FrameBlack")
+        x += 1.5
+    bx(xe, x0 - 0.45, ys - 0.05, ys + 0.05, zb + 2.9, zc - 0.25, "MI_WhitePaint")
+    # Windfang: Glaswand 3 m hinter der Fassade, Durchgänge für Eingang (Y 5..8) und Ausgang (Y 0..3,4)
     xw = xe + 3.0
-    for ya, yb_ in ((yl, 3.6), (8.0, yr)):
+    for ya, yb_ in ((yl, 0.0), (3.4, ys), (ys, 5.0), (8.0, yr)):
         bx(xw - 0.03, xw + 0.03, ya, yb_, zb, zb + 2.8, "MI_TrainGlass")
         bx(xw - 0.05, xw + 0.05, ya, yb_, zb + 2.8, zb + 2.9, "MI_FrameBlack")
     bx(xw - 0.05, xw + 0.05, yl, yr, zb + 2.9, zc - 0.25, "MI_WhitePaint")
-    bx(xe + 0.3, xe + 2.6, 4.2, 7.4, zb, zb + 0.012, "MI_Rubber")               # Schmutzfangmatte
+    bx(xe + 0.3, xe + 2.6, 4.6, 7.8, zb, zb + 0.012, "MI_Rubber")               # Schmutzfangmatten
+    bx(xe + 0.3, xe + 2.6, 0.0, 3.2, zb, zb + 0.012, "MI_Rubber")
 
-    # Kassenhalle: Kasse an der Gegenseite (Blender-Y yl), Preistafel, Schild KASSA (Text in Unreal)
+    # Kasse an der rechten Außenwand (Y yr), Preistafel darüber, Schild KASSA (Text in Unreal)
     kx0, kx1 = xw + 1.5, xw + 8.5
-    bx(kx0, kx1, yl, yl + 0.9, zb, zb + 1.1, "MI_Wood")                         # Theke
-    bx(kx0, kx1, yl + 0.85, yl + 0.95, zb + 1.1, zb + 1.14, "MI_Stainless")
-    bx(kx0, kx1, yl + 0.7, yl + 0.74, zb + 1.14, zb + 2.4, "MI_TrainGlass")     # Glasschutz
+    bx(kx0, kx1, yr - 0.9, yr, zb, zb + 1.1, "MI_Wood")                         # Theke
+    bx(kx0, kx1, yr - 0.95, yr - 0.85, zb + 1.1, zb + 1.14, "MI_Stainless")
+    bx(kx0, kx1, yr - 0.74, yr - 0.7, zb + 1.14, zb + 2.4, "MI_TrainGlass")     # Glasschutz
     for k in range(4):
         xk = kx0 + 0.9 + k * 1.7
-        bx(xk - 0.35, xk + 0.35, yl + 0.68, yl + 0.76, zb + 1.14, zb + 1.30, "MI_FrameBlack")   # Durchreiche
-        bx(xk - 0.18, xk + 0.18, yl + 0.35, yl + 0.40, zb + 1.2, zb + 1.45, "MI_FrameBlack")    # Bildschirm
-        bx(xk - 0.16, xk + 0.16, yl + 0.405, yl + 0.41, zb + 1.22, zb + 1.43, "MI_Screen")
-        b.cylinder((xk + 0.3, yl + 0.86, zb + 1.14), (xk + 0.3, yl + 0.86, zb + 1.2), 0.05, "MI_KnobBlack", segs=14)  # Kartenterminal
-    bx(kx0, kx1, yl + 0.02, yl + 0.06, zb + 2.5, zb + 3.6, "MI_PanelDark")       # Preistafel
+        bx(xk - 0.35, xk + 0.35, yr - 0.76, yr - 0.68, zb + 1.14, zb + 1.30, "MI_FrameBlack")   # Durchreiche
+        bx(xk - 0.18, xk + 0.18, yr - 0.40, yr - 0.35, zb + 1.2, zb + 1.45, "MI_FrameBlack")    # Bildschirm
+        bx(xk - 0.16, xk + 0.16, yr - 0.41, yr - 0.405, zb + 1.22, zb + 1.43, "MI_Screen")
+        b.cylinder((xk + 0.3, yr - 0.86, zb + 1.14), (xk + 0.3, yr - 0.86, zb + 1.2), 0.05, "MI_KnobBlack", segs=14)
+    bx(kx0, kx1, yr - 0.06, yr - 0.02, zb + 2.5, zb + 3.6, "MI_PanelDark")       # Preistafel
     for k in range(6):
-        bx(kx0 + 0.3, kx1 - 0.3, yl + 0.065, yl + 0.07, zb + 3.4 - k * 0.15, zb + 3.43 - k * 0.15, "MI_LegendWhite")
+        bx(kx0 + 0.3, kx1 - 0.3, yr - 0.07, yr - 0.065, zb + 3.4 - k * 0.15, zb + 3.43 - k * 0.15, "MI_LegendWhite")
 
-    # Warteschlange: Pfosten mit Absperrband im Zickzack (4 Gassen)
-    rows = (1.6, 2.9, 4.2, 5.5, 6.8)
-    qx0, qx1 = xg - 7.0, xg - 1.2
+    # Warteschlange (Zickzack, 4 Gassen) zwischen Kasse und Schranken
+    rows = (ys + 0.7, ys + 2.0, ys + 3.3, ys + 4.6, ys + 5.9)
+    qx0 = xg - 7.0
     for r, yq in enumerate(rows):
         posts = [qx0 + k * 1.45 for k in range(5)]
         for xp in posts:
@@ -669,7 +816,7 @@ def build_tal_entrance():
         a_, e_ = (posts[0], posts[-1]) if r in (0, len(rows) - 1) else ((posts[1], posts[-1]) if r % 2 else (posts[0], posts[-2]))
         bx(a_, e_, yq - 0.004, yq + 0.004, zb + 0.9, zb + 0.95, "MI_RedPaint")
 
-    # Zutrittsschranken (Gehäuse; Flügel = SM_TurnstileFlap in Unreal) und Glasbrüstung dazwischen
+    # Zutrittsschranken (Gehäuse; Flügel in Unreal) und Glasbrüstung bis zu den Wänden
     for yc in TAL_GATES_Y + (TAL_GATES_Y[-1] + 0.8,):
         yk = yc - 0.4
         bx(xg - 0.6, xg + 0.6, yk - 0.13, yk + 0.13, zb, zb + 1.0, "MI_Stainless")
@@ -677,7 +824,7 @@ def build_tal_entrance():
         bx(xg - 0.5, xg - 0.2, yk - 0.06, yk + 0.06, zb + 1.04, zb + 1.07, "MI_KnobBlack")          # Kartenleser
         bx(xg - 0.48, xg - 0.22, yk - 0.05, yk + 0.05, zb + 1.07, zb + 1.072, "MI_LedGreen")
         bx(xg - 0.605, xg - 0.6, yk - 0.06, yk + 0.06, zb + 0.75, zb + 0.9, "MI_LedGreen")          # Pfeil
-    for ya, yb_ in ((yl, TAL_GATES_Y[0] - 0.53), (TAL_GATES_Y[-1] + 0.53, yr)):
+    for ya, yb_ in ((ys + 0.05, TAL_GATES_Y[0] - 0.53), (TAL_GATES_Y[-1] + 0.53, yr)):
         bx(xg - 0.02, xg + 0.02, ya, yb_, zb, zb + 1.1, "MI_TrainGlass")
         bx(xg - 0.03, xg + 0.03, ya, yb_, zb + 1.1, zb + 1.14, "MI_Stainless")
         yy = ya
@@ -685,26 +832,25 @@ def build_tal_entrance():
             bx(xg - 0.03, xg + 0.03, yy, yy + 0.05, zb, zb + 1.14, "MI_Stainless")
             yy += 1.2
 
-    # Warteraum: Bänke, Infobildschirm; Trennung zum Ausgangsgang (Gegenseite) als Glaswand
+    # Warteraum: Bänke an der rechten Wand, Infobildschirm
     for xbch in (xg + 2.0, xg + 5.0):
         bx(xbch - 1.0, xbch + 1.0, yr - 0.55, yr - 0.1, zb + 0.44, zb + 0.48, "MI_Wood")
         for xl in (xbch - 0.8, xbch + 0.8):
             bx(xl - 0.03, xl + 0.03, yr - 0.5, yr - 0.15, zb, zb + 0.44, "MI_GalvSteel")
     bx(xg + 3.0, xg + 4.6, yr - 0.08, yr - 0.02, zb + 1.8, zb + 2.7, "MI_FrameBlack")
     bx(xg + 3.05, xg + 4.55, yr - 0.085, yr - 0.08, zb + 1.85, zb + 2.65, "MI_Screen")
-    bx(xg, x0 - 0.45, -1.0, -0.94, zb, zb + 2.8, "MI_TrainGlass")
-    bx(xg, x0 - 0.45, -1.02, -0.92, zb + 2.8, zb + 2.9, "MI_FrameBlack")
-    # Ausgang Gegenseite: Einweg-Drehkreuz an der Schrankenlinie (fest), Gang zur Kassenhalle
-    bx(xg - 0.05, xg + 0.05, yl, -1.0, zb + 2.2, zc - 0.25, "MI_WhitePaint")
-    # Glasfront zum Bahnsteig (Schiebetür Mitte Y 4,8 setzt Unreal), Rahmen, feste Felder
+    # Ausgangsgang: Sitzbank, Bodenleitlinie
+    bx(xg - 4.0, xg - 2.0, yl + 0.1, yl + 0.55, zb + 0.44, zb + 0.48, "MI_Wood")
+    bx(xe + 3.2, x0 - 0.6, 1.6, 1.7, zb, zb + 0.004, "MI_YellowMark")
+
+    # Glasfront zum Bahnsteig: Ausgangstür (Y 1,8..3,5, 1 Flügel) und Zugangstür (Y 4,55..8,05, 2 Flügel) in Unreal
     xf = x0 - 0.45
-    for ya, yb_ in ((1.45, 3.05), (6.55, 8.1)):
-        bx(xf - 0.015, xf + 0.015, ya, yb_, zb, zb + 3.1, "MI_TrainGlass")
-    for yy in (1.45, 3.05, 6.55, 8.1):
+    for ya, yb_ in ((1.45, 1.8), (3.5, 4.55)):
+        bx(xf - 0.015, xf + 0.015, ya, yb_, zb, zb + 2.75, "MI_TrainGlass")
+    for yy in (1.45, 1.8, 3.5, 4.55, 8.05):
         bx(xf - 0.05, xf + 0.05, yy - 0.05, yy + 0.05, zb, zb + 3.12, "MI_FrameBlack")
     bx(xf - 0.06, xf + 0.06, 1.4, 8.15, zb + 2.75, zb + 2.85, "MI_FrameBlack")
     bx(xf - 0.06, xf + 0.06, 1.4, 8.15, zb + 2.85, zb + 3.12, "MI_TrainGlass")
-    bx(xf - 0.05, xf + 0.05, -3.35, -1.45, zb + 2.75, zb + 3.12, "MI_FrameBlack")     # Ausgangstür-Sturz
     # Deckenleuchten (Paneele; Licht setzt Unreal)
     for xl in (xe + 6.0, xe + 11.0, xe + 16.0, xe + 21.0):
         for yl_ in (0.0, 5.0, 10.0):
@@ -725,11 +871,15 @@ def build_tal_outside():
     def bx(xa, xb, ya, yb, za, zb_, mat):
         b.box(((xa + xb) / 2, (ya + yb) / 2, (za + zb_) / 2), (abs(xb - xa), abs(yb - ya), abs(zb_ - za)), mat)
 
-    # Fassade zum Parkplatz: Sichtbeton mit Eingang (Schiebetür, Y 4..7,6) und Fensterband
+    # Fassade zum Parkplatz: Sichtbeton, Eingang (Y 4,4..8,0) und Ausgang (Y -0,2..3,4) mit Schiebetüren, Fensterband
     fx = xe - 0.3
-    bx(fx, xe, yl - 0.3, 4.0, zb - 0.3, zc + 0.35, "MI_Concrete")
-    bx(fx, xe, 7.6, 8.3, zb - 0.3, zc + 0.35, "MI_Concrete")
-    bx(fx, xe, 4.0, 7.6, zb + 2.75, zc + 0.35, "MI_Concrete")
+    for ya, yb_ in ((yl - 0.3, -0.2), (3.4, 4.4), (8.0, 8.3)):
+        bx(fx, xe, ya, yb_, zb - 0.3, zc + 0.35, "MI_Concrete")
+    for ya, yb_ in ((-0.2, 3.4), (4.4, 8.0)):
+        bx(fx, xe, ya, yb_, zb + 2.75, zc + 0.35, "MI_Concrete")
+        for yy in (ya, yb_):
+            bx(fx - 0.04, xe + 0.04, yy - 0.06, yy + 0.06, zb, zb + 2.75, "MI_FrameBlack")
+        bx(fx - 0.04, xe + 0.04, ya, yb_, zb + 2.65, zb + 2.75, "MI_FrameBlack")
     bx(fx, xe, 8.3, yr + 0.3, zb - 0.3, zb + 0.8, "MI_Concrete")
     bx(fx, xe, 8.3, yr + 0.3, zb + 3.6, zc + 0.35, "MI_Concrete")
     y = 8.3
@@ -737,11 +887,8 @@ def build_tal_outside():
         bx(fx - 0.02, xe + 0.02, y, y + 0.08, zb + 0.8, zb + 3.6, "MI_FrameBlack")
         bx(fx + 0.12, fx + 0.16, y + 0.08, min(y + 1.40, yr + 0.3), zb + 0.8, zb + 3.6, "MI_TrainGlass")
         y += 1.48
-    for yy in (4.0, 7.6):
-        bx(fx - 0.04, xe + 0.04, yy - 0.06, yy + 0.06, zb, zb + 2.75, "MI_FrameBlack")
-    bx(fx - 0.04, xe + 0.04, 4.0, 7.6, zb + 2.65, zb + 2.75, "MI_FrameBlack")
-    bx(fx - 3.2, fx, 2.5, 9.1, zb + 3.0, zb + 3.25, "MI_FrameBlack")            # Vordach
-    bx(fx - 3.1, fx, 2.6, 9.0, zb + 2.98, zb + 3.0, "MI_LedPanel")
+    bx(fx - 3.2, fx, -1.0, 9.1, zb + 3.0, zb + 3.25, "MI_FrameBlack")           # Vordach über beiden Türen
+    bx(fx - 3.1, fx, -0.9, 9.0, zb + 2.98, zb + 3.0, "MI_LedPanel")
     bx(fx - 0.05, fx, 2.0, 11.0, zb + 3.5, zb + 4.4, "MI_PanelDark")            # Schildträger (Text setzt Unreal)
     # Außenhaut Seitenwände und Dach (5 cm vor dem Rohbau)
     bx(xe - 0.3, x0, yl - 0.36, yl - 0.31, zb - 2.0, zc + 0.5, "MI_Concrete")
@@ -766,6 +913,35 @@ def build_tal_outside():
     for ya, yb_ in ((py0, py0 + 3.0), (py1 - 3.0, py1)):                                  # Schneewälle
         b.box(((px0 + px1) / 2, (ya + yb_) / 2, zb + 0.3), (px1 - px0, yb_ - ya, 1.0), "MI_SnowPile")
     b.box((px0 + 1.5, (py0 + py1) / 2, zb + 0.3), (3.0, py1 - py0, 1.0), "MI_SnowPile")
+    return b.finish()
+
+
+def build_tal_shell():
+    """Außenhülle von Talhalle und Maschinenhalle (Lärchenschalung, dunkles Blechdach). Vom Parkplatz sieht man so
+    ein Stationsgebäude, das bergwärts bis zum Tunnelportal ansteigt, statt der Röhre. Eigenes Mesh (Sonnenkanal)."""
+    b = gx.Builder("SM_TalShell")
+    u0, u1 = TAL_U0, TAL_U1
+    # Talhalle: geneigte Außenwände und Dach (gescherte Quader, z über der Schiene)
+    sheared(b, u0, u1, HALL_L - 0.38, HALL_L - 0.32, -3.0, HALL_H + 0.5, "MI_Wood")
+    sheared(b, u0, u1, HALL_R + 0.32, HALL_R + 0.38, -3.0, HALL_H + 0.5, "MI_Wood")
+    sheared(b, u0 - 0.6, u1, HALL_L - 0.9, HALL_R + 0.9, HALL_H + 0.45, HALL_H + 0.62, "MI_TrainRoof")
+    u = u0 + 0.5
+    while u < u1:                                                    # Stehfalz-Rippen
+        sheared(b, u, u + 0.04, HALL_L - 0.9, HALL_R + 0.9, HALL_H + 0.62, HALL_H + 0.66, "MI_TrainRoof")
+        u += 0.6
+    # Maschinenhalle: senkrechte Außenwände, Flachdach mit Attika
+    x0, x1 = MH_U0 * CA, MH_U1 * CA
+    zf = MH_U0 * SA + STEP_ABOVE_RAIL
+    zt = MH_U1 * SA + 7.2
+    def bx(xa, xb, ya, yb, za, zb_, mat):
+        b.box(((xa + xb) / 2, (ya + yb) / 2, (za + zb_) / 2), (abs(xb - xa), abs(yb - ya), abs(zb_ - za)), mat)
+    bx(x0 - 0.35, x1 + 1.8, HALL_L - 0.38, HALL_L - 0.32, zf - 5.0, zt + 0.9, "MI_Wood")
+    bx(x0 - 0.35, x1 + 1.8, HALL_R + 0.32, HALL_R + 0.38, zf - 5.0, zt + 0.9, "MI_Wood")
+    bx(x0 - 0.38, x0 - 0.32, HALL_L - 0.38, HALL_R + 0.38, u0 * SA + HALL_H - 1.0 + (u1 - u0) * SA, zt + 0.9, "MI_Wood")
+    bx(x0 - 0.6, x1 + 1.8, HALL_L - 0.6, HALL_R + 0.6, zt + 0.35, zt + 0.55, "MI_TrainRoof")
+    bx(x0 - 0.6, x1 + 1.8, HALL_L - 0.6, HALL_L - 0.38, zt + 0.55, zt + 0.95, "MI_TrainRoof")
+    bx(x0 - 0.6, x1 + 1.8, HALL_R + 0.38, HALL_R + 0.6, zt + 0.55, zt + 0.95, "MI_TrainRoof")
+    bx(x0 - 0.6, x0 - 0.38, HALL_L - 0.6, HALL_R + 0.6, zt + 0.55, zt + 0.95, "MI_TrainRoof")
     return b.finish()
 
 
@@ -866,6 +1042,9 @@ def main():
         "track": build_track(),
         "stair": build_stair(),
         "flight": build_platform_flight(),
+        "platal": build_platform("SM_PlatformTal", -30.0, TAL_U1),
+        "plaberg": build_platform("SM_PlatformBerg", -30.0, 26.0),
+        "sgate": build_service_gate(),
         "gate": build_gate(),
         "gateled": build_gate_led(),
         "boom": build_gate_boom(),
@@ -875,6 +1054,7 @@ def main():
         "mhall": build_machine_hall(),
         "talentr": build_tal_entrance(),
         "talout": build_tal_outside(),
+        "talshell": build_tal_shell(),
         "flap": build_turnstile_flap(),
         "berg": build_berg_cavern(),
         "escape": build_escape_sign(),

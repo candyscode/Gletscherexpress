@@ -755,7 +755,8 @@ def instance(name, parent, scalars=None, vectors=None, textures=None):
 def surface(name, texture_id, tiling, tint=(1, 1, 1, 1), rough=1.0, metal=1.0, normal=1.0, wet=0.0, puddle=0.0):
     return instance(name, unreal.load_asset(MAT_DST + "/M_SurfaceHQ3"),
                     scalars={"Tiling": tiling, "RoughnessScale": rough, "MetallicScale": metal, "NormalStrength": normal,
-                             "WetAmount": wet, "PuddleAmount": puddle, "WetDarken": 0.74, "WetSharpness": 2.2},
+                             "WetAmount": wet, "PuddleAmount": puddle, "WetDarken": 0.74, "WetSharpness": 2.2,
+                             "WetRoughness": 0.38},
                     vectors={"Tint": tint},
                     textures={"BaseColorTex": "T_%s_diff" % texture_id,
                               "NormalTex": "T_%s_nor" % texture_id,
@@ -788,7 +789,7 @@ def main():
     # Tunnel feucht (Fotos: dunkle Nässefahnen, glänzende Stellen), Gleisbett mit Pfützen
     surface("MI_Rock", "rock_wall_10", 0.25, tint=(0.95, 0.92, 0.88, 1), wet=0.35, puddle=0.3)
     surface("MI_RockDark", "rock_wall_08", 0.3, tint=(0.8, 0.78, 0.75, 1), wet=0.35)
-    surface("MI_Shotcrete", "concrete_wall_008", 0.3, tint=(0.6, 0.58, 0.55, 1), rough=1.0, normal=1.0, wet=0.42)
+    surface("MI_Shotcrete", "concrete_wall_008", 0.3, tint=(0.6, 0.58, 0.55, 1), rough=1.0, normal=1.0, wet=0.25)
     surface("MI_Corrugated", "worn_corrugated_iron", 0.5, tint=(0.95, 0.93, 0.88, 1), wet=0.3)
     surface("MI_Concrete", "concrete_wall_008", 0.35)
     surface("MI_ConcreteSteps", "concrete_floor_worn_001", 0.6, tint=(0.9, 0.9, 0.85, 1))

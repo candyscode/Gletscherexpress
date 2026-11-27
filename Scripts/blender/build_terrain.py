@@ -47,6 +47,9 @@ TAL_X0 = TAL_X + TAL_HALL_U0 * CA         # Stirnwand
 TAL_XE = TAL_X0 - TAL_ENTR_D              # Fassade
 PARK = (TAL_XE - 48.6, TAL_XE, -30.0, 40.0)
 TAL_PATCH_C, TAL_PATCH_HALF = TAL_XE - 10.0, 350.0
+MH_U1 = 40.0                              # Tunnelportal am Ende der Maschinenhalle (build_world.py)
+TAL_PORTAL_X = TAL_X + MH_U1 * CA
+HALL_Y = (-4.75, 9.15)                    # Talhalle/Maschinenhalle samt Außenhülle (Blender-Y)
 
 
 def load_dem():
@@ -123,9 +126,10 @@ def heights(dem, gx_, gy_, href, coarse):
     slope = 0.85
     z = np.maximum(z, u * SA + 12.0 - slope * rect_dist(-40 * CA, 30 * CA, -9, 13))
     # Tunnel und Talhalle: Mindesthöhe nur zwischen Talhalle und Kaverne, Böschung nach außen
-    u_lo = (TAL_X0 / CA)
+    u_lo = TAL_PORTAL_X / CA                 # Überdeckung erst ab dem Tunnelportal (davor steht das Stationsgebäude)
     uc = np.clip(u, u_lo, -40.0)
-    dt = np.hypot(np.maximum(u_lo - u, 0.0) * CA, np.maximum(np.abs(gy_) - band, 0.0))
+    dt = np.maximum(np.abs(gy_) - band, 0.0)            # Böschung nur seitlich; talwärts des Portals keine Zunge
+    dt = np.where(u < u_lo, 1e6, dt)
     # Maschinenhalle (waagrechte Decke 7,2 m über der Schiene am Portal) braucht im Tal mehr Überdeckung
     cover0 = np.where(uc < -L_GAME + 70.0, 16.0, 10.0)
     z = np.where(u <= -40.0, np.maximum(z, uc * SA + cover0 - slope * dt), z)
@@ -161,8 +165,9 @@ def grid_mesh(name, half, step, dem, href, coarse, sink_half=None, cx=0.0, sink_
     # (Ein Raster kann den Sprung vom Gebäudeboden auf die Überdeckung der Halle nicht in der Wanddicke abbilden.)
     cxs = (gx_.ravel()[faces[:, 0]] + gx_.ravel()[faces[:, 2]]) * 0.5
     cys = (gy_.ravel()[faces[:, 0]] + gy_.ravel()[faces[:, 2]]) * 0.5
-    hole = ((cxs > TAL_XE - 0.6) & (cxs < TAL_X0 + 3.0) &
-            (cys > TAL_ENTR_Y[0] - 0.6) & (cys < TAL_ENTR_Y[1] + 0.6))
+    hole = (((cxs > TAL_XE - 0.6) & (cxs < TAL_X0 + 3.0) &
+             (cys > TAL_ENTR_Y[0] - 0.6) & (cys < TAL_ENTR_Y[1] + 0.6)) |
+            ((cxs > TAL_X0) & (cxs < TAL_PORTAL_X - 0.4) & (cys > HALL_Y[0]) & (cys < HALL_Y[1])))
     faces = faces[~hole]
     mesh.vertices.add(len(verts))
     mesh.vertices.foreach_set("co", verts.astype(np.float32).ravel())

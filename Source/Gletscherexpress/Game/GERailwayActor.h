@@ -266,6 +266,12 @@ private:
 	UPROPERTY()
 	TObjectPtr<UStaticMeshComponent> MachineHall;      // zwischen Talstation und Tunnelportal (build_machine_hall)
 	UPROPERTY()
+	TArray<TObjectPtr<UStaticMeshComponent>> Platforms; // Bahnsteigtreppe mit Tür-Podesten je Station
+	UPROPERTY()
+	TObjectPtr<UStaticMeshComponent> ServiceGate;       // Tor im Zaun Bahnsteig -> Maschinenhalle (Klick)
+	bool bServiceGateOpen = false;
+	float ServiceGateOpen = 0.0f;
+	UPROPERTY()
 	TArray<TObjectPtr<UInstancedStaticMeshComponent>> CabGateIsm;   // Zaunfelder vor den Fahrertüren je Station
 	UPROPERTY()
 	TObjectPtr<UStaticMeshComponent> BergCavern;
@@ -324,6 +330,8 @@ private:
 	TObjectPtr<UStaticMeshComponent> TalEntrance;
 	UPROPERTY()
 	TObjectPtr<UStaticMeshComponent> TalOutside;
+	UPROPERTY()
+	TObjectPtr<UStaticMeshComponent> TalShell;
 	UPROPERTY()
 	TObjectPtr<UStaticMeshComponent> TerrainTal;
 	struct FSlideDoor
