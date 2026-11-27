@@ -77,8 +77,8 @@ public:
 	/** Fahrstandsansicht: 0 = Zug 1, 1 = Zug 2, -1 = aus. End: 0 = bergseitiger, 1 = talseitiger Kommandostand,
 	 *  -1 = automatisch (Stand in Fahrtrichtung vorn). */
 	void SetCabTrain(int32 TrainIndex, int32 End = -1);
-	/** Taste E zu Fuß. Ergebnis: 0 = nichts, 1 = im Kommandostand -> Platz nehmen, 2 = Fahrertür auf/zu geschaltet,
-	 *  3 = vor offener Fahrertür -> einsteigen. */
+	/** Taste E zu Fuß. Ergebnis: 0 = nichts, 1 = im Kommandostand -> Platz nehmen, 3 = vor offener Fahrertür -> einsteigen.
+	 *  Die Fahrertür selbst wird nur über die Türklinke bedient (HandleCabDoorClick). */
 	int32 InteractCab(const FVector& Position, int32& OutTrain, int32& OutEnd);
 	/** Standplatz neben dem Fahrersitz vor der Türmitte; bFaceFront: Blick zum Pult, sonst zur Fahrertür. */
 	FTransform GetCabStandPoint(int32 TrainIndex, int32 End, bool bFaceFront = false) const;
@@ -95,6 +95,13 @@ public:
 	FTransform GetWalkStart(int32 Station = 0) const;
 	/** Klick auf ein Bedienelement oder den FREY-Bildschirm im Fahrstand; true, wenn verarbeitet. */
 	bool HandleControlHit(const FHitResult& Hit);
+	/** Klick auf die Klinke einer Fahrertür (innen oder außen): öffnet bzw. schließt sie. true, wenn getroffen. */
+	bool HandleCabDoorClick(const FHitResult& Hit);
+	/** Bildschirmfoto-Rundgang (-GETour): Ansicht Nr. Index; Action 0 = freie Kamera, 1 = vorher Klinke der Fahrertür
+	 *  (Zug 1, bergseitig) anklicken, 2 = Fahrstand Zug 1. false, wenn es keine weitere Ansicht gibt. */
+	bool GetTourShot(int32 Index, FString& OutName, FTransform& OutView, int32& OutAction) const;
+	/** Weltposition der Außenklinke einer Fahrertür. */
+	FVector GetCabDoorHandle(int32 TrainIndex, int32 End) const;
 	/** Fahrhebel im Fahrstand verstellen (Tastatur). */
 	void AdjustLever(float Delta);
 	/** Diagnose: Monitorbilder (Kamera, FREY) als PNG nach Saved/ schreiben. */
@@ -117,7 +124,7 @@ private:
 		const FVector& Location, const FRotator& Rotation, const FVector& Scale, bool bCollision);
 	UPointLightComponent* AddPointLight(USceneComponent* Parent, const FVector& Location, float Lumen, float RadiusMeters,
 		const FLinearColor& Color, bool bShadows = false, float SourceRadius = 5.0f);
-	void MakeStripLight(UPointLightComponent* Light);
+	void MakeHighBayLight(UPointLightComponent* Light);
 	void AddSign(const FVector& Location, const FRotator& Rotation, const FString& Text, float SizeCm, const FColor& Color);
 	void AddModule(UInstancedStaticMeshComponent* Ism, double X, double Lateral, double YawDeg, const FVector& Scale = FVector::OneVector,
 		double ExtraZ = 0.0);
@@ -256,6 +263,10 @@ private:
 	TArray<TObjectPtr<UStaticMesh>> PersonMeshes;
 	UPROPERTY()
 	TObjectPtr<UStaticMeshComponent> TalHall;
+	UPROPERTY()
+	TObjectPtr<UStaticMeshComponent> MachineHall;      // zwischen Talstation und Tunnelportal (build_machine_hall)
+	UPROPERTY()
+	TArray<TObjectPtr<UInstancedStaticMeshComponent>> CabGateIsm;   // Zaunfelder vor den Fahrertüren je Station
 	UPROPERTY()
 	TObjectPtr<UStaticMeshComponent> BergCavern;
 	UPROPERTY()

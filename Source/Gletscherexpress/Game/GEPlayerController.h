@@ -47,6 +47,9 @@ private:
 	void TickWalk(float DeltaTime, float LookDx, float LookDy, bool bLook);
 	void TickFly(float DeltaTime, float LookDx, float LookDy, bool bLook);
 	void TickCab(float DeltaTime, float LookDx, float LookDy, bool bLook);
+	/** Bildschirmfoto-Rundgang (Startoption -GETour): fährt feste Ansichten ab, speichert Saved/Screenshots/…/Tour_*.png
+	 *  und beendet das Spiel. Zum Prüfen der Grafik ohne Fernsteuerung. */
+	void TickTour(float DeltaTime);
 
 	TWeakObjectPtr<AGERailwayActor> Railway;
 	TWeakObjectPtr<AGEWalker> Walker;
@@ -56,6 +59,10 @@ private:
 	bool bPanelVisible = true;
 	bool bFreyVisible = false;
 	bool bPlacedWalker = false;
+	bool bTour = false;
+	int32 TourIndex = -1;
+	float TourTimer = 0.0f;
+	bool bTourShotTaken = false;
 	// Mitfahren: Zugkörper, auf dem die Figur steht, und dessen Lage im letzten Bild
 	TWeakObjectPtr<UPrimitiveComponent> RideBase;
 	FTransform RideBaseLast;

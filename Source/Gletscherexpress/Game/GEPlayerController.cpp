@@ -15,6 +15,9 @@
 #include "Game/GEWalker.h"
 #include "GameFramework/CharacterMovementComponent.h"
 #include "InputCoreTypes.h"
+#include "Misc/CommandLine.h"
+#include "Misc/Parse.h"
+#include "UnrealClient.h"
 #include "Widgets/Layout/SBorder.h"
 #include "Widgets/Layout/SBox.h"
 #include "Widgets/SOverlay.h"
@@ -272,7 +275,7 @@ FText AGEPlayerController::GetHelpText() const
 	case EViewMode::Walk:
 		return FText::Format(NSLOCTEXT("GE", "HelpWalk",
 			"Ansicht: {0}   [C] wechseln   [Tab] Pult   [F] FREY-Panel   Untergrund: {1}\n"
-			"WASD gehen   Umschalt rennen   Leertaste springen   Maus rechts/Pfeile umsehen   [E] Fahrertür auf/zu bzw. einsteigen, im Fahrstand Platz nehmen   [1]/[2]/[3] Tal/Berg/Ausgang"),
+			"WASD gehen   Umschalt rennen   Leertaste springen   Maus rechts/Pfeile umsehen   Klick auf Türklinke: Fahrertür auf/zu   [E] einsteigen bzw. im Fahrstand Platz nehmen   [1]/[2]/[3] Tal/Berg/Ausgang"),
 			Cam, FText::FromString(FloorName));
 	case EViewMode::Fly:
 		return FText::Format(NSLOCTEXT("GE", "HelpFly",
@@ -304,6 +307,11 @@ void AGEPlayerController::PlayerTick(float DeltaTime)
 		}
 	}
 
+	if (bTour || (TourIndex < 0 && FParse::Param(FCommandLine::Get(), TEXT("GETour"))))
+	{
+		bTour = true;
+		TickTour(DeltaTime);
+	}
 	if (WasInputKeyJustPressed(EKeys::C))
 	{
 		CycleCamera();
@@ -424,6 +432,22 @@ void AGEPlayerController::TickWalk(float DeltaTime, float LookDx, float LookDy, 
 	{
 		W->Jump();
 	}
+	// Klick auf die Klinke der Fahrertür (Mauszeiger, von außen und innen)
+	if (WasInputKeyJustPressed(EKeys::LeftMouseButton) && Railway.IsValid())
+	{
+		FVector Origin;
+		FVector Dir;
+		if (DeprojectMousePositionToWorld(Origin, Dir))
+		{
+			FCollisionQueryParams Params(TEXT("GEDoorClick"), true);
+			Params.AddIgnoredActor(W);
+			FHitResult Hit;
+			if (GetWorld()->LineTraceSingleByChannel(Hit, Origin, Origin + Dir * 250.0f, ECC_Visibility, Params))
+			{
+				Railway->HandleCabDoorClick(Hit);
+			}
+		}
+	}
 	int32 Train = -1;
 	int32 CabEnd = -1;
 	if (WasInputKeyJustPressed(EKeys::E) && Railway.IsValid())
@@ -442,6 +466,90 @@ void AGEPlayerController::TickWalk(float DeltaTime, float LookDx, float LookDy, 
 		}
 	}
 	(void)DeltaTime;
+}
+
+void AGEPlayerController::TickTour(float DeltaTime)
+{
+	AGERailwayActor* Rail = Railway.Get();
+	if (!Rail || !bPlacedWalker)
+	{
+		return;
+	}
+	TourTimer += DeltaTime;
+	if (TourIndex < 0)
+	{
+		if (TourTimer < 6.0f)               // Level, Lumen und Streaming erst einschwingen lassen
+		{
+			return;
+		}
+		TourIndex = 0;
+		TourTimer = 0.0f;
+		bTourShotTaken = false;
+	}
+	FString Name;
+	FTransform View;
+	int32 Action = 0;
+	if (!Rail->GetTourShot(TourIndex, Name, View, Action))
+	{
+		if (TourTimer > 2.0f)
+		{
+			UE_LOG(LogTemp, Log, TEXT("GETour: fertig"));
+			ConsoleCommand(TEXT("quit"));
+		}
+		return;
+	}
+	if (TourTimer <= DeltaTime + 1e-3f)
+	{
+		// Ansicht einstellen
+		if (Action == 2)
+		{
+			EnterCab(0, 0);
+		}
+		else
+		{
+			if (ViewMode != EViewMode::Fly)
+			{
+				SetViewMode(EViewMode::Fly);
+			}
+			if (APawn* P = GetPawn())
+			{
+				P->SetActorLocation(View.GetLocation(), false, nullptr, ETeleportType::TeleportPhysics);
+			}
+			SetControlRotation(View.Rotator());
+		}
+		if (Action == 1)
+		{
+			FCollisionQueryParams Params(TEXT("GETourClick"), true);
+			if (GetPawn())
+			{
+				Params.AddIgnoredActor(GetPawn());
+			}
+			if (Walker.IsValid())
+			{
+				Params.AddIgnoredActor(Walker.Get());
+			}
+			const FVector Target = Rail->GetCabDoorHandle(0, 0);
+			const FVector From = View.GetLocation();
+			FHitResult Hit;
+			const bool bHit = GetWorld()->LineTraceSingleByChannel(Hit, From, From + (Target - From) * 1.3, ECC_Visibility, Params);
+			const bool bDone = bHit && Rail->HandleCabDoorClick(Hit);
+			UE_LOG(LogTemp, Log, TEXT("GETour: Klinke angeklickt: Treffer %s, bedient %d"),
+				bHit && Hit.GetComponent() ? *Hit.GetComponent()->GetName() : TEXT("-"), bDone ? 1 : 0);
+		}
+	}
+	if (!bTourShotTaken && TourTimer > 3.5f)
+	{
+		const FString File = FString::Printf(TEXT("Tour_%02d_%s"), TourIndex, *Name);
+		FScreenshotRequest::RequestScreenshot(File, false, false);
+		UE_LOG(LogTemp, Log, TEXT("GETour: Bild %s"), *File);
+		bTourShotTaken = true;
+	}
+	if (TourTimer > 4.2f)
+	{
+		++TourIndex;
+		TourTimer = 0.0f;
+		bTourShotTaken = false;
+	}
 }
 
 void AGEPlayerController::TickFly(float DeltaTime, float LookDx, float LookDy, bool bLook)
@@ -531,7 +639,7 @@ void AGEPlayerController::TickCab(float DeltaTime, float LookDx, float LookDy, b
 			FHitResult Hit;
 			if (GetWorld()->LineTraceSingleByChannel(Hit, Origin, Origin + Dir * 300.0f, ECC_Visibility, Params))
 			{
-				const bool bHandled = Rail->HandleControlHit(Hit);
+				const bool bHandled = Rail->HandleControlHit(Hit) || Rail->HandleCabDoorClick(Hit);
 				UE_LOG(LogTemp, Log, TEXT("GECab: Treffer %s (%s) Abstand %.0f cm"), Hit.GetComponent() ? *Hit.GetComponent()->GetName() : TEXT("-"),
 					bHandled ? TEXT("bedient") : TEXT("kein Bedienelement"), Hit.Distance);
 			}

@@ -288,22 +288,51 @@ def build_surface_hq_master():
 
 
 def build_solid_master():
-    """Einfarbig mit Metallic/Roughness, optional leichtes Rauschen (Sprenkel)."""
-    mat = new_material("M_Solid")
+    """Einfarbig mit Metallic/Roughness, optional Sprenkel (Filz, Spachtel). Die Sprenkel (~7 mm) werden nach
+    Pixelgröße ausgeblendet: prozedurales Rauschen hat keine Mipmaps und flimmert sonst, sobald ein Sprenkel
+    kleiner als ein Pixel wird (alte Version M_Solid: 0,25-mm-Rauschen -> starkes Flimmern)."""
+    mat = new_material("M_Solid2")
     if mat is None:
-        return unreal.load_asset(MAT_DST + "/M_Solid")
+        return unreal.load_asset(MAT_DST + "/M_Solid2")
     color = vector(mat, "Color", (0.5, 0.5, 0.5, 1), -900, -200)
-    noise = MEL.create_material_expression(mat, unreal.MaterialExpressionNoise, -1100, 0)
-    noise.set_editor_property("scale", 40.0)
+    sscale = scalar(mat, "SpeckleScale", 1.4, -1500, 300)
+    noise = MEL.create_material_expression(mat, unreal.MaterialExpressionNoise, -1300, 0)
+    noise.set_editor_property("scale", 1.4)
     noise.set_editor_property("levels", 2)
     noise.set_editor_property("output_min", 0.0)
     noise.set_editor_property("output_max", 1.0)
+    # Pixelgröße in cm: |ddx(WP)| + |ddy(WP)|
+    wp = MEL.create_material_expression(mat, unreal.MaterialExpressionWorldPosition, -1700, 400)
+    dx = MEL.create_material_expression(mat, unreal.MaterialExpressionDDX, -1500, 420)
+    dy = MEL.create_material_expression(mat, unreal.MaterialExpressionDDY, -1500, 520)
+    MEL.connect_material_expressions(wp, "", dx, "")
+    MEL.connect_material_expressions(wp, "", dy, "")
+    lx = MEL.create_material_expression(mat, unreal.MaterialExpressionLength, -1350, 420)
+    ly = MEL.create_material_expression(mat, unreal.MaterialExpressionLength, -1350, 520)
+    MEL.connect_material_expressions(dx, "", lx, "")
+    MEL.connect_material_expressions(dy, "", ly, "")
+    fp = MEL.create_material_expression(mat, unreal.MaterialExpressionAdd, -1200, 460)
+    MEL.connect_material_expressions(lx, "", fp, "A")
+    MEL.connect_material_expressions(ly, "", fp, "B")
+    fp2 = multiply(mat, fp, "", sscale, "", -1050, 420)
+    fp3 = multiply(mat, fp2, "", scalar(mat, "SpeckleFadeRate", 2.5, -1200, 600), "", -900, 460)
+    fade0 = MEL.create_material_expression(mat, unreal.MaterialExpressionSubtract, -750, 460)
+    MEL.connect_material_expressions(scalar(mat, "SpeckleFadeStart", 1.2, -900, 600), "", fade0, "A")
+    MEL.connect_material_expressions(fp3, "", fade0, "B")
+    fade = MEL.create_material_expression(mat, unreal.MaterialExpressionSaturate, -600, 460)
+    MEL.connect_material_expressions(fade0, "", fade, "")
+    mean = MEL.create_material_expression(mat, unreal.MaterialExpressionConstant, -1100, 160)
+    mean.set_editor_property("r", 0.5)
+    sp = MEL.create_material_expression(mat, unreal.MaterialExpressionLinearInterpolate, -900, 60)
+    MEL.connect_material_expressions(mean, "", sp, "A")
+    MEL.connect_material_expressions(noise, "", sp, "B")
+    MEL.connect_material_expressions(fade, "", sp, "Alpha")
     speckle = scalar(mat, "Speckle", 0.0, -1100, 200)
     one = MEL.create_material_expression(mat, unreal.MaterialExpressionConstant, -900, 200)
     one.set_editor_property("r", 1.0)
     lerp = MEL.create_material_expression(mat, unreal.MaterialExpressionLinearInterpolate, -700, 60)
     MEL.connect_material_expressions(one, "", lerp, "A")
-    MEL.connect_material_expressions(noise, "", lerp, "B")
+    MEL.connect_material_expressions(sp, "", lerp, "B")
     MEL.connect_material_expressions(speckle, "", lerp, "Alpha")
     col = multiply(mat, color, "", lerp, "", -500, -100)
     MEL.connect_material_property(col, "", unreal.MaterialProperty.MP_BASE_COLOR)
@@ -558,7 +587,7 @@ def surface(name, texture_id, tiling, tint=(1, 1, 1, 1), rough=1.0, metal=1.0, n
 
 
 def solid(name, color, metallic=0.0, roughness=0.5, speckle=0.0, emissive=(0, 0, 0), strength=0.0):
-    return instance(name, unreal.load_asset(MAT_DST + "/M_Solid"),
+    return instance(name, unreal.load_asset(MAT_DST + "/M_Solid2"),
                     scalars={"Metallic": metallic, "Roughness": roughness, "Speckle": speckle, "EmissiveStrength": strength},
                     vectors={"Color": color + (1,), "EmissiveColor": emissive + (1,)})
 
@@ -630,7 +659,8 @@ def main():
         solid("MI_Jacket" + nm, col, roughness=0.55)
     solid("MI_PanelDark", (0.05, 0.052, 0.056), metallic=0.0, roughness=0.62)
     solid("MI_LedGreen", (0.2, 1, 0.5), emissive=(0.1, 1.0, 0.45), strength=30.0)
-    solid("MI_LedPanel", (1, 1, 1), emissive=(1.0, 0.97, 0.93), strength=10.0)   # Diffusor Bahnsteigleuchten
+    solid("MI_WhitePaint", (0.80, 0.80, 0.78), roughness=0.85, speckle=0.12)   # Maschinenhalle (weiß gestrichen)
+    solid("MI_LedPanel", (1, 1, 1), emissive=(1.0, 0.97, 0.93), strength=5.0)   # Diffusor Bahnsteigleuchten
     solid("MI_LampTunnel", (1, 1, 1), emissive=(1.0, 0.85, 0.6), strength=40.0)
     solid("MI_Screen", (0.02, 0.03, 0.05), roughness=0.1, emissive=(0.25, 0.4, 0.7), strength=4.0)
     solid("MI_YellowMark", (0.9, 0.7, 0.02), roughness=0.6)
@@ -638,7 +668,7 @@ def main():
     solid("MI_GalvSteel", (0.55, 0.56, 0.57), metallic=1.0, roughness=0.45)
     solid("MI_RopeSteel", (0.35, 0.35, 0.34), metallic=1.0, roughness=0.35)
     # Fehlerhafte Vorversion des Anti-Kachel-Masters entfernen (Instanzen hängen jetzt an M_SurfaceHQ2)
-    for old in ("M_SurfaceHQ", "M_RockWhitewash", "M_RockWhitewash2"):     # Vorversionen (Instanzen hängen an den *2-Masters)
+    for old in ("M_SurfaceHQ", "M_RockWhitewash", "M_RockWhitewash2", "M_Solid"):     # Vorversionen (Instanzen hängen an den *2-Masters)
         if EAL.does_asset_exist(MAT_DST + "/" + old):
             EAL.delete_asset(MAT_DST + "/" + old)
     unreal.log("Materialbibliothek fertig")

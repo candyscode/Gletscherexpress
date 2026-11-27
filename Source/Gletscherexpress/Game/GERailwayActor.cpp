@@ -33,7 +33,8 @@ namespace GERailway
 {
 constexpr double CmPerM = 100.0;
 constexpr double SegmentLength = 10.0;   // m, Länge der Tunnel-/Gleismodule
-constexpr double TalHallEnd = 36.0;      // m, Portal der Talstation (bergseitig)
+constexpr double TalHallEnd = 36.0;      // m, bergseitiges Ende der Talstation
+constexpr double MachineHallEnd = 50.0;  // m, Tunnelportal am Ende der Maschinenhalle (build_world.py MH_U1)
 constexpr double BergCavernStart = 36.0; // m vor dem Haltepunkt Berg
 constexpr double LoopMargin = 15.0;      // m Felskaverne über die Weichen hinaus
 constexpr double RopeHeight = 0.085;     // m über Schienenoberkante (auf den Seilrollen)
@@ -132,13 +133,19 @@ AGERailwayActor::AGERailwayActor()
 	EscapeSignIsm = CreateIsm(TEXT("EscapeSigns"), TEXT("/Game/Art/Meshes/SM_EscapeSign.SM_EscapeSign"), false, false);
 	HmPlateIsm = CreateIsm(TEXT("HmPlates"), TEXT("/Game/Art/Meshes/SM_HmPlate.SM_HmPlate"), false, false);
 	MarkerIsm = CreateIsm(TEXT("MarkerLights"), TEXT("/Game/Art/Meshes/SM_MarkerLight.SM_MarkerLight"), false, false);
-	StationLightIsm = CreateIsm(TEXT("StationLights"), TEXT("/Game/Art/Meshes/SM_StationLight.SM_StationLight"), false, false);
+	StationLightIsm = CreateIsm(TEXT("StationLights"), TEXT("/Game/Art/Meshes/SM_StationLight.SM_StationLight"), true, false);
 	if (RopeMaterial)
 	{
 		RopeIsm->SetMaterial(0, RopeMaterial);
 	}
 
 	TalHall = CreateMeshComponent(TEXT("TalHall"), TEXT("/Game/Art/Meshes/SM_TalHall.SM_TalHall"));
+	MachineHall = CreateMeshComponent(TEXT("MachineHall"), TEXT("/Game/Art/Meshes/SM_MachineHall.SM_MachineHall"));
+	for (int32 Station = 0; Station < 2; ++Station)
+	{
+		CabGateIsm.Add(CreateIsm(Station == 0 ? FName(TEXT("CabGatesTal")) : FName(TEXT("CabGatesBerg")),
+			TEXT("/Game/Art/Meshes/SM_Fence.SM_Fence")));
+	}
 	BergCavern = CreateMeshComponent(TEXT("BergCavern"), TEXT("/Game/Art/Meshes/SM_BergCavern.SM_BergCavern"));
 	BergExit = CreateMeshComponent(TEXT("BergExit"), TEXT("/Game/Art/Meshes/SM_BergExit.SM_BergExit"));
 	for (int32 Train = 0; Train < 2; ++Train)
@@ -295,18 +302,15 @@ void AGERailwayActor::AddModule(UInstancedStaticMeshComponent* Ism, double X, do
 	Ism->AddInstance(FTransform(FRotator(0.0, YawDeg, 0.0), Location, Scale), true);
 }
 
-void AGERailwayActor::MakeStripLight(UPointLightComponent* Light)
+void AGERailwayActor::MakeHighBayLight(UPointLightComponent* Light)
 {
-	// Bahnsteigleuchten sind Lichtbänder (~1,5 m) entlang der Strecke: Kapsellicht statt Punkt -> weiche
-	// Raytracing-Schatten statt harter Facettenschatten auf dem Fels
+	// Hallenstrahler (Foto Bergstation): Lichtpunkt in der Reflektorglocke; die Glocke wirft Schatten und lenkt das
+	// Licht nach unten, das Gewölbe darüber bleibt dunkler wie im Original
 	if (Light)
 	{
-		Light->SetSourceLength(150.0f);
-		Light->SetSourceRadius(18.0f);
-		Light->SetWorldRotation(TrackForward().Rotation());
+		Light->SetSourceRadius(7.0f);
 		if (StationLightIsm)
 		{
-			// Leuchte waagrecht, nur in Streckenrichtung gedreht; ohne Schatten (das Licht sitzt im Gehäuse)
 			StationLightIsm->AddInstance(FTransform(FRotator(0.0, TrackForward().Rotation().Yaw, 0.0),
 				Light->GetComponentLocation()), true);
 		}
@@ -411,7 +415,11 @@ void AGERailwayActor::BuildTrackAndTunnel()
 			AddModule(TrackIsm, Xc, 0.0, 0.0);
 		}
 
-		if (X0 < TalHallEnd - 0.01 || X0 >= L - BergCavernStart)
+		if (X0 >= TalHallEnd - 0.01 && X0 < MachineHallEnd - 0.01)
+		{
+			AddModule(StairIsm, Xc, 0.0, 0.0);     // Wartungstreppe beginnt auf dem Boden der Maschinenhalle
+		}
+		if (X0 < MachineHallEnd - 0.01 || X0 >= L - BergCavernStart)
 		{
 			continue;
 		}
@@ -476,9 +484,9 @@ void AGERailwayActor::BuildTunnelDetails()
 {
 	using namespace GERailway;
 	const double L = Sim->GetParams().TrackLength;
-	auto InTube = [this, L](double U) { return U > TalHallEnd + 4.0 && U < L - BergCavernStart - 4.0 && !IsLoopZone(U); };
+	auto InTube = [this, L](double U) { return U > MachineHallEnd + 4.0 && U < L - BergCavernStart - 4.0 && !IsLoopZone(U); };
 	// Orientierungsleuchten am äußeren Treppenholm alle 10 m (beim Fahren gut als Geschwindigkeitseindruck)
-	for (double U = TalHallEnd + 5.0; U < L - BergCavernStart; U += 10.0)
+	for (double U = MachineHallEnd + 5.0; U < L - BergCavernStart; U += 10.0)
 	{
 		if (InTube(U))
 		{
@@ -1013,6 +1021,22 @@ void AGERailwayActor::BuildStations()
 	const double Cl = P.TrainLength / P.Compartments;
 
 	TalHall->SetWorldLocationAndRotation(TrackPoint(0.0, 0.0, 0.0), FRotator::ZeroRotator);
+	if (MachineHall)
+	{
+		MachineHall->SetWorldLocationAndRotation(TrackPoint(0.0, 0.0, 0.0), FRotator::ZeroRotator);
+		// Hallenstrahler unter der Decke (Decke: 7,2 m über der Schiene am Portal, Blender-Y = Unreal -Y)
+		const double SinA = P.HeightDiff / L;
+		const double CosA = FMath::Sqrt(1.0 - SinA * SinA);
+		const double Zc = MachineHallEnd * SinA + 7.2 - 1.1;
+		for (const double U : {39.5, 46.0})
+		{
+			for (const double Yb : {-2.4, 4.6})
+			{
+				const FVector Pos = TrackPoint(0.0, 0.0, 0.0) + FVector(U * CosA, -Yb, Zc) * CmPerM;
+				MakeHighBayLight(AddPointLight(nullptr, Pos, 6000.0f, 20.0f, FLinearColor(1.0f, 0.97f, 0.93f), true, 7.0f));
+			}
+		}
+	}
 	BergCavern->SetWorldLocationAndRotation(TrackPoint(L, 0.0, 0.0), FRotator::ZeroRotator);
 	// Ausgang: Stollen mit Licht, Tageslicht hinter den Milchglastüren
 	{
@@ -1068,17 +1092,27 @@ void AGERailwayActor::BuildStations()
 		// Zugang zu den Fahrertüren (Kommandostand) an beiden Zugenden
 		Gaps.Add(TPair<double, double>(Us + TrainHalf - 2.15, Us + TrainHalf - 1.30));
 		Gaps.Add(TPair<double, double>(Us - TrainHalf + 1.30, Us - TrainHalf + 2.15));
-		for (double U = Us - 20.0; U < Us + 20.0; U += 1.0)
+		// Zaun über die ganze Bahnsteiglänge (Treppen -30 … +36 m; Berg bis zur Kavernenwand), sonst Absturz ins Gleis
+		const double FenceEnd = Station == 0 ? TalHallEnd : 25.0;
+		for (double U = Us - 30.0; U < Us + FenceEnd; U += 1.0)
 		{
 			const double Uc = U + 0.5;
 			bool bGap = false;
-			for (const TPair<double, double>& G : Gaps)
+			bool bCabGap = false;
+			for (int32 G = 0; G < Gaps.Num(); ++G)
 			{
-				bGap = bGap || (U + 1.0 > G.Key && U < G.Value);
+				const bool bIn = U + 1.0 > Gaps[G].Key && U < Gaps[G].Value;
+				bGap = bGap || bIn;
+				bCabGap = bCabGap || (bIn && G >= Gaps.Num() - 2);
 			}
 			if (!bGap)
 			{
 				AddModule(FenceIsm, Uc, -FenceLine, 0.0, FVector::OneVector, StepAboveRail - 0.09);
+			}
+			else if (bCabGap && CabGateIsm.IsValidIndex(Station))
+			{
+				// vor der Fahrertür: Zaunfeld, das nur bei stehendem Zug geöffnet ist (UpdateCabDoors)
+				AddModule(CabGateIsm[Station], Uc, -FenceLine, 0.0, FVector::OneVector, StepAboveRail - 0.09);
 			}
 			AddModule(FenceIsm, Uc, FenceLine, 0.0, FVector::OneVector, StepAboveRail - 0.09);
 		}
@@ -1093,7 +1127,7 @@ void AGERailwayActor::BuildStations()
 		for (double U = -21.0; U < 34.0; U += 7.5)
 		{
 			const FVector Pos = GetActorLocation() + FVector(U * TrackForward().X, Lat, U * TrackForward().Z + 4.65) * CmPerM;
-			MakeStripLight(AddPointLight(nullptr, Pos, 4500.0f, 18.0f, FLinearColor(1.0f, 0.97f, 0.93f), FMath::IsNearlyEqual(Lat, -2.8), 12.0f));
+			MakeHighBayLight(AddPointLight(nullptr, Pos, 4500.0f, 18.0f, FLinearColor(1.0f, 0.97f, 0.93f), FMath::IsNearlyEqual(Lat, -2.8), 12.0f));
 		}
 	}
 	for (const double Lat : {0.0, -3.5})
@@ -1101,7 +1135,7 @@ void AGERailwayActor::BuildStations()
 		for (double U = -30.0; U < 23.0; U += 8.0)
 		{
 			const FVector Pos = TrackPoint(L + U, Lat, 7.6) - FVector(0.0, 0.0, 1.75 * CmPerM);
-			MakeStripLight(AddPointLight(nullptr, Pos, 5000.0f, 22.0f, FLinearColor(1.0f, 0.97f, 0.93f), FMath::IsNearlyZero(Lat), 12.0f));
+			MakeHighBayLight(AddPointLight(nullptr, Pos, 5000.0f, 22.0f, FLinearColor(1.0f, 0.97f, 0.93f), FMath::IsNearlyZero(Lat), 12.0f));
 		}
 	}
 
@@ -1429,6 +1463,20 @@ void AGERailwayActor::Tick(float DeltaSeconds)
 
 void AGERailwayActor::UpdateCabDoors()
 {
+	// Zaunfelder vor den Fahrertüren: offen nur, wenn ein Zug am Bahnsteig steht
+	for (int32 Station = 0; Station < CabGateIsm.Num(); ++Station)
+	{
+		const double Us = Station == 0 ? 0.0 : Sim->GetParams().TrackLength;
+		const bool bTrain = FMath::Abs(Sim->GetTrainPosition(0) - Us) < 1.5 || FMath::Abs(Sim->GetTrainPosition(1) - Us) < 1.5;
+		if (UInstancedStaticMeshComponent* Gate = CabGateIsm[Station])
+		{
+			if (Gate->IsVisible() == bTrain)
+			{
+				Gate->SetVisibility(!bTrain);
+				Gate->SetCollisionEnabled(bTrain ? ECollisionEnabled::NoCollision : ECollisionEnabled::QueryAndPhysics);
+			}
+		}
+	}
 	for (int32 I = 0; I < CabDoorLeaves.Num(); ++I)
 	{
 		if (UStaticMeshComponent* Leaf = CabDoorLeaves[I])
@@ -1438,11 +1486,12 @@ void AGERailwayActor::UpdateCabDoors()
 			const double Sign = End == 0 ? 1.0 : -1.0;
 			const double Open = GERailway::SmoothStep(Sim->GetTrain(Train).CabDoorProgress[End]);
 			Leaf->SetRelativeRotation(FRotator(0.0, -Sign * 100.0 * Open, 0.0));
-			// Kollision nur im geschlossenen Zustand (eine schwenkende Tür soll niemanden anheben oder schieben)
-			const ECollisionEnabled::Type Want = Open < 0.02 ? ECollisionEnabled::QueryAndPhysics : ECollisionEnabled::NoCollision;
-			if (Leaf->GetCollisionEnabled() != Want)
+			// Figur blockiert nur bei geschlossener Tür (eine schwenkende Tür soll niemanden anheben oder schieben);
+			// für Klicks (Sichtbarkeitskanal) bleibt das Türblatt immer treffbar
+			const ECollisionResponse Want = Open < 0.02 ? ECR_Block : ECR_Ignore;
+			if (Leaf->GetCollisionResponseToChannel(ECC_Pawn) != Want)
 			{
-				Leaf->SetCollisionEnabled(Want);
+				Leaf->SetCollisionResponseToChannel(ECC_Pawn, Want);
 			}
 		}
 	}
@@ -1473,20 +1522,15 @@ int32 AGERailwayActor::InteractCab(const FVector& Position, int32& OutTrain, int
 				OutEnd = End;
 				return 1;
 			}
-			// An der Fahrertür (innen oder außen) -> öffnen/schließen
+			// Außen vor offener Fahrertür -> einsteigen
 			const double Uc = 0.5 * (CabDoorU0 + CabDoorU1);
 			const FVector Door = Tf.TransformPosition(FVector(S * Uc * F.X * CmPerM, -105.0, (CabFloor(bUp) + 1.0) * CmPerM));
-			if (FVector::Dist(Door, Position) < 170.0)
+			if (FVector::Dist(Door, Position) < 170.0 && Local.Y < -0.98 &&
+				Sim->GetTrain(Train).CabDoor[End] == gex::DoorState::Offen)
 			{
 				OutTrain = Train;
 				OutEnd = End;
-				// Außen vor offener Tür: einsteigen; sonst Tür bedienen
-				if (Sim->GetTrain(Train).CabDoor[End] == gex::DoorState::Offen && Local.Y < -0.98)
-				{
-					return 3;
-				}
-				Sim->ToggleCabDoor(Train, End);
-				return 2;
+				return 3;
 			}
 		}
 	}
@@ -1898,6 +1942,85 @@ void AGERailwayActor::UpdateSound()
 // ---------------------------------------------------------------------------
 // Bedienung
 // ---------------------------------------------------------------------------
+
+FVector AGERailwayActor::GetCabDoorHandle(int32 TrainIndex, int32 End) const
+{
+	const int32 I = TrainIndex * 2 + End;
+	if (!CabDoorLeaves.IsValidIndex(I) || !CabDoorLeaves[I])
+	{
+		return FVector::ZeroVector;
+	}
+	const double HandleX = (GERailway::CabDoorU1 - GERailway::CabDoorU0) * GERailway::CmPerM - 14.0;
+	return CabDoorLeaves[I]->GetComponentTransform().TransformPosition(FVector(HandleX, 0.0, 102.0));
+}
+
+bool AGERailwayActor::GetTourShot(int32 Index, FString& OutName, FTransform& OutView, int32& OutAction) const
+{
+	using namespace GERailway;
+	const gex::Params& P = Sim->GetParams();
+	const double L = P.TrackLength;
+	const FVector Eye(0.0, 0.0, 70.0);
+	auto At = [](const FVector& Pos, double Yaw, double Pitch) { return FTransform(FRotator(Pitch, Yaw, 0.0), Pos); };
+	OutAction = 0;
+	const FVector Berg = GetWalkStart(1).GetLocation() + Eye;
+	const FVector Tal = GetWalkStart(0).GetLocation() + Eye;
+	FVector DoorView = FVector::ZeroVector;
+	FVector Handle = GetCabDoorHandle(0, 0);
+	if (TrainBodies.IsValidIndex(0))
+	{
+		// 1,6 m vor der Tür auf dem Bahnsteig (Bahnsteig = -Y im Zug), Augenhöhe
+		const FVector Out = -TrainBodies[0]->GetComponentTransform().GetUnitAxis(EAxis::Y);
+		DoorView = Handle + Out * 160.0 + FVector(0.0, 0.0, 55.0);
+	}
+	const FRotator ToHandle = (Handle - DoorView).Rotation();
+	switch (Index)
+	{
+	case 0: OutName = TEXT("berg_bahnsteig"); OutView = At(Berg, 90.0, 0.0); return true;
+	case 1: OutName = TEXT("berg_leuchten"); OutView = At(Berg, 20.0, 22.0); return true;
+	case 2: OutName = TEXT("berg_gewoelbe"); OutView = At(Berg, 160.0, 12.0); return true;
+	case 3: OutName = TEXT("tal_bahnsteig"); OutView = At(Tal, 90.0, 0.0); return true;
+	case 4: OutName = TEXT("tal_talwaerts"); OutView = At(Tal, 180.0, -12.0); return true;
+	case 5: OutName = TEXT("tal_leuchten"); OutView = At(Tal, 40.0, 25.0); return true;
+	case 6: OutName = TEXT("tunnel_bergwaerts"); OutView = At(TrackPoint(250.0, 0.0, 2.6), TrackForward().Rotation().Yaw, -2.0); return true;
+	case 7: OutName = TEXT("fahrertuer_zu"); OutView = FTransform(ToHandle, DoorView); return true;
+	case 8: OutName = TEXT("fahrertuer_offen"); OutView = FTransform(ToHandle, DoorView); OutAction = 1; return true;
+	case 9: OutName = TEXT("fahrertuer_wieder_zu"); OutView = FTransform(ToHandle, DoorView); OutAction = 1; return true;
+	case 10: OutName = TEXT("fahrstand"); OutAction = 2; return true;
+	case 11: OutName = TEXT("tal_oberes_ende"); OutView = At(TrackPoint(26.0, -2.7, StepAboveRail + 1.7), TrackForward().Rotation().Yaw, -8.0); return true;
+	case 12: OutName = TEXT("tal_portal_gleis"); OutView = At(TrackPoint(33.0, 0.0, 3.0), TrackForward().Rotation().Yaw, -15.0); return true;
+	case 13: OutName = TEXT("tal_unteres_ende"); OutView = At(TrackPoint(-14.0, -2.7, StepAboveRail + 1.7), TrackForward().Rotation().Yaw + 180.0, -15.0); return true;
+	case 14: OutName = TEXT("tunnel_steg"); OutView = At(TrackPoint(140.0, -1.5, 2.2), TrackForward().Rotation().Yaw, -10.0); return true;
+	case 15: OutName = TEXT("tunnel_steg_quer"); OutView = At(TrackPoint(140.0, -1.5, 2.2), TrackForward().Rotation().Yaw + 70.0, -25.0); return true;
+	case 16: OutName = TEXT("berg_oberes_ende"); OutView = At(TrackPoint(L + 18.0, -2.7, StepAboveRail + 1.7), TrackForward().Rotation().Yaw, -12.0); return true;
+	case 17: OutName = TEXT("berg_unteres_ende"); OutView = At(TrackPoint(L - 30.0, -2.7, StepAboveRail + 1.7), TrackForward().Rotation().Yaw + 180.0, -15.0); return true;
+	case 18: OutName = TEXT("maschinenhalle"); OutView = At(TrackPoint(36.6, -6.0, StepAboveRail + 1.7), TrackForward().Rotation().Yaw + 15.0, 6.0); return true;
+	case 19: OutName = TEXT("maschinenhalle_gleis"); OutView = At(TrackPoint(37.0, 2.6, StepAboveRail + 1.7), TrackForward().Rotation().Yaw - 10.0, 2.0); return true;
+	case 20: OutName = TEXT("maschinenhalle_zurueck"); OutView = At(TrackPoint(46.0, -6.5, StepAboveRail + 1.7 - 10.0 * 0.0), TrackForward().Rotation().Yaw + 200.0, -8.0); return true;
+	default: break;
+	}
+	(void)L;
+	return false;
+}
+
+bool AGERailwayActor::HandleCabDoorClick(const FHitResult& Hit)
+{
+	const int32 I = CabDoorLeaves.IndexOfByKey(Hit.GetComponent());
+	if (I == INDEX_NONE)
+	{
+		return false;
+	}
+	// Nur die Klinke (innen/außen, Türblatt-Koordinaten: x ab Scharnier, z ab Unterkante; Griff bei ~0,6 m / 1,02 m)
+	const FVector Local = CabDoorLeaves[I]->GetComponentTransform().InverseTransformPosition(Hit.ImpactPoint);
+	const double HandleX = (GERailway::CabDoorU1 - GERailway::CabDoorU0) * GERailway::CmPerM - 14.0;
+	if (FMath::Abs(Local.X - HandleX) > 22.0 || FMath::Abs(Local.Z - 102.0) > 25.0)
+	{
+		UE_LOG(LogTemp, Log, TEXT("GECab: Fahrertür getroffen, aber nicht die Klinke (x %.0f z %.0f)"), Local.X, Local.Z);
+		return false;
+	}
+	Sim->ToggleCabDoor(I / 2, I % 2);
+	UE_LOG(LogTemp, Log, TEXT("GECab: Klinke Fahrertür Zug %d Ende %d"), I / 2 + 1, I % 2);
+	return true;
+}
 
 bool AGERailwayActor::HandleControlHit(const FHitResult& Hit)
 {

@@ -147,7 +147,8 @@ def build_track():
 
 
 def build_stair():
-    """Wartungstreppe aus Gitterrost-Stufen auf Wangen, waagrechte Stufen, Handlauf zur Gleisseite."""
+    """Wartungstreppe aus Gitterrost-Stufen auf Wangen, waagrechte Stufen. Handlauf an der Wandseite wie im Original
+    (Fotos Tunnel): zur Gleisseite offen, damit Fahrgäste im Notfall aus den Zugtüren auf die Treppe steigen können."""
     b = gx.Builder("SM_StairRun")
     x0, x1 = -SEG / 2, SEG / 2
     y_in, y_out = 1.45, 2.3
@@ -161,13 +162,14 @@ def build_stair():
     for xl in (x0 + 1.25, x0 + 3.75, x0 + 6.25, x0 + 8.75):
         for yw in (y_in, y_out):
             b.box(T(xl, yw, -0.15), (0.06, 0.06, 0.55), "MI_GalvSteel", tread_rot)
+    yr = y_out - 0.04
     for xp in (x0 + 1.0, x0 + 3.0, x0 + 5.0, x0 + 7.0, x0 + 9.0):
-        p0 = T(xp, y_in, 0.3)
+        p0 = T(xp, yr, 0.3)
         p1 = p0 + Vector((0, 0, 1.0))
         b.cylinder(p0, p1, 0.022, "MI_GalvSteel", segs=8)
-    b.cylinder(T(x0, y_in, 0.3) + Vector((0, 0, 1.0)), T(x1, y_in, 0.3) + Vector((0, 0, 1.0)), 0.025, "MI_GalvSteel",
+    b.cylinder(T(x0, yr, 0.3) + Vector((0, 0, 1.0)), T(x1, yr, 0.3) + Vector((0, 0, 1.0)), 0.025, "MI_GalvSteel",
                segs=8, caps=False)
-    b.cylinder(T(x0, y_in, 0.3) + Vector((0, 0, 0.55)), T(x1, y_in, 0.3) + Vector((0, 0, 0.55)), 0.018, "MI_GalvSteel",
+    b.cylinder(T(x0, yr, 0.3) + Vector((0, 0, 0.55)), T(x1, yr, 0.3) + Vector((0, 0, 0.55)), 0.018, "MI_GalvSteel",
                segs=8, caps=False)
     return b.finish()
 
@@ -338,20 +340,97 @@ def build_tal_hall():
         q = gx.shear_point(u, 6.4, HALL_H - 0.8)
         b.cylinder((p.x, 6.4, p.z), (p.x, 6.4, p.z + (q.z - p.z)), 0.3, "MI_Concrete", segs=20)
         u += 8
-    # Pendelleuchten
-    for y in (-1.6, 2.8, 5.8):
-        u = u0 + 3
-        while u < u1 - 2:
-            top = gx.shear_point(u, y, HALL_H - 0.35)
-            lamp_z = top.z - 1.4
-            b.cylinder((top.x, y, top.z), (top.x, y, lamp_z + 0.25), 0.008, "MI_Cable", segs=5, caps=False)
-            b.cylinder((top.x, y, lamp_z + 0.25), (top.x, y, lamp_z), 0.24, "MI_GalvSteel", segs=16)
-            b.cylinder((top.x, y, lamp_z - 0.005), (top.x, y, lamp_z - 0.02), 0.2, "MI_LedWhite", segs=16)
-            u += 7.5
-    # Portalwand bergseitig mit Tunnelöffnung
+    # Pendelleuchten: Hallenstrahler SM_StationLight, von Unreal an den Lichtpunkten gesetzt (MakeHighBayLight)
+    # Bergseitig offen: dort schließt die Maschinenhalle an (build_machine_hall)
+    return b.finish()
+
+
+MH_U0, MH_U1 = TAL_U1, 50.0          # Maschinenhalle zwischen Talstation und Tunnelportal (Unreal: MachineHallEnd)
+
+
+def build_machine_hall():
+    """Maschinen-/Werkstatthalle oberhalb der Talstation wie im Video (Screenshot 170059): weiß gestrichen,
+    waagrechter Betonboden auf Höhe der oberen Bahnsteigstufe, das Gleis steigt auf einer Stahlkonstruktion
+    zum Tunnelportal, daneben die Wartungstreppe; Stahlschränke, Elektrokästen, Steigleiter, Rolltor.
+    Waagrecht/lotrecht gebaut, Ursprung am Haltepunkt Tal wie SM_TalHall."""
+    b = gx.Builder("SM_MachineHall")
+    u0, u1 = MH_U0, MH_U1
+    x0, x1 = u0 * CA, u1 * CA
+    zf = u0 * SA + STEP_ABOVE_RAIL                      # Hallenboden = oberste Bahnsteigstufe
+    zt = u1 * SA + 7.2                                  # Decke (Zug passt am Portal darunter durch)
+    yl, yr = HALL_L, HALL_R
+    xw1 = x1 + 1.8                                      # Wände reichen hinter die geneigte Portalwand
+
+    def bx(xa, xb, ya, yb, za, zb, mat):
+        b.box(((xa + xb) / 2, (ya + yb) / 2, (za + zb) / 2), (xb - xa, yb - ya, zb - za), mat)
+
+    # Gleisgraben: dort, wo der Zug die Bodenebene kreuzt (bis die Unterseite über dem Boden liegt)
+    ug = (zf + 0.6) / SA                                # ab hier liegt der Zugboden über dem Hallenboden
+    xg = ug * CA
+    bx(x0, xw1, yl, -1.45, zf - 0.5, zf, "MI_Concrete")              # Boden Gegenseite
+    bx(x0, xw1, 1.45, yr, zf - 0.5, zf, "MI_Concrete")               # Boden Bahnsteigseite
+    bx(xg, xw1, -1.45, 1.45, zf - 0.5, zf, "MI_Concrete")            # Boden unter dem aufgeständerten Gleis
+    for yw in (-1.45, 1.45):                                         # Grabenwände
+        bx(x0, xg, yw - 0.15 if yw < 0 else yw, yw if yw < 0 else yw + 0.15, u0 * SA - 1.2, zf, "MI_Concrete")
+    # Wände, Decke, Übergang zur (niedrigeren, geneigten) Talhallendecke
+    bx(x0, xw1, yl - 0.3, yl, zf - 4.0, zt + 0.3, "MI_WhitePaint")
+    bx(x0, xw1, yr, yr + 0.3, zf - 4.0, zt + 0.3, "MI_WhitePaint")
+    bx(x0, xw1, yl - 0.3, yr + 0.3, zt, zt + 0.3, "MI_WhitePaint")
+    bx(x0 - 0.3, x0, yl - 0.3, yr + 0.3, u0 * SA + HALL_H - 0.4, zt + 0.3, "MI_WhitePaint")
+    # Sockelstreifen grau, Deckenunterzüge
+    bx(x0, xw1, yr - 0.01, yr, zf, zf + 1.2, "MI_PanelDark")
+    bx(x0, xw1, yl, yl + 0.01, zf, zf + 1.2, "MI_PanelDark")
+    for xu in (x0 + 4.0, x0 + 9.0):
+        bx(xu - 0.2, xu + 0.2, yl, yr, zt - 0.6, zt, "MI_WhitePaint")
+    # Portalwand (senkrecht zum Gleis) mit Tunnelöffnung
     n = 64
-    plate_with_hole(b, u1, rect_perimeter(HALL_L, HALL_R, -3.5, HALL_H + 0.3, n), circle(n), "MI_Plaster",
-                    Vector((-1, 0, 0)))
+    plate_with_hole(b, u1, rect_perimeter(yl - 0.3, yr + 0.3, -4.5, 8.2, n), circle(n), "MI_WhitePaint", Vector((-1, 0, 0)))
+    # Stahlstützen und Längsträger unter dem aufgeständerten Gleis
+    u = ug + 0.8
+    while u < u1 - 0.5:
+        for yy in (-0.62, 0.62):
+            top = gx.shear_point(u, yy, -0.42)
+            bx(top.x - 0.09, top.x + 0.09, yy - 0.09, yy + 0.09, zf, top.z, "MI_Bogie")
+        u += 2.0
+    for yy in (-0.62, 0.62):
+        b.track_box(ug, u1 + 0.5, yy - 0.12, yy + 0.12, -0.75, -0.40, "MI_Bogie")
+    # Geländer: Gegenseite durchgehend am Gleis, Bahnsteigseite am Graben bis die Wartungstreppe auftaucht
+    def rail_line(xa, xb, y):
+        for zr in (zf + 1.05, zf + 0.55):
+            b.cylinder((xa, y, zr), (xb, y, zr), 0.022, "MI_GalvSteel", segs=8, caps=False)
+        xp = xa
+        while xp <= xb + 1e-3:
+            b.cylinder((xp, y, zf), (xp, y, zf + 1.07), 0.024, "MI_GalvSteel", segs=8)
+            xp += 1.5
+        b.box(((xa + xb) / 2, y, zf + 0.06), (xb - xa, 0.02, 0.12), "MI_YellowMark")   # Bordbrett
+    rail_line(x0 + 0.05, x1 - 1.2, -1.55)
+    rail_line(x0 + 0.05, (zf - 0.35) / SA * CA, 1.55)
+    # Ausstattung an der Bahnsteigseite (Fotos): Stahlschränke, Elektrokästen, Steigleiter, Rolltor
+    cx = x0 + 2.2
+    for k in range(4):
+        bx(cx + k * 0.9, cx + k * 0.9 + 0.88, yr - 0.55, yr - 0.02, zf, zf + 1.95, "MI_GatePedestal")
+        bx(cx + k * 0.9 + 0.43, cx + k * 0.9 + 0.45, yr - 0.56, yr - 0.55, zf + 0.05, zf + 1.9, "MI_FrameBlack")
+        bx(cx + k * 0.9 + 0.38, cx + k * 0.9 + 0.40, yr - 0.58, yr - 0.55, zf + 1.0, zf + 1.12, "MI_FrameBlack")
+    for k, (ex, ez, w, h) in enumerate(((x0 + 2.5, zf + 2.6, 0.5, 0.6), (x0 + 3.2, zf + 2.6, 0.5, 0.6),
+                                        (x0 + 4.2, zf + 2.5, 0.6, 0.8), (x0 + 7.4, zf + 1.6, 0.8, 1.0))):
+        bx(ex, ex + w, yr - 0.22, yr - 0.01, ez, ez + h, "MI_LegendWhite")
+        b.cylinder((ex + w / 2, yr - 0.12, ez), (ex + w / 2, yr - 0.12, ez - 0.5), 0.02, "MI_Cable", segs=6)
+    lx = x0 + 6.3                                                      # Steigleiter zur Deckenkranbahn
+    for yy in (yr - 0.10, yr - 0.55):
+        b.cylinder((lx, yy, zf), (lx, yy, zt), 0.02, "MI_RustySteel", segs=8)
+    z = zf + 0.3
+    while z < zt:
+        b.cylinder((lx, yr - 0.10, z), (lx, yr - 0.55, z), 0.012, "MI_RustySteel", segs=6)
+        z += 0.3
+    rx0, rx1 = x0 + 9.0, x0 + 12.2                                     # Rolltor (geschlossen) mit Führungsschienen
+    bx(rx0, rx1, yr - 0.06, yr - 0.01, zf, zf + 3.6, "MI_Corrugated")
+    bx(rx0 - 0.12, rx0, yr - 0.14, yr - 0.01, zf, zf + 3.7, "MI_GalvSteel")
+    bx(rx1, rx1 + 0.12, yr - 0.14, yr - 0.01, zf, zf + 3.7, "MI_GalvSteel")
+    bx(rx0 - 0.15, rx1 + 0.15, yr - 0.55, yr - 0.01, zf + 3.7, zf + 4.2, "MI_GalvSteel")   # Wickelkasten
+    bx(rx0, rx1, yr - 0.08, yr - 0.06, zf, zf + 0.06, "MI_Rubber")
+    # Kabeltrasse unter der Decke entlang der Gegenseite, Lüftungsrohr
+    bx(x0, xw1 - 1.0, yl + 0.1, yl + 0.5, zt - 1.4, zt - 1.36, "MI_GalvSteel")
+    b.cylinder((x0, yl + 1.3, zt - 0.9), (xw1 - 1.0, yl + 1.3, zt - 0.9), 0.3, "MI_GalvSteel", segs=24)
     return b.finish()
 
 
@@ -508,19 +587,42 @@ def build_marker_light():
     return b.finish()
 
 
+def lathe(b, profile, mat, segs=32, both=True):
+    """Drehkörper um die Z-Achse aus (Radius, Höhe)-Punkten; beidseitig sichtbar (offene Schalen)."""
+    rings = [[Vector((r * math.cos(2 * math.pi * k / segs), r * math.sin(2 * math.pi * k / segs), z))
+              for k in range(segs)] for r, z in profile]
+    for ra, rb in zip(rings, rings[1:]):
+        for k in range(segs):
+            kn = (k + 1) % segs
+            quad = [ra[k], ra[kn], rb[kn], rb[k]]
+            b.face(quad, mat, smooth=True)
+            if both:
+                b.face(list(reversed(quad)), mat, smooth=True)
+
+
 def build_station_light():
-    """Lichtband der Bahnsteighallen: 1,6 m Aluprofil mit opalem Diffusor, an zwei Pendeln abgehängt.
-    Ursprung = Lichtpunkt (2 cm unter dem Diffusor), Längsachse X (Unreal dreht nur um die Hochachse)."""
+    """Hallenstrahler der Stationen wie im Foto Bergstation (2022_07_15_..._6_): Vorschaltgerätekasten oben,
+    Hals, Aluminium-Reflektorglocke Ø 46 cm, offen nach unten; an einem Rohrpendel unter dem Gewölbe.
+    Ursprung = Lichtpunkt in der Glocke (Unreal setzt dort die Punktleuchte)."""
     b = gx.Builder("SM_StationLight")
-    length = 1.60
-    b.box((0.0, 0.0, 0.065), (length, 0.11, 0.07), "MI_BrushedAlu")            # Profil
-    b.box((0.0, 0.0, 0.026), (length - 0.04, 0.085, 0.012), "MI_LedPanel")    # Diffusor (leuchtet)
-    for x in (-length / 2 - 0.004, length / 2 + 0.004):
-        b.box((x, 0.0, 0.06), (0.012, 0.115, 0.075), "MI_FrameBlack")         # Endkappen
-    for x in (-0.55, 0.55):
-        # Pendel lang genug für die Gewölbehöhe; das Ende steckt im Fels bzw. über der Holzdecke
-        b.cylinder((x, 0.0, 0.10), (x, 0.0, 4.50), 0.006, "MI_GalvSteel", segs=8)
-    b.cylinder((0.0, 0.03, 0.10), (0.0, 0.03, 4.50), 0.004, "MI_Cable", segs=6)   # Zuleitung
+    # Reflektorglocke (außen gebürstet, innen glänzend), leicht gewölbt
+    bell = [(0.235, -0.04), (0.228, -0.01), (0.205, 0.05), (0.170, 0.11), (0.125, 0.17), (0.085, 0.22), (0.065, 0.25)]
+    lathe(b, bell, "MI_BrushedAlu", segs=36)
+    lathe(b, [(0.238, -0.045), (0.238, -0.03)], "MI_GalvSteel", segs=36)            # Randwulst
+    lathe(b, [(0.065, 0.25), (0.0, 0.25)], "MI_BrushedAlu", segs=36)                  # Glockendeckel
+    lathe(b, [(0.0, 0.14), (0.045, 0.14)], "MI_LedPanel", segs=24, both=False)        # Leuchtmittel (nach unten)
+    lathe(b, [(0.045, 0.14), (0.055, 0.19), (0.060, 0.245)], "MI_FrameBlack", segs=24)  # Fassung
+    # Hals und Vorschaltgerät (weißer Kasten mit Lüftungsschlitzen)
+    b.cylinder((0.0, 0.0, 0.25), (0.0, 0.0, 0.40), 0.045, "MI_GalvSteel", segs=16)
+    b.box((0.0, 0.0, 0.53), (0.20, 0.20, 0.26), "MI_LegendWhite")
+    b.box((0.0, 0.0, 0.665), (0.21, 0.21, 0.015), "MI_GalvSteel")
+    for z in (0.47, 0.50, 0.53):
+        b.box((0.1015, 0.0, z), (0.004, 0.12, 0.012), "MI_FrameBlack")
+        b.box((-0.1015, 0.0, z), (0.004, 0.12, 0.012), "MI_FrameBlack")
+    b.box((0.0, -0.1015, 0.58), (0.06, 0.004, 0.04), "MI_FrameBlack")               # Typschild/Anschluss
+    # Pendelrohr bis ins Gewölbe (Ende steckt im Fels bzw. über der Holzdecke), Kabel daneben
+    b.cylinder((0.0, 0.0, 0.67), (0.0, 0.0, 3.20), 0.018, "MI_GalvSteel", segs=12)
+    b.cylinder((0.03, 0.0, 0.62), (0.03, 0.0, 3.20), 0.006, "MI_Cable", segs=6)
     return b.finish()
 
 
@@ -540,6 +642,7 @@ def main():
         "picket": build_gate_picket(),
         "fence": build_fence(),
         "tal": build_tal_hall(),
+        "mhall": build_machine_hall(),
         "berg": build_berg_cavern(),
         "escape": build_escape_sign(),
         "hm": build_hm_plate(),

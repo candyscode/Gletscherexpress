@@ -49,9 +49,9 @@ Ziel und Vorbild: siehe `PROJEKT-BRIEFING.md`. Realistischer Standseilbahn-Simul
   LED-Leisten, Bugschürze; Wischer mit Achse an der Scheibenunterkante, liegt auf dem Glas. Vorschau-Renders zum
   Vergleich mit den Fotos: Blender-Skript wie in der Sitzung (Front/3-4/Seite), lohnt vor jedem Import.
 - Fahrertür Bahnsteigseite: Öffnung im Wagenkasten + Türblatt `SM_CabDoor` (dreht nach außen, Kollision nur zu).
-  Zustand im SimCore (`TrainState::CabDoor`, `ToggleCabDoor`, Startfreigabe „Fahrertüren zu“). Zu Fuß: E an der
-  Tür = auf/zu, E vor offener Tür = einsteigen, E im Kommandostand = Platz nehmen, im Sitzen E = aufstehen (vor
-  der Türmitte). Tür 73 cm breit, Figur Radius 25 cm; End-Fahrgasttüren 1,10 m zur Mitte versetzt (Sperrensockel).
+  Zustand im SimCore (`TrainState::CabDoor`, `ToggleCabDoor`, Startfreigabe „Fahrertüren zu“). Tür nur per Klick
+  auf die Klinke (innen/außen, `HandleCabDoorClick`); E vor offener Tür = einsteigen, E im Kommandostand = Platz
+  nehmen, im Sitzen E = aufstehen. Türblatt blockiert die Figur nur geschlossen (Pawn-Kanal), Klicks treffen immer. Tür 73 cm breit, Figur Radius 25 cm; End-Fahrgasttüren 1,10 m zur Mitte versetzt (Sperrensockel).
 - Lack: `M_CarPaint` mit Shading-Modell Clear Coat (Standard-Klarlack), blaustichiges Anthrazit; Glas Opazität 0,45.
 - FREY-Touchpanel (`Game/GEFreyPanel.*`, Slate-Leaf-Widget in 1280x800-Basiskoordinaten): auf dem HMI-Touchpanel
   in der Mitte der Alu-Tasterplatte (wie im Foto; flach, 26 x 16,25 cm, kein eigener Monitor mehr), in beiden
@@ -80,7 +80,7 @@ Ziel und Vorbild: siehe `PROJEKT-BRIEFING.md`. Realistischer Standseilbahn-Simul
   Sekunden verzögert); Log-Zeilen `GESound:` je abgespieltem Ton. Mischung zuletzt: Durchsage/Gong ≈ −20 dB,
   Fahrgeräusch bei 12 m/s ≈ −25 dB im Fahrstand, Spitzen ≤ −6 dB.
 - Bergkaverne: Material `M_RockWhitewash3` (Putztextur entsättigt, Kalk folgt dem Felsrelief, Deckung per Weltrauschen + AO, senkrechte
-  Sinterfahnen). Bahnsteigleuchten Tal/Berg: Kapsellicht 1,5 m (`MakeStripLight`) + Leuchte `SM_StationLight`.
+  Sinterfahnen). Bahnsteigleuchten Tal/Berg: Hallenstrahler mit Reflektorglocke (`MakeHighBayLight`, `SM_StationLight`, wie Foto).
 - Kameramonitor (Szenen-Capture, `bAlwaysPersistRenderingState`) zeigt Livebild; Monitor sitzt bei Pult-Y -60
   (weiter außen steckte er in der Kanzelwand). Diagnose: Taste F9 schreibt `Saved/monitor_kamera.png` und `monitor_frey.png`.
 - [E] im Spiel getestet: Einstieg vom Bahnsteig an der Fahrertür (Zaun dort offen) und von innen an der Trennwand,
@@ -97,6 +97,11 @@ Ziel und Vorbild: siehe `PROJEKT-BRIEFING.md`. Realistischer Standseilbahn-Simul
 - Fahrgastfiguren ausgeblendet (`GERailway::bShowPassengers=false`, Optik passte nicht); Fahrgastwechsel läuft
   im SimCore (`GetWaitingPassengers`, `GetExchangeCount`). Wiederbeleben nur mit fotorealistischen Figuren.
 - Bergstation: Ausgangsstollen mit Milchglastüren (Tageslicht); Außenbereich bewusst nicht modelliert.
+- Maschinenhalle (`SM_MachineHall`, u 36–50 m, `MachineHallEnd`): weiße Halle zwischen Talstation und Tunnelportal
+  (Video-Screenshot 170059), waagrechter Boden auf Höhe der obersten Bahnsteigstufe, Gleisgraben mit Geländer, Gleis
+  auf Stahlstützen, Wartungstreppe beginnt auf dem Hallenboden. Bahnsteigzäune über die ganze Treppenlänge; vor den
+  Fahrertüren ein Zaunfeld, das nur bei stehendem Zug offen ist (`CabGateIsm`). Wartungstreppe im Tunnel: Handlauf an
+  der Wand, Gleisseite offen (Notausstieg wie im Original).
 - Schnellreise zu Fuß: 1 = Bahnsteig Tal, 2 = Bahnsteig Berg, 3 = Ausgangsstollen. Sitzhöhe im Fahrstand: Bild auf/ab.
 - Grafik: Raytracing-Schatten an, alle Leuchten werfen Schatten, Lumen-Qualität 4, Hit Lighting, Reflexionen
   volle Auflösung, sg.*=4. Flächenmaterialien hängen an `M_SurfaceHQ2` (Anti-Kachelung). ARM-Texturen sind als
@@ -137,3 +142,9 @@ Ziel und Vorbild: siehe `PROJEKT-BRIEFING.md`. Realistischer Standseilbahn-Simul
 - Smart App Control (Windows, Modus „Ein“) blockiert seit 2026-11-26 die selbst gebaute, unsignierte
   `UnrealEditor-Gletscherexpress.dll` (Log `GetLastError=4551`, Ereignisanzeige CodeIntegrity 3077). Dann starten
   weder Spiel noch Editor-Python. Abschalten entscheidet der Nutzer selbst (nie per Skript ändern).
+- Grafik prüfen ohne Fernsteuerung: `Scripts	our.ps1` startet das Spiel mit `-GETour`, fährt feste Ansichten ab
+  (`GetTourShot`, inkl. Klinke klicken, Fahrstand), speichert `Saved\Screenshots\WindowsEditor\Tour_*.png` und beendet
+  sich. Neue Ansicht = neuer `case` in `GetTourShot`. Vorrang vor Computer-Use, wenn der Nutzer am Rechner arbeitet.
+- Prozedurales Rauschen hat keine Mipmaps → feine Sprenkel flimmern. `M_Solid2` blendet Sprenkel nach Pixelgröße
+  (ddx/ddy der Weltposition) aus.
+
