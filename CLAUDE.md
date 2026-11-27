@@ -168,4 +168,7 @@ Ziel und Vorbild: siehe `PROJEKT-BRIEFING.md`. Realistischer Standseilbahn-Simul
   die Pultkante, Riffelblechboden `MI_TreadPlate`, Alu-Wandverkleidung, Feuerlöscher/Verbandkasten an der Trennwand.
   Wischer in Parkstellung: Achse unten rechts, Arm und Blatt parallel zur Scheibenunterkante.
   Nahaufnahmen ohne Unreal: Blender-Render der FBX (wie `closeup.py` in der Sitzung).
+- Spiel beenden NUR mit `Scripts\stop_game.ps1` (nur Prozesse mit -game), nie `taskkill /IM UnrealEditor.exe`:
+  das schließt auch einen offenen Editor des Nutzers (z. B. mit laufendem Fab-Download). Editor-Python-Läufe
+  (`editor_python.ps1`) nicht starten, solange der Nutzer den Editor mit dem Projekt offen hat.
 
