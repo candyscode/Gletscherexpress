@@ -105,6 +105,14 @@ Ziel und Vorbild: siehe `PROJEKT-BRIEFING.md`. Realistischer Standseilbahn-Simul
   Material `M_Terrain2`: Schnee nach Hangneigung (Poly Haven snow_02 + snow_field_aerial), Fels biplanar.
   Sonne (85 000 lx, SW 38°), SkyAtmosphere, Echtzeit-SkyLight, Volumenwolken. `UpdateOutside`: draußen klare Luft und
   Tagesbelichtung, drinnen Tunneldunst; Himmel/Atmosphäre/Wolken sind unter Tage AUS (sonst blaue Flecken im Tunnel).
+- Talstation-Eingang (2026-11-27, `build_tal_entrance`/`build_tal_outside`, Unreal `BuildTalEntrance`/`UpdateTalEntrance`):
+  Parkplatz (Asphalt mit Schnee, Markierung, Masten, Schneewälle) -> Schiebetür -> Windfang -> Kassenhalle (KASSA,
+  Preistafel) mit Absperrband-Schlange -> 5 Zutrittsschranken (Glasflügel öffnen bei Annäherung, solange
+  `GetWaitingPassengers(0) < MaxPassengers`) -> Warteraum mit Bänken -> Glasschiebetür zum Bahnsteig, öffnet erst,
+  wenn ein Zug < 40 m vor dem Haltepunkt Tal ist und sich nähert/steht. Ausgang Gegenseite mit eigener Schiebetür.
+  Innen/außen getrennte Meshes (Sonnenkanal nur außen). Gelände: `SM_TerrainTal` (±350 m, 2,5 m) mit Loch über
+  Gebäude und Hallenende; im Tal um 82 m versetzt abgetastet (Spiel-Talstation liegt weiter talwärts als real).
+  Schnellreise 4 = Parkplatz Tal. `TrackPoint`-Höhe ist senkrecht zum Gleis (Schilder im Tal sonst in der Wand).
 - Maschinenhalle (`SM_MachineHall`, u 36–50 m, `MachineHallEnd`): weiße Halle zwischen Talstation und Tunnelportal
   (Video-Screenshot 170059), waagrechter Boden auf Höhe der obersten Bahnsteigstufe, Gleisgraben mit Geländer, Gleis
   auf Stahlstützen, Wartungstreppe beginnt auf dem Hallenboden. Bahnsteigzäune über die ganze Treppenlänge; vor den

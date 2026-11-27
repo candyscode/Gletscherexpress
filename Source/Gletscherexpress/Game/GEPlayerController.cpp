@@ -275,7 +275,7 @@ FText AGEPlayerController::GetHelpText() const
 	case EViewMode::Walk:
 		return FText::Format(NSLOCTEXT("GE", "HelpWalk",
 			"Ansicht: {0}   [C] wechseln   [Tab] Pult   [F] FREY-Panel   Untergrund: {1}\n"
-			"WASD gehen   Umschalt rennen   Leertaste springen   Maus rechts/Pfeile umsehen   Klick auf Türklinke: Fahrertür auf/zu   [E] einsteigen bzw. im Fahrstand Platz nehmen   [1]/[2]/[3] Tal/Berg/Ausgang"),
+			"WASD gehen   Umschalt rennen   Leertaste springen   Maus rechts/Pfeile umsehen   Klick auf Türklinke: Fahrertür auf/zu   [E] einsteigen bzw. im Fahrstand Platz nehmen   [1]-[4] Bahnsteig Tal/Bahnsteig Berg/Ausgang Berg/Parkplatz Tal"),
 			Cam, FText::FromString(FloorName));
 	case EViewMode::Fly:
 		return FText::Format(NSLOCTEXT("GE", "HelpFly",
@@ -354,9 +354,9 @@ void AGEPlayerController::PlayerTick(float DeltaTime)
 void AGEPlayerController::TickWalk(float DeltaTime, float LookDx, float LookDy, bool bLook)
 {
 	// Schnellreise: 1 = Bahnsteig Tal, 2 = Bahnsteig Berg, 3 = Ausgangsstollen der Bergstation
-	for (int32 Station = 0; Station < 3; ++Station)
+	for (int32 Station = 0; Station < 4; ++Station)
 	{
-		const FKey Key = Station == 0 ? EKeys::One : (Station == 1 ? EKeys::Two : EKeys::Three);
+		const FKey Key = Station == 0 ? EKeys::One : (Station == 1 ? EKeys::Two : (Station == 2 ? EKeys::Three : EKeys::Four));
 		if (WasInputKeyJustPressed(Key) && Railway.IsValid() && Walker.IsValid())
 		{
 			const FTransform Start = Railway->GetWalkStart(Station);

@@ -91,7 +91,7 @@ public:
 	/** Augenhöhe im Sitzen verstellen [cm]. */
 	void AddCabEyeHeight(float DeltaCm) { CabEyeOffset = FMath::Clamp(CabEyeOffset + DeltaCm, -20.0f, 30.0f); }
 	FTransform GetDefaultViewpoint() const;
-	/** Startpunkt zu Fuß auf dem Bahnsteig der Talstation (Kapselmitte) und Blickrichtung. */
+	/** Startpunkt zu Fuß: 0 = Bahnsteig Tal, 1 = Bahnsteig Berg, 2 = Ausgangsstollen Berg, 3 = Parkplatz Tal. */
 	FTransform GetWalkStart(int32 Station = 0) const;
 	/** Klick auf ein Bedienelement oder den FREY-Bildschirm im Fahrstand; true, wenn verarbeitet. */
 	bool HandleControlHit(const FHitResult& Hit);
@@ -319,6 +319,32 @@ private:
 	float ExitDoorOpen = 0.0f;
 	bool bExitDoorWanted = false;
 	float OutsideBlend = -1.0f;
+	// Talstation: Eingangsgebäude (innen/außen getrennt wegen Sonnen-Lichtkanal), Schiebetüren, Zutrittsschranken
+	UPROPERTY()
+	TObjectPtr<UStaticMeshComponent> TalEntrance;
+	UPROPERTY()
+	TObjectPtr<UStaticMeshComponent> TalOutside;
+	UPROPERTY()
+	TObjectPtr<UStaticMeshComponent> TerrainTal;
+	struct FSlideDoor
+	{
+		TArray<TObjectPtr<UStaticMeshComponent>> Leaves;
+		TArray<FVector> Closed;
+		TArray<FVector> Slide;          // Verschiebung bei ganz offen [cm, Welt]
+		FVector Center = FVector::ZeroVector;
+		bool bByTrain = false;          // Bahnsteigtür: öffnet kurz vor Ankunft, sonst bei Annäherung
+		bool bWanted = false;
+		float Open = 0.0f;
+	};
+	TArray<FSlideDoor> TalDoors;
+	UPROPERTY()
+	TArray<TObjectPtr<UStaticMeshComponent>> GateFlaps;   // je Spur 2 Flügel
+	TArray<FVector> GateLaneCenters;
+	TArray<float> GateOpen;
+	TArray<bool> GateWanted;
+	double LastTalTrainPos = 1e9;
+	void BuildTalEntrance();
+	void UpdateTalEntrance(float DeltaSeconds, const FVector& Cam);
 	void UpdateOutside(float DeltaSeconds);
 	UPROPERTY()
 	TObjectPtr<UPostProcessComponent> PostProcess;

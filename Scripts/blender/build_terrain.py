@@ -35,6 +35,19 @@ ZF = EXIT_U * SA + STEP_ABOVE_RAIL            # Fußboden Stollen/Terrasse über
 XC = EXIT_U * CA
 TERRACE = (XC - 9.0, XC + 9.0, EXIT_Y1, EXIT_Y1 + 14.0)   # x0, x1, y0, y1
 
+# Talstation im Spiel (SimParams: Schräglänge 3786 m, 1100 m Höhe) relativ zum Haltepunkt Berg
+L_GAME = 3786.0
+TAL_X = -L_GAME * CA
+TAL_Z = -L_GAME * SA
+TAL_HALL_U0 = -24.0                       # Stirnwand Talhalle (build_world.py TAL_U0)
+TAL_ENTR_D = 26.0                         # Eingangsgebäude (build_world.py)
+TAL_ENTR_Y = (-4.2, 14.0)
+TAL_FLOOR = TAL_Z + TAL_HALL_U0 * SA + STEP_ABOVE_RAIL
+TAL_X0 = TAL_X + TAL_HALL_U0 * CA         # Stirnwand
+TAL_XE = TAL_X0 - TAL_ENTR_D              # Fassade
+PARK = (TAL_XE - 48.6, TAL_XE, -30.0, 40.0)
+TAL_PATCH_C, TAL_PATCH_HALF = TAL_XE - 10.0, 350.0
+
 
 def load_dem():
     img = bpy.data.images.load(DEM)
@@ -63,10 +76,26 @@ def frame():
     return f, left
 
 
+def tal_shift(gx_, gy_):
+    """Im Spiel liegt die Talstation 'd' m weiter talwärts als real -> im Talbereich versetzt abtasten
+    (volle Verschiebung im Tal-Ausschnitt, nach außen auf 0 auslaufend)."""
+    d = np.linalg.norm(np.array(BERG) - np.array(TAL)) + TAL_X           # real - Spiel (positiv: Spiel weiter weg)
+    r = np.maximum(np.abs(gx_ - TAL_PATCH_C), np.abs(gy_))
+    w = np.clip((TAL_PATCH_HALF + 150.0 - r) / 150.0, 0.0, 1.0)
+    return -d * w
+
+
+def rect_dist_xy(gx_, gy_, x0, x1, y0, y1):
+    ddx = np.maximum(np.maximum(x0 - gx_, gx_ - x1), 0.0)
+    ddy = np.maximum(np.maximum(y0 - gy_, gy_ - y1), 0.0)
+    return np.hypot(ddx, ddy)
+
+
 def heights(dem, gx_, gy_, href, coarse):
     f, left = frame()
-    e = BERG[0] + gx_ * f[0] + gy_ * left[0]
-    n = BERG[1] + gx_ * f[1] + gy_ * left[1]
+    gs = gx_ + tal_shift(gx_, gy_)
+    e = BERG[0] + gs * f[0] + gy_ * left[0]
+    n = BERG[1] + gs * f[1] + gy_ * left[1]
     z = sample(dem, e, n) - href
     # Terrasse vor dem Ausgang eben, weicher Übergang ins Gelände (50 m)
     x0, x1, y0, y1 = TERRACE
@@ -77,6 +106,12 @@ def heights(dem, gx_, gy_, href, coarse):
     t = t * t * (3 - 2 * t)
     z = (ZF - 0.08) * (1 - t) + z * t
     # Über Kaverne, Stollen und Tunnel immer Fels (Gelände nie in die Hohlräume)
+    # Talstation (vor den Mindesthöhen, damit der Übergang nicht in die Talhalle zieht): Parkplatz eben (unter dem Asphalt), Gebäude freigeschnitten, weicher Übergang 40 m
+    px0, px1, py0, py1 = PARK
+    dp = rect_dist_xy(gx_, gy_, px0, px1, py0, py1)
+    tp = np.clip(dp / 40.0, 0.0, 1.0)
+    tp = tp * tp * (3 - 2 * tp)
+    z = (TAL_FLOOR - 0.4) * (1 - tp) + z * tp
     # Mindesthöhe über den Bauwerken, nach außen mit natürlicher Böschung (~40°) auslaufend
     u = gx_ / CA
     band = 25.0 if coarse else 9.0
@@ -87,8 +122,16 @@ def heights(dem, gx_, gy_, href, coarse):
         return np.hypot(ddx, ddy)
     slope = 0.85
     z = np.maximum(z, u * SA + 12.0 - slope * rect_dist(-40 * CA, 30 * CA, -9, 13))
-    tun = (u <= -40) & (np.abs(gy_) < band)
-    z = np.where(tun, np.maximum(z, u * SA + 10.0), z)
+    # Tunnel und Talhalle: Mindesthöhe nur zwischen Talhalle und Kaverne, Böschung nach außen
+    u_lo = (TAL_X0 / CA)
+    uc = np.clip(u, u_lo, -40.0)
+    dt = np.hypot(np.maximum(u_lo - u, 0.0) * CA, np.maximum(np.abs(gy_) - band, 0.0))
+    # Maschinenhalle (waagrechte Decke 7,2 m über der Schiene am Portal) braucht im Tal mehr Überdeckung
+    cover0 = np.where(uc < -L_GAME + 70.0, 16.0, 10.0)
+    z = np.where(u <= -40.0, np.maximum(z, uc * SA + cover0 - slope * dt), z)
+    # Gebäude freischneiden: unter dem Fußboden, nach außen höchstens mit 45° ansteigend (kein Dreieck durch die Wände)
+    dfoot = rect_dist_xy(gx_, gy_, TAL_XE - 0.6, TAL_X0, TAL_ENTR_Y[0] - 0.6, TAL_ENTR_Y[1] + 0.6)
+    z = np.where(gx_ < TAL_X0, np.minimum(z, TAL_FLOOR - 0.5 + 1.0 * dfoot), z)   # bergseitig liegt die Talhalle
     # Über dem Stollen: Böschung nur seitlich/rückwärts, zur Terrasse hin schließt die Fassade ab
     dc = rect_dist(XC - 5, XC + 5, 5, EXIT_Y1 - 0.5)
     cover = (ZF + EXIT_H + 1.5) - slope * dc
@@ -96,19 +139,31 @@ def heights(dem, gx_, gy_, href, coarse):
     return z
 
 
-def grid_mesh(name, half, step, dem, href, coarse, sink_half=None):
+def grid_mesh(name, half, step, dem, href, coarse, sink_half=None, cx=0.0, sink_tal=False):
     xs = np.arange(-half, half + 1e-6, step)
-    gx_, gy_ = np.meshgrid(xs, xs)
+    gx_, gy_ = np.meshgrid(xs + cx, xs)
     z = heights(dem, gx_, gy_, href, coarse)
     if sink_half is not None:
         inner = (np.abs(gx_) < sink_half - step) & (np.abs(gy_) < sink_half - step)
         z = np.where(inner, z - 2.0, z)
+    if sink_tal:
+        # Fernbereich unter dem Tal-Ausschnitt weit absenken: das 20-m-Raster würde sonst über den freigeschnittenen
+        # Gebäuden Dreiecke aufspannen, die durch Eingangsgebäude und Hallen ragen
+        inner = (np.abs(gx_ - TAL_PATCH_C) < TAL_PATCH_HALF - step) & (np.abs(gy_) < TAL_PATCH_HALF - step)
+        z = np.where(inner, z - 80.0, z)
     nv = len(xs)
     mesh = bpy.data.meshes.new(name)
     verts = np.stack([gx_.ravel(), gy_.ravel(), z.ravel()], axis=1)
     ii, jj = np.meshgrid(np.arange(nv - 1), np.arange(nv - 1))
     a = (jj * nv + ii).ravel()
     faces = np.stack([a, a + 1, a + nv + 1, a + nv], axis=1)
+    # Loch über dem Eingangsgebäude und dem unteren Ende der Talhalle: dort schließen die Bauwerke selbst ab.
+    # (Ein Raster kann den Sprung vom Gebäudeboden auf die Überdeckung der Halle nicht in der Wanddicke abbilden.)
+    cxs = (gx_.ravel()[faces[:, 0]] + gx_.ravel()[faces[:, 2]]) * 0.5
+    cys = (gy_.ravel()[faces[:, 0]] + gy_.ravel()[faces[:, 2]]) * 0.5
+    hole = ((cxs > TAL_XE - 0.6) & (cxs < TAL_X0 + 3.0) &
+            (cys > TAL_ENTR_Y[0] - 0.6) & (cys < TAL_ENTR_Y[1] + 0.6))
+    faces = faces[~hole]
     mesh.vertices.add(len(verts))
     mesh.vertices.foreach_set("co", verts.astype(np.float32).ravel())
     mesh.loops.add(faces.size)
@@ -144,8 +199,9 @@ def main():
     href = float(sample(dem, np.array([e]), np.array([n]))[0]) - ZF
     print("Bezug: Gelände an der Terrasse %.1f m ü. A., Schiene Berg entspricht %.1f m ü. A." % (href + ZF, href))
     near = grid_mesh("SM_TerrainNear", 1500.0, 5.0, dem, href, False)
-    far = grid_mesh("SM_TerrainFar", 4400.0, 20.0, dem, href, True, sink_half=1500.0)
-    for obj in (near, far):
+    far = grid_mesh("SM_TerrainFar", 4400.0, 20.0, dem, href, True, sink_half=1500.0, sink_tal=True)
+    tal = grid_mesh("SM_TerrainTal", TAL_PATCH_HALF, 2.5, dem, href, False, cx=TAL_PATCH_C)
+    for obj in (near, far, tal):
         gx.export_fbx(obj, OUT)
     with open(os.path.join(OUT, "terrain_ref.txt"), "w", encoding="utf-8") as fh:
         fh.write("href=%.2f\n" % href)

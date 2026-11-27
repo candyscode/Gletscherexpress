@@ -847,6 +847,8 @@ def main():
     surface("MI_TreadPlate", "metal_plate", 1.6, tint=(0.85, 0.86, 0.88, 1))                  # Riffelblech Fahrstand
     surface("MI_SeatLeather", "fabric_leather_02", 3.0, tint=(0.16, 0.17, 0.19, 1), metal=0.0)     # Fahrersitz
     solid("MI_RedPaint", (0.55, 0.035, 0.02), roughness=0.35)
+    surface("MI_Asphalt", "asphalt_snow", 0.25)                                                    # Parkplatz Tal
+    solid("MI_SnowPile", (0.82, 0.85, 0.90), roughness=0.7, speckle=0.25)
     solid("MI_LedPanel", (1, 1, 1), emissive=(1.0, 0.97, 0.93), strength=5.0)   # Diffusor Bahnsteigleuchten
     solid("MI_LampTunnel", (1, 1, 1), emissive=(1.0, 0.85, 0.6), strength=40.0)
     solid("MI_Screen", (0.02, 0.03, 0.05), roughness=0.1, emissive=(0.25, 0.4, 0.7), strength=4.0)
