@@ -142,7 +142,7 @@ Ziel und Vorbild: siehe `PROJEKT-BRIEFING.md`. Realistischer Standseilbahn-Simul
 - Smart App Control (Windows, Modus „Ein“) blockiert seit 2026-11-26 die selbst gebaute, unsignierte
   `UnrealEditor-Gletscherexpress.dll` (Log `GetLastError=4551`, Ereignisanzeige CodeIntegrity 3077). Dann starten
   weder Spiel noch Editor-Python. Abschalten entscheidet der Nutzer selbst (nie per Skript ändern).
-- Grafik prüfen ohne Fernsteuerung: `Scripts	our.ps1` startet das Spiel mit `-GETour`, fährt feste Ansichten ab
+- Grafik prüfen ohne Fernsteuerung: `Scripts\tour.ps1` startet das Spiel mit `-GETour`, fährt feste Ansichten ab
   (`GetTourShot`, inkl. Klinke klicken, Fahrstand), speichert `Saved\Screenshots\WindowsEditor\Tour_*.png` und beendet
   sich. Neue Ansicht = neuer `case` in `GetTourShot`. Vorrang vor Computer-Use, wenn der Nutzer am Rechner arbeitet.
 - Prozedurales Rauschen hat keine Mipmaps → feine Sprenkel flimmern. `M_Solid2` blendet Sprenkel nach Pixelgröße

@@ -182,9 +182,9 @@ def build_surface_master():
 def build_surface_hq_master():
     """Wie M_Surface, aber ohne sichtbare Kachelung: zweite Textur-Abtastung in anderem Maßstab, per weltfestem
     Rauschen eingeblendet, dazu großflächige Helligkeits- und Rauheitsvariation (wirkt bei Tunneln/Hallen echter)."""
-    mat = new_material("M_SurfaceHQ2")
+    mat = new_material("M_SurfaceHQ3")
     if mat is None:
-        return unreal.load_asset(MAT_DST + "/M_SurfaceHQ2")
+        return unreal.load_asset(MAT_DST + "/M_SurfaceHQ3")
     uv = MEL.create_material_expression(mat, unreal.MaterialExpressionTextureCoordinate, -1900, 0)
     tiling = scalar(mat, "Tiling", 0.5, -1900, 120)
     uv_a = multiply(mat, uv, "", tiling, "", -1700, 40)
@@ -238,7 +238,64 @@ def build_surface_hq_master():
     tint = vector(mat, "Tint", (1, 1, 1, 1), -900, -520)
     base_t = multiply(mat, base, "", tint, "", -700, -440)
     base_v = multiply(mat, base_t, "", bright, "", -500, -400)
-    MEL.connect_material_property(base_v, "", unreal.MaterialProperty.MP_BASE_COLOR)
+
+    # --- Nässe (M_SurfaceHQ3): senkrechte Feuchtefahnen an Wänden, Pfützen auf waagrechten Flächen ---
+    def node(cls, x, y):
+        return MEL.create_material_expression(mat, cls, x, y)
+
+    def op(cls, a, a_out, b2, b_out, x, y):
+        e = node(cls, x, y)
+        MEL.connect_material_expressions(a, a_out, e, "A")
+        MEL.connect_material_expressions(b2, b_out, e, "B")
+        return e
+
+    def sat(a, x, y):
+        e = node(unreal.MaterialExpressionSaturate, x, y)
+        MEL.connect_material_expressions(a, "", e, "")
+        return e
+
+    wp = node(unreal.MaterialExpressionWorldPosition, -2300, 1500)
+    squash = node(unreal.MaterialExpressionConstant3Vector, -2300, 1620)
+    squash.set_editor_property("constant", unreal.LinearColor(1.0, 1.0, 0.12, 1))
+    wps = op(unreal.MaterialExpressionMultiply, wp, "", squash, "", -2100, 1540)
+    wet_noise = node(unreal.MaterialExpressionNoise, -1900, 1540)
+    wet_noise.set_editor_property("scale", 0.008)
+    wet_noise.set_editor_property("levels", 4)
+    wet_noise.set_editor_property("output_min", 0.0)
+    wet_noise.set_editor_property("output_max", 1.0)
+    MEL.connect_material_expressions(wps, "", wet_noise, "Position")
+    wet_amt = scalar(mat, "WetAmount", 0.0, -1900, 1700)
+    one_c = node(unreal.MaterialExpressionConstant, -1900, 1780)
+    one_c.set_editor_property("r", 1.0)
+    wet_thr = op(unreal.MaterialExpressionSubtract, one_c, "", wet_amt, "", -1700, 1720)
+    wet0 = op(unreal.MaterialExpressionSubtract, wet_noise, "", wet_thr, "", -1550, 1600)
+    wet1 = multiply(mat, wet0, "", scalar(mat, "WetSharpness", 4.0, -1700, 1820), "", -1400, 1640)
+    wet = sat(wet1, -1250, 1640)
+    # Pfützen: nur nach oben zeigende Flächen, fleckiges Rauschen
+    vn = node(unreal.MaterialExpressionVertexNormalWS, -2100, 1950)
+    vz = node(unreal.MaterialExpressionComponentMask, -1900, 1950)
+    vz.set_editor_property("b", True)
+    MEL.connect_material_expressions(vn, "", vz, "")
+    up0 = op(unreal.MaterialExpressionSubtract, vz, "", scalar(mat, "PuddleSlope", 0.85, -2100, 2060), "", -1700, 1980)
+    up = sat(multiply(mat, up0, "", scalar(mat, "PuddleSlopeSharp", 12.0, -1900, 2120), "", -1550, 2020), -1400, 2020)
+    pud_noise = node(unreal.MaterialExpressionNoise, -1900, 2200)
+    pud_noise.set_editor_property("scale", 0.012)
+    pud_noise.set_editor_property("levels", 3)
+    pud_noise.set_editor_property("output_min", 0.0)
+    pud_noise.set_editor_property("output_max", 1.0)
+    pud_amt = scalar(mat, "PuddleAmount", 0.0, -1900, 2340)
+    pud_thr = op(unreal.MaterialExpressionSubtract, one_c, "", pud_amt, "", -1700, 2320)
+    pud0 = op(unreal.MaterialExpressionSubtract, pud_noise, "", pud_thr, "", -1550, 2240)
+    pud1 = sat(multiply(mat, pud0, "", scalar(mat, "PuddleSharpness", 8.0, -1700, 2420), "", -1400, 2280), -1250, 2280)
+    puddle = multiply(mat, pud1, "", up, "", -1100, 2100)
+    wet_all = op(unreal.MaterialExpressionMax, wet, "", puddle, "", -950, 1800)
+    # Farbe: nass dunkler
+    dark = node(unreal.MaterialExpressionLinearInterpolate, -800, 1700)
+    MEL.connect_material_expressions(one_c, "", dark, "A")
+    MEL.connect_material_expressions(scalar(mat, "WetDarken", 0.55, -950, 1950), "", dark, "B")
+    MEL.connect_material_expressions(wet_all, "", dark, "Alpha")
+    base_w = multiply(mat, base_v, "", dark, "", -350, -300)
+    MEL.connect_material_property(base_w, "", unreal.MaterialProperty.MP_BASE_COLOR)
 
     nrm_a = sample("NormalTex", "T_concrete_wall_008_nor", uv_a, -1150, 200, unreal.MaterialSamplerType.SAMPLERTYPE_NORMAL)
     nrm_b = sample("NormalTex", "T_concrete_wall_008_nor", uv_b, -1150, 420, unreal.MaterialSamplerType.SAMPLERTYPE_NORMAL)
@@ -247,7 +304,11 @@ def build_surface_hq_master():
     flat.set_editor_property("constant", unreal.LinearColor(0, 0, 1, 1))
     strength = scalar(mat, "NormalStrength", 1.0, -900, 520)
     nrm_s = lerp(flat, "", nrm, "", strength, -700, 360)
-    MEL.connect_material_property(nrm_s, "", unreal.MaterialProperty.MP_NORMAL)
+    nrm_w = node(unreal.MaterialExpressionLinearInterpolate, -500, 420)
+    MEL.connect_material_expressions(nrm_s, "", nrm_w, "A")
+    MEL.connect_material_expressions(flat, "", nrm_w, "B")
+    MEL.connect_material_expressions(puddle, "", nrm_w, "Alpha")        # Wasserspiegel glättet die Normalen
+    MEL.connect_material_property(nrm_w, "", unreal.MaterialProperty.MP_NORMAL)
 
     # ARM-Texturen sind als "Masks" komprimiert -> Sampler-Typ Masks (sonst schlägt die Übersetzung fehl)
     arm_a = sample("ARMTex", "T_concrete_wall_008_arm", uv_a, -1150, 760, unreal.MaterialSamplerType.SAMPLERTYPE_MASKS)
@@ -274,7 +335,15 @@ def build_surface_hq_master():
     MEL.connect_material_expressions(rough_noise, "", rough_var, "Alpha")
     rough1 = multiply(mat, mask_g, "", rough_scale, "", -500, 900)
     rough = multiply(mat, rough1, "", rough_var, "", -350, 940)
-    MEL.connect_material_property(rough, "", unreal.MaterialProperty.MP_ROUGHNESS)
+    rough_wet = node(unreal.MaterialExpressionLinearInterpolate, -200, 980)
+    MEL.connect_material_expressions(rough, "", rough_wet, "A")
+    MEL.connect_material_expressions(scalar(mat, "WetRoughness", 0.18, -350, 1060), "", rough_wet, "B")
+    MEL.connect_material_expressions(wet, "", rough_wet, "Alpha")
+    rough_p = node(unreal.MaterialExpressionLinearInterpolate, -50, 1020)
+    MEL.connect_material_expressions(rough_wet, "", rough_p, "A")
+    MEL.connect_material_expressions(scalar(mat, "PuddleRoughness", 0.03, -200, 1120), "", rough_p, "B")
+    MEL.connect_material_expressions(puddle, "", rough_p, "Alpha")
+    MEL.connect_material_property(rough_p, "", unreal.MaterialProperty.MP_ROUGHNESS)
     mask_b = MEL.create_material_expression(mat, unreal.MaterialExpressionComponentMask, -700, 1180)
     mask_b.set_editor_property("r", False)
     mask_b.set_editor_property("g", False)
@@ -577,9 +646,10 @@ def instance(name, parent, scalars=None, vectors=None, textures=None):
     return mi
 
 
-def surface(name, texture_id, tiling, tint=(1, 1, 1, 1), rough=1.0, metal=1.0, normal=1.0):
-    return instance(name, unreal.load_asset(MAT_DST + "/M_SurfaceHQ2"),
-                    scalars={"Tiling": tiling, "RoughnessScale": rough, "MetallicScale": metal, "NormalStrength": normal},
+def surface(name, texture_id, tiling, tint=(1, 1, 1, 1), rough=1.0, metal=1.0, normal=1.0, wet=0.0, puddle=0.0):
+    return instance(name, unreal.load_asset(MAT_DST + "/M_SurfaceHQ3"),
+                    scalars={"Tiling": tiling, "RoughnessScale": rough, "MetallicScale": metal, "NormalStrength": normal,
+                             "WetAmount": wet, "PuddleAmount": puddle, "WetDarken": 0.74, "WetSharpness": 2.2},
                     vectors={"Tint": tint},
                     textures={"BaseColorTex": "T_%s_diff" % texture_id,
                               "NormalTex": "T_%s_nor" % texture_id,
@@ -603,13 +673,14 @@ def main():
     build_whitewash()
 
     # Fels, Beton, Metall (Kachelung: 1/Größe der Textur in m)
-    surface("MI_Rock", "rock_wall_10", 0.25, tint=(0.95, 0.92, 0.88, 1))
-    surface("MI_RockDark", "rock_wall_08", 0.3, tint=(0.8, 0.78, 0.75, 1))
-    surface("MI_Shotcrete", "concrete_wall_008", 0.3, tint=(0.6, 0.58, 0.55, 1), rough=1.0, normal=1.0)
-    surface("MI_Corrugated", "worn_corrugated_iron", 0.5, tint=(0.95, 0.93, 0.88, 1))
+    # Tunnel feucht (Fotos: dunkle Nässefahnen, glänzende Stellen), Gleisbett mit Pfützen
+    surface("MI_Rock", "rock_wall_10", 0.25, tint=(0.95, 0.92, 0.88, 1), wet=0.35, puddle=0.3)
+    surface("MI_RockDark", "rock_wall_08", 0.3, tint=(0.8, 0.78, 0.75, 1), wet=0.35)
+    surface("MI_Shotcrete", "concrete_wall_008", 0.3, tint=(0.6, 0.58, 0.55, 1), rough=1.0, normal=1.0, wet=0.42)
+    surface("MI_Corrugated", "worn_corrugated_iron", 0.5, tint=(0.95, 0.93, 0.88, 1), wet=0.3)
     surface("MI_Concrete", "concrete_wall_008", 0.35)
     surface("MI_ConcreteSteps", "concrete_floor_worn_001", 0.6, tint=(0.9, 0.9, 0.85, 1))
-    surface("MI_TrackBed", "dirty_concrete", 0.4, tint=(0.55, 0.5, 0.45, 1))
+    surface("MI_TrackBed", "dirty_concrete", 0.4, tint=(0.55, 0.5, 0.45, 1), wet=0.3, puddle=0.45)
     surface("MI_RustySteel", "rusty_metal_02", 1.0, tint=(0.7, 0.6, 0.55, 1))
     surface("MI_Grating", "metal_grate_rusty", 1.0)
     surface("MI_Plaster", "white_plaster_rough_01", 0.5, tint=(1.05, 1.05, 1.05, 1))
@@ -667,8 +738,8 @@ def main():
     solid("MI_Cable", (0.02, 0.02, 0.02), roughness=0.6)
     solid("MI_GalvSteel", (0.55, 0.56, 0.57), metallic=1.0, roughness=0.45)
     solid("MI_RopeSteel", (0.35, 0.35, 0.34), metallic=1.0, roughness=0.35)
-    # Fehlerhafte Vorversion des Anti-Kachel-Masters entfernen (Instanzen hängen jetzt an M_SurfaceHQ2)
-    for old in ("M_SurfaceHQ", "M_RockWhitewash", "M_RockWhitewash2", "M_Solid"):     # Vorversionen (Instanzen hängen an den *2-Masters)
+    # Vorversionen der Master entfernen (Instanzen hängen jetzt an M_SurfaceHQ3, M_RockWhitewash3, M_Solid2)
+    for old in ("M_SurfaceHQ", "M_SurfaceHQ2", "M_RockWhitewash", "M_RockWhitewash2", "M_Solid"):
         if EAL.does_asset_exist(MAT_DST + "/" + old):
             EAL.delete_asset(MAT_DST + "/" + old)
     unreal.log("Materialbibliothek fertig")
