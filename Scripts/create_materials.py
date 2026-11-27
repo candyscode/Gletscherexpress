@@ -796,7 +796,7 @@ def main():
     surface("MI_TrackBed", "dirty_concrete", 0.4, tint=(0.55, 0.5, 0.45, 1), wet=0.3, puddle=0.45)
     surface("MI_RustySteel", "rusty_metal_02", 1.0, tint=(0.7, 0.6, 0.55, 1))
     surface("MI_Grating", "metal_grate_rusty", 1.0)
-    surface("MI_Plaster", "white_plaster_rough_01", 0.5, tint=(1.05, 1.05, 1.05, 1))
+    surface("MI_Plaster", "white_plaster_rough_01", 0.5, tint=(1.05, 1.05, 1.05, 1), rough=1.5)   # matt (keine hellen Spiegelflecken)
     surface("MI_Wood", "wood_planks", 0.5, tint=(1.0, 0.85, 0.7, 1))
 
     # Fahrzeug und Ausstattung

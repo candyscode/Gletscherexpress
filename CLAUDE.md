@@ -179,4 +179,8 @@ Ziel und Vorbild: siehe `PROJEKT-BRIEFING.md`. Realistischer Standseilbahn-Simul
 - Spiel beenden NUR mit `Scripts\stop_game.ps1` (nur Prozesse mit -game), nie `taskkill /IM UnrealEditor.exe`:
   das schließt auch einen offenen Editor des Nutzers (z. B. mit laufendem Fab-Download). Editor-Python-Läufe
   (`editor_python.ps1`) nicht starten, solange der Nutzer den Editor mit dem Projekt offen hat.
+- Aufräumregeln (2026-11-27): Anbauteile immer mit Halter bis zur Fläche (Tunnelleuchten/Kabel über `wall_y()`
+  aus dem Röhrenquerschnitt), freie Treppen mit Stützen bis zum Boden, flächennahe Teile ≥ 1,5 mm Abstand
+  (Gegensprechstelle: `IntercomZ` 1,55 cm). Schiebetüren: jeder Flügel eigene Ebene (XOff), teleskopartig zur Seite.
+  Fahrertüren öffnen nach innen. Prüfen per Rundgang-Detailansichten 39–45.
 
