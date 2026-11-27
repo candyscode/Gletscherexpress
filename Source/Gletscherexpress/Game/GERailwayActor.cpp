@@ -1093,7 +1093,7 @@ void AGERailwayActor::BuildStations()
 		for (double U = -21.0; U < 34.0; U += 7.5)
 		{
 			const FVector Pos = GetActorLocation() + FVector(U * TrackForward().X, Lat, U * TrackForward().Z + 4.65) * CmPerM;
-			MakeStripLight(AddPointLight(nullptr, Pos, 4500.0f, 18.0f, FLinearColor(1.0f, 0.95f, 0.88f), FMath::IsNearlyEqual(Lat, -2.8), 12.0f));
+			MakeStripLight(AddPointLight(nullptr, Pos, 4500.0f, 18.0f, FLinearColor(1.0f, 0.97f, 0.93f), FMath::IsNearlyEqual(Lat, -2.8), 12.0f));
 		}
 	}
 	for (const double Lat : {0.0, -3.5})
@@ -1101,7 +1101,7 @@ void AGERailwayActor::BuildStations()
 		for (double U = -30.0; U < 23.0; U += 8.0)
 		{
 			const FVector Pos = TrackPoint(L + U, Lat, 7.6) - FVector(0.0, 0.0, 1.75 * CmPerM);
-			MakeStripLight(AddPointLight(nullptr, Pos, 5000.0f, 22.0f, FLinearColor(1.0f, 0.93f, 0.82f), FMath::IsNearlyZero(Lat), 12.0f));
+			MakeStripLight(AddPointLight(nullptr, Pos, 5000.0f, 22.0f, FLinearColor(1.0f, 0.97f, 0.93f), FMath::IsNearlyZero(Lat), 12.0f));
 		}
 	}
 
@@ -1306,7 +1306,7 @@ void AGERailwayActor::BuildAtmosphere()
 	S.bOverride_BloomIntensity = true;
 	S.BloomIntensity = 0.55f;
 	S.bOverride_LensFlareIntensity = true;
-	S.LensFlareIntensity = 0.12f;
+	S.LensFlareIntensity = 0.0f;   // Geisterbilder wirken in der Kaverne billig
 	S.bOverride_VignetteIntensity = true;
 	S.VignetteIntensity = 0.35f;
 	S.bOverride_FilmGrainIntensity = true;

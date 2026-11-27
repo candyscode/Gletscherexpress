@@ -79,7 +79,7 @@ Ziel und Vorbild: siehe `PROJEKT-BRIEFING.md`. Realistischer Standseilbahn-Simul
 - Ton-Diagnose: F10 startet/stoppt eine Aufnahme der Spielausgabe → `Saved/Audio/aufnahme_N.wav` (beginnt einige
   Sekunden verzögert); Log-Zeilen `GESound:` je abgespieltem Ton. Mischung zuletzt: Durchsage/Gong ≈ −20 dB,
   Fahrgeräusch bei 12 m/s ≈ −25 dB im Fahrstand, Spitzen ≤ −6 dB.
-- Bergkaverne: Material `M_RockWhitewash2` (Kalk folgt dem Felsrelief, Deckung per Weltrauschen + AO, senkrechte
+- Bergkaverne: Material `M_RockWhitewash3` (Putztextur entsättigt, Kalk folgt dem Felsrelief, Deckung per Weltrauschen + AO, senkrechte
   Sinterfahnen). Bahnsteigleuchten Tal/Berg: Kapsellicht 1,5 m (`MakeStripLight`) + Leuchte `SM_StationLight`.
 - Kameramonitor (Szenen-Capture, `bAlwaysPersistRenderingState`) zeigt Livebild; Monitor sitzt bei Pult-Y -60
   (weiter außen steckte er in der Kanzelwand). Diagnose: Taste F9 schreibt `Saved/monitor_kamera.png` und `monitor_frey.png`.

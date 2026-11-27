@@ -383,9 +383,9 @@ def build_whitewash():
     """Gekalkter Fels (Bergkaverne): der Kalkanstrich folgt dem Fels – Reliefnormalen bleiben erhalten, Kalk sitzt
     auf den Graten (AO hoch), Klüfte bleiben dunkler; großflächiges weltfestes Rauschen lässt den Fels stellenweise
     durchscheinen, senkrecht gestreckte Sinter-/Schmutzfahnen dunkeln den Anstrich ab."""
-    mat = new_material("M_RockWhitewash2")
+    mat = new_material("M_RockWhitewash3")
     if mat is None:
-        return unreal.load_asset(MAT_DST + "/M_RockWhitewash2")
+        return unreal.load_asset(MAT_DST + "/M_RockWhitewash3")
     uv = MEL.create_material_expression(mat, unreal.MaterialExpressionTextureCoordinate, -1900, 0)
     uvs = multiply(mat, uv, "", scalar(mat, "Tiling", 0.25, -1900, 120), "", -1700, 60)
     masks = unreal.MaterialSamplerType.SAMPLERTYPE_MASKS
@@ -459,11 +459,14 @@ def build_whitewash():
     MEL.connect_material_expressions(streak1, "", streak, "")
 
     # Kalkfarbe: Kalktextur x Relief (Klüfte dunkler) x Schmutzfahnen
-    lime_t = multiply(mat, lime_c, "RGB", vector(mat, "LimeTint", (0.93, 0.92, 0.88, 1), -1200, 80), "", -1000, 60)
-    relief = lerp3(scalar(mat, "CreviceDark", 0.45, -1200, 200), "", scalar(mat, "One", 1.0, -1200, 260), "",
+    # Putztextur ist cremefarben -> nur ihre Helligkeitsstruktur verwenden, Farbe kommt aus LimeTint
+    lime_g = node(unreal.MaterialExpressionDesaturation, -1250, 20)
+    MEL.connect_material_expressions(lime_c, "RGB", lime_g, "")
+    lime_t = multiply(mat, lime_g, "", vector(mat, "LimeTint", (0.86, 0.87, 0.88, 1), -1200, 80), "", -1000, 60)
+    relief = lerp3(scalar(mat, "CreviceDark", 0.55, -1200, 200), "", scalar(mat, "One", 1.0, -1200, 260), "",
                    rock_ao, "", -1000, 200)
     lime_r = multiply(mat, lime_t, "", relief, "", -800, 100)
-    dirt_col = vector(mat, "StreakTint", (0.55, 0.50, 0.42, 1), -1000, 300)
+    dirt_col = vector(mat, "StreakTint", (0.70, 0.66, 0.60, 1), -1000, 300)
     lime_d = lerp3(lime_r, "", multiply(mat, lime_r, "", dirt_col, "", -800, 260), "", streak, "", -600, 160)
     rock_t = multiply(mat, rock_c, "RGB", vector(mat, "RockTint", (0.80, 0.78, 0.74, 1), -1200, -800), "", -1000, -720)
     base = lerp3(rock_t, "", lime_d, "", mask, "", -350, -300)
@@ -594,7 +597,8 @@ def main():
     solid("MI_Stainless", (0.75, 0.75, 0.74), metallic=1.0, roughness=0.18)
     solid("MI_Rubber", (0.03, 0.03, 0.03), roughness=0.8)
     solid("MI_Bogie", (0.06, 0.06, 0.065), metallic=0.6, roughness=0.55)
-    instance("MI_RockWhitewash", unreal.load_asset(MAT_DST + "/M_RockWhitewash2"))
+    instance("MI_RockWhitewash", unreal.load_asset(MAT_DST + "/M_RockWhitewash3"),
+             scalars={"Coverage": 0.22, "Softness": 3.0})   # etwa halb gekalkt, Fels scheint durch
     solid("MI_TrainRoof", (0.10, 0.105, 0.11), metallic=0.4, roughness=0.55, speckle=0.25)
     solid("MI_DeskSpeckle", (0.60, 0.53, 0.44), roughness=0.6, speckle=0.75)
     solid("MI_BrushedAlu", (0.66, 0.67, 0.69), metallic=0.35, roughness=0.38)
@@ -626,6 +630,7 @@ def main():
         solid("MI_Jacket" + nm, col, roughness=0.55)
     solid("MI_PanelDark", (0.05, 0.052, 0.056), metallic=0.0, roughness=0.62)
     solid("MI_LedGreen", (0.2, 1, 0.5), emissive=(0.1, 1.0, 0.45), strength=30.0)
+    solid("MI_LedPanel", (1, 1, 1), emissive=(1.0, 0.97, 0.93), strength=10.0)   # Diffusor Bahnsteigleuchten
     solid("MI_LampTunnel", (1, 1, 1), emissive=(1.0, 0.85, 0.6), strength=40.0)
     solid("MI_Screen", (0.02, 0.03, 0.05), roughness=0.1, emissive=(0.25, 0.4, 0.7), strength=4.0)
     solid("MI_YellowMark", (0.9, 0.7, 0.02), roughness=0.6)
@@ -633,7 +638,7 @@ def main():
     solid("MI_GalvSteel", (0.55, 0.56, 0.57), metallic=1.0, roughness=0.45)
     solid("MI_RopeSteel", (0.35, 0.35, 0.34), metallic=1.0, roughness=0.35)
     # Fehlerhafte Vorversion des Anti-Kachel-Masters entfernen (Instanzen hängen jetzt an M_SurfaceHQ2)
-    for old in ("M_SurfaceHQ", "M_RockWhitewash"):     # Vorversionen (Instanzen hängen an den *2-Masters)
+    for old in ("M_SurfaceHQ", "M_RockWhitewash", "M_RockWhitewash2"):     # Vorversionen (Instanzen hängen an den *2-Masters)
         if EAL.does_asset_exist(MAT_DST + "/" + old):
             EAL.delete_asset(MAT_DST + "/" + old)
     unreal.log("Materialbibliothek fertig")

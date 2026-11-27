@@ -514,13 +514,13 @@ def build_station_light():
     b = gx.Builder("SM_StationLight")
     length = 1.60
     b.box((0.0, 0.0, 0.065), (length, 0.11, 0.07), "MI_BrushedAlu")            # Profil
-    b.box((0.0, 0.0, 0.026), (length - 0.04, 0.085, 0.012), "MI_LampTunnel")  # Diffusor (leuchtet)
+    b.box((0.0, 0.0, 0.026), (length - 0.04, 0.085, 0.012), "MI_LedPanel")    # Diffusor (leuchtet)
     for x in (-length / 2 - 0.004, length / 2 + 0.004):
         b.box((x, 0.0, 0.06), (0.012, 0.115, 0.075), "MI_FrameBlack")         # Endkappen
     for x in (-0.55, 0.55):
-        b.cylinder((x, 0.0, 0.10), (x, 0.0, 1.45), 0.006, "MI_GalvSteel", segs=8)  # Pendel
-        b.cylinder((x, 0.0, 1.43), (x, 0.0, 1.47), 0.035, "MI_GalvSteel", segs=12)  # Deckenrosette
-    b.cylinder((0.0, 0.03, 0.10), (0.0, 0.03, 1.45), 0.004, "MI_Cable", segs=6)   # Zuleitung
+        # Pendel lang genug für die Gewölbehöhe; das Ende steckt im Fels bzw. über der Holzdecke
+        b.cylinder((x, 0.0, 0.10), (x, 0.0, 4.50), 0.006, "MI_GalvSteel", segs=8)
+    b.cylinder((0.0, 0.03, 0.10), (0.0, 0.03, 4.50), 0.004, "MI_Cable", segs=6)   # Zuleitung
     return b.finish()
 
 
