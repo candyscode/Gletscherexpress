@@ -56,16 +56,29 @@ def tube_rows(x0, x1, nx, center, radii, segs, amp, theta0=0.0, theta1=2 * math.
     return rows
 
 
-def lamp(b, x, y, h):
+def wall_y(center, radii, h, side=1):
+    """Wand der Röhre/Kaverne (Ellipse) in Höhe h, Seite +1/-1 (Blender-Y)."""
+    cy, ch = center
+    ry, rh = radii
+    t = max(0.0, 1.0 - ((h - ch) / rh) ** 2)
+    return cy + side * ry * math.sqrt(t)
+
+
+def lamp(b, x, y, h, wall=None):
+    """Tunnelleuchte; mit 'wall' (Blender-Y der Wand) an einem Wandarm befestigt."""
     b.box(T(x, y, h), (0.55, 0.16, 0.10), "MI_GalvSteel")
     b.box(T(x, y, h - 0.055), (0.48, 0.11, 0.012), "MI_LampTunnel")
+    if wall is not None:
+        for dx in (-0.2, 0.2):
+            b.box(T(x + dx, (y + wall) / 2, h + 0.02), (0.05, abs(wall - y) + 0.22, 0.05), "MI_GalvSteel")   # reicht in die (verrauschte) Wand
 
 
-def cables(b, x0, x1, y, h, count=5):
+def cables(b, x0, x1, y, h, count=5, wall=None):
     for i in range(count):
         b.cylinder(T(x0, y, h + i * 0.06), T(x1, y, h + i * 0.06), 0.022, "MI_Cable", segs=6, caps=False)
     for x in (x0 + 1.25, x0 + 3.75, x0 + 6.25, x0 + 8.75):
-        b.box(T(x, y - 0.05, h + 0.12), (0.05, 0.16, 0.4), "MI_GalvSteel")
+        w = y + 0.03 if wall is None else wall + 0.1
+        b.box(T(x, (y - 0.13 + w) / 2, h + 0.12), (0.05, w - (y - 0.13), 0.4), "MI_GalvSteel")
 
 
 def build_bored():
@@ -75,8 +88,13 @@ def build_bored():
     b.track_box(-SEG / 2, SEG / 2, -1.9, 2.6, FLOOR_H - 0.3, FLOOR_H, "MI_TrackBed")
     # Feuerlöschleitung links unten, Kabel rechts, Lampe rechts oben
     b.cylinder(T(-SEG / 2, -1.55, 0.35), T(SEG / 2, -1.55, 0.35), 0.07, "MI_GalvSteel", segs=10, caps=False)
-    cables(b, -SEG / 2, SEG / 2, 3.3, 1.45)
-    lamp(b, 0.0, 2.3, 3.6)
+    for xs in (-3.75, -1.25, 1.25, 3.75):                                        # Rohrstützen auf der Sohle
+        b.box(T(xs, -1.55, (FLOOR_H + 0.28) / 2), (0.06, 0.06, 0.28 - FLOOR_H), "MI_GalvSteel")
+        b.box(T(xs, -1.55, 0.35), (0.04, 0.17, 0.17), "MI_GalvSteel")
+    wc = wall_y(BORED_C, (BORED_R, BORED_R), 1.45)
+    cables(b, -SEG / 2, SEG / 2, wc - 0.1, 1.45, wall=wc)
+    wl = wall_y(BORED_C, (BORED_R, BORED_R), 3.6)
+    lamp(b, 0.0, wl - 0.25, 3.6, wall=wl)
     return b.finish()
 
 
@@ -96,8 +114,11 @@ def build_corrugated():
                            closed=False)
         b.grid(rows_r, lambda i, j: "MI_GalvSteel")
     b.cylinder(T(-SEG / 2, yl + 0.5, 1.05), T(SEG / 2, yl + 0.5, 1.05), 0.07, "MI_GalvSteel", segs=10, caps=False)
-    cables(b, -SEG / 2, SEG / 2, yr - 0.12, 1.2)
-    lamp(b, 0.0, 2.0, 3.9)
+    for xs in (-3.75, -1.25, 1.25, 3.75):                                        # Rohrkonsolen an der Wand
+        b.box(T(xs, yl + 0.25, 1.05), (0.05, 0.5, 0.05), "MI_GalvSteel")
+    cables(b, -SEG / 2, SEG / 2, yr - 0.1, 1.2, wall=yr)
+    wl = wall_y(CORR_C, (CORR_R, CORR_R), 3.9)
+    lamp(b, 0.0, wl - 0.25, 3.9, wall=wl)
     return b.finish()
 
 
@@ -106,9 +127,11 @@ def build_loop():
     rows = tube_rows(-SEG / 2, SEG / 2, 40, LOOP_C, LOOP_AB, 96, 0.06, seed=7.0)
     b.grid(rows, lambda i, j: "MI_Rock", smooth=True, close=True)
     b.track_box(-SEG / 2, SEG / 2, -4.4, 4.4, FLOOR_H - 0.3, FLOOR_H, "MI_TrackBed")
-    cables(b, -SEG / 2, SEG / 2, 4.2, 1.6)
-    lamp(b, 0.0, 3.2, 4.2)
-    lamp(b, 5.0, -3.2, 4.2)
+    wc = wall_y(LOOP_C, LOOP_AB, 1.6)
+    cables(b, -SEG / 2, SEG / 2, wc - 0.1, 1.6, wall=wc)
+    wl = wall_y(LOOP_C, LOOP_AB, 4.2)
+    lamp(b, 0.0, wl - 0.25, 4.2, wall=wl)
+    lamp(b, 5.0, -(wl - 0.25), 4.2, wall=-wl)
     return b.finish()
 
 
@@ -521,6 +544,15 @@ def build_machine_hall():
         u += 2.0
     for yy in (-0.62, 0.62):
         b.track_box(ug, u1 + 0.5, yy - 0.12, yy + 0.12, -0.75, -0.40, "MI_Bogie")
+    # Stützen unter der Wartungstreppe (Treppenmodule SM_StairRun haben nur kurze Beine)
+    us = u0 + 4.0
+    while us < u1 - 0.3:
+        for yw in (1.45, 2.3):
+            top = T(us, yw, 0.12)
+            if top.z > zf + 0.3:
+                b.box((top.x, yw, (zf + top.z) / 2), (0.07, 0.07, top.z - zf), "MI_GalvSteel")
+                b.box((top.x, yw, zf + 0.01), (0.2, 0.2, 0.02), "MI_GalvSteel")
+        us += 2.5
     # Geländer: Gegenseite durchgehend am Gleis, Bahnsteigseite am Graben bis die Wartungstreppe auftaucht
     def rail_line(xa, xb, y):
         for zr in (zf + 1.05, zf + 0.55):

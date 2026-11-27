@@ -142,6 +142,7 @@ AGERailwayActor::AGERailwayActor()
 	GateLedIsm.Add(CreateIsm(TEXT("GateLedBerg"), TEXT("/Game/Art/Meshes/SM_GateLed.SM_GateLed"), false, false));
 	GateBoomIsm = CreateIsm(TEXT("GateBooms"), TEXT("/Game/Art/Meshes/SM_GateBoom.SM_GateBoom"));
 	GatePicketIsm = CreateIsm(TEXT("GatePickets"), TEXT("/Game/Art/Meshes/SM_GatePicket.SM_GatePicket"));
+	GateLowerIsm = CreateIsm(TEXT("GateLowerBars"), TEXT("/Game/Art/Meshes/SM_GatePicket.SM_GatePicket"));
 	FenceIsm = CreateIsm(TEXT("Fences"), TEXT("/Game/Art/Meshes/SM_Fence.SM_Fence"));
 	TrainDoorIsm = CreateIsm(TEXT("TrainDoors"), TEXT("/Game/Art/Meshes/SM_TrainDoor.SM_TrainDoor"));
 	RopeIsm = CreateIsm(TEXT("Rope"), TEXT("/Engine/BasicShapes/Cylinder.Cylinder"), false, false);
@@ -526,13 +527,13 @@ void AGERailwayActor::BuildTrackAndTunnel()
 		{
 			if (bLoopZone)
 			{
-				AddPointLight(nullptr, TrackPoint(Xc, -3.0, 3.75), 2200.0f, 22.0f, FLinearColor(1.0f, 0.86f, 0.65f), true, 15.0f);
-				AddPointLight(nullptr, TrackPoint(Xc + 5.0, 3.0, 3.75), 2200.0f, 22.0f, FLinearColor(1.0f, 0.86f, 0.65f), true, 15.0f);
+				AddPointLight(nullptr, TrackPoint(Xc, -3.25, 4.1), 2200.0f, 22.0f, FLinearColor(1.0f, 0.86f, 0.65f), true, 15.0f);
+				AddPointLight(nullptr, TrackPoint(Xc + 5.0, 3.25, 4.1), 2200.0f, 22.0f, FLinearColor(1.0f, 0.86f, 0.65f), true, 15.0f);
 			}
 			else
 			{
 				const bool bCorr = IsCorrugated(Xc, L);
-				AddPointLight(nullptr, TrackPoint(Xc, bCorr ? -1.9 : -2.2, bCorr ? 3.75 : 3.45), 1800.0f, 20.0f,
+				AddPointLight(nullptr, TrackPoint(Xc, bCorr ? -2.05 : -2.4, bCorr ? 3.8 : 3.5), 1800.0f, 20.0f,
 					FLinearColor(1.0f, 0.86f, 0.65f));
 			}
 		}
@@ -1190,6 +1191,7 @@ void AGERailwayActor::BuildStations()
 			{
 				GatePicketIsm->AddInstance(FTransform(FRotator::ZeroRotator, GetActorLocation(), HiddenScale), true);
 			}
+			GateLowerIsm->AddInstance(FTransform(FRotator::ZeroRotator, GetActorLocation(), HiddenScale), true);
 			Gaps.Add(TPair<double, double>(C - 0.74, C + 0.72));
 		}
 		// Zugang zu den Fahrertüren (Kommandostand) an beiden Zugenden
@@ -1613,14 +1615,16 @@ void AGERailwayActor::BuildTalEntrance()
 	AddSign(W(Xe + 2.9, 1.6, Zb + 3.2), FRotator(0.0, 180.0, 0.0), TEXT("< AUSGANG"), 24.0f, FColor(40, 220, 90));
 	// Schiebetüren (SM_ExitDoorLeaf, Flügel 1,65 m entlang X -> Wand entlang Y: 90° gedreht)
 	UStaticMesh* LeafMesh = LoadObject<UStaticMesh>(nullptr, TEXT("/Game/Art/Meshes/SM_ExitDoorLeaf.SM_ExitDoorLeaf"));
-	auto MakeDoor = [&](double Xw, const TArray<double>& YCenters, const TArray<double>& SlideY, bool bByTrain)
+	// Flügel laufen je in eigener Ebene (XOff) vor Wand/Glasfront und öffnen teleskopartig zur Seite, damit sich
+	// weder Flügel untereinander noch mit Trennwänden durchdringen
+	auto MakeDoor = [&](double Xw, const TArray<double>& YCenters, const TArray<double>& SlideY, const TArray<double>& XOff, bool bByTrain)
 	{
 		FSlideDoor D;
 		D.bByTrain = bByTrain;
 		double Yc = 0.0;
 		for (int32 I = 0; I < YCenters.Num(); ++I)
 		{
-			const FVector Pos = W(Xw, YCenters[I], Zb);
+			const FVector Pos = W(Xw + XOff[I], YCenters[I], Zb);
 			D.Closed.Add(Pos);
 			D.Slide.Add(FVector(0.0, -SlideY[I] * CmPerM, 0.0));
 			if (LeafMesh)
@@ -1634,10 +1638,10 @@ void AGERailwayActor::BuildTalEntrance()
 		D.Center = W(Xw, Yc, Zb + 1.2);
 		TalDoors.Add(D);
 	};
-	MakeDoor(X0 - 0.45, {6.3 - 0.875, 6.3 + 0.875}, {-1.65, 1.65}, true);     // Warteraum -> Bahnsteig (Zug kommt)
-	MakeDoor(X0 - 0.45, {2.65}, {-1.6}, false);                               // Bahnsteig -> Ausgangsgang
-	MakeDoor(Xe - 0.15, {6.2 - 0.875, 6.2 + 0.875}, {-1.65, 1.65}, false);    // Eingang Parkplatz
-	MakeDoor(Xe - 0.15, {1.6 - 0.875, 1.6 + 0.875}, {-1.65, 1.65}, false);    // Ausgang Parkplatz
+	MakeDoor(X0 - 0.45, {6.3 - 0.875, 6.3 + 0.875}, {3.45, 1.75}, {-0.30, -0.17}, true);   // Warteraum -> Bahnsteig
+	MakeDoor(X0 - 0.45, {2.65}, {-1.6}, {-0.17}, false);                                   // Bahnsteig -> Ausgangsgang
+	MakeDoor(Xe, {6.2 - 0.875, 6.2 + 0.875}, {3.45, 1.75}, {0.25, 0.12}, false);            // Eingang Parkplatz
+	MakeDoor(Xe, {1.6 - 0.875, 1.6 + 0.875}, {-1.75, -3.45}, {0.12, 0.25}, false);          // Ausgang Parkplatz
 	// Zutrittsschranken: je Spur zwei Glasflügel an den Gehäusen
 	UStaticMesh* FlapMesh = LoadObject<UStaticMesh>(nullptr, TEXT("/Game/Art/Meshes/SM_TurnstileFlap.SM_TurnstileFlap"));
 	const double Xg = X0 - TalGateX;
@@ -1833,7 +1837,7 @@ void AGERailwayActor::UpdateCabDoors()
 			const int32 End = I % 2;               // 0 = bergseitig
 			const double Sign = End == 0 ? 1.0 : -1.0;
 			const double Open = GERailway::SmoothStep(Sim->GetTrain(Train).CabDoorProgress[End]);
-			Leaf->SetRelativeRotation(FRotator(0.0, -Sign * 100.0 * Open, 0.0));
+			Leaf->SetRelativeRotation(FRotator(0.0, Sign * 92.0 * Open, 0.0));   // nach innen an die Trennwand (außen stünde sie in der Treppe)
 			// Figur blockiert nur bei geschlossener Tür (eine schwenkende Tür soll niemanden anheben oder schieben);
 			// für Klicks (Sichtbarkeitskanal) bleibt das Türblatt immer treffbar
 			const ECollisionResponse Want = Open < 0.02 ? ECR_Block : ECR_Ignore;
@@ -2004,6 +2008,7 @@ void AGERailwayActor::UpdateDynamic(float DeltaSeconds)
 	// Bahnsteigsperren: Schrankenbaum schwenkt hoch, Gitterstäbe bleiben senkrecht, LED rot/grün
 	TArray<FTransform> Booms;
 	TArray<FTransform> Pickets;
+	TArray<FTransform> Lower;
 	for (int32 Station = 0; Station < 2; ++Station)
 	{
 		const double Us = Station == 0 ? 0.0 : P.TrackLength;
@@ -2020,6 +2025,10 @@ void AGERailwayActor::UpdateDynamic(float DeltaSeconds)
 			{
 				Pickets.Add(FTransform(FRotator::ZeroRotator, Pivot + BoomDir * (18.0 + I * 17.0)));
 			}
+			// Untere Stange (Parallelogramm): hält die Lamellen unten, Drehpunkt 80 cm unter dem Schrankenbaum
+			const double Len = 18.0 + (PicketsPerGate - 1) * 17.0 + 4.0;
+			Lower.Add(FTransform(FRotationMatrix::MakeFromZ(-BoomDir).Rotator(), Pivot + FVector(0.0, 0.0, -80.0),
+				FVector(1.6, 1.6, Len / 80.0)));
 		}
 		if (GateLedMid.IsValidIndex(Station))
 		{
@@ -2030,6 +2039,10 @@ void AGERailwayActor::UpdateDynamic(float DeltaSeconds)
 		}
 	}
 	GateBoomIsm->BatchUpdateInstancesTransforms(0, Booms, true, true, true);
+	if (GateLowerIsm)
+	{
+		GateLowerIsm->BatchUpdateInstancesTransforms(0, Lower, true, true, true);
+	}
 	GatePicketIsm->BatchUpdateInstancesTransforms(0, Pickets, true, true, true);
 
 	// Seile
@@ -2374,6 +2387,38 @@ bool AGERailwayActor::GetTourShot(int32 Index, FString& OutName, FTransform& Out
 		if (Index == 33) { OutName = TEXT("tal_schranken"); OutView = FTransform(FRotator(-12.0, 0.0, 0.0), W(X0 - TalGateX - 3.0, 3.5, Zb + 1.7)); }
 		if (Index == 34) { OutName = TEXT("tal_warteraum"); OutView = FTransform(FRotator(-5.0, 0.0, 0.0), W(X0 - TalGateX + 1.0, 6.0, Zb + 1.7)); }
 		if (Index == 35) { OutName = TEXT("tal_glasfront_vom_bahnsteig"); OutView = FTransform(FRotator(-10.0, 180.0, 0.0), W(X0 + 8.0, 5.0, Zb + 4.0)); }
+		return true;
+	}
+	case 39: OutName = TEXT("tunnel_lampe"); OutView = At(TrackPoint(252.0, 0.0, 2.6), TrackForward().Rotation().Yaw - 60.0, 18.0); return true;
+	case 40:
+	{
+		const double U = DoorCenter(3, P.Compartments, P.TrainLength / P.Compartments) - 0.62;
+		OutName = TEXT("sperre_nah"); OutView = At(TrackPoint(U + 1.2, -3.2, StepAboveRail + 1.0), TrackForward().Rotation().Yaw + 215.0, -18.0); return true;
+	}
+	case 41: OutName = TEXT("maschinenhalle_stuetzen"); OutView = At(TrackPoint(31.0, 2.2, StepAboveRail + 0.5), TrackForward().Rotation().Yaw - 75.0, 2.0); return true;
+	case 42:
+	{
+		const double X0 = TalHallU0 * TrackForward().X;
+		const double Zb = TalHallU0 * TrackForward().Z + StepAboveRail;
+		const FVector O = TrackPoint(0.0, 0.0, 0.0);
+		OutName = TEXT("tal_fassade_innen");
+		OutView = FTransform(FRotator(-4.0, 180.0, 0.0), O + FVector(X0 - TalEntrD + 2.6, -4.0, Zb + 1.6) * CmPerM);
+		return true;
+	}
+	case 43: case 44: case 45:
+	{
+		if (!TrainBodies.IsValidIndex(0))
+		{
+			return false;
+		}
+		const FTransform Tf = TrainBodies[0]->GetComponentTransform();
+		const double Fx = TrackForward().X;
+		const double Zc = CabFloor(true);
+		auto Pt = [&](double U, double Y, double Z) { return Tf.TransformPosition(FVector(U * Fx * CmPerM, Y * CmPerM, (Zc + Z) * CmPerM)); };
+		const double Yaw = Tf.Rotator().Yaw;
+		if (Index == 43) { OutName = TEXT("fahrstand_seitenwand"); OutView = FTransform(FRotator(-12.0, Yaw + 70.0, 0.0), Pt(TrainHalf - 1.9, -0.2, 1.55)); }
+		if (Index == 44) { OutName = TEXT("fahrstand_sprechstelle"); OutView = FTransform(FRotator(-70.0, Yaw, 0.0), Pt(ConsoleU + 0.05, 0.69, 1.35)); }
+		if (Index == 45) { OutName = TEXT("fahrertuer_innen_offen"); OutView = FTransform(FRotator(-15.0, Yaw - 75.0, 0.0), Pt(TrainHalf - 1.4, 0.5, 1.6)); OutAction = 1; }
 		return true;
 	}
 	case 27: case 28: case 29: case 30:

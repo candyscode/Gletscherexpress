@@ -24,7 +24,7 @@ struct FDef
 	float LegendDY = 0.0f;
 };
 
-constexpr float IntercomZ = 1.24f; // Front der Gegensprechstelle (SPRECH_TOP + 0,4 mm in build_cab.py) über der Platte
+constexpr float IntercomZ = 1.55f; // knapp über allen Teilen der Gegensprechstelle (build_cab.py), kein Z-Fighting
 constexpr float IntercomS = 0.75f;
 constexpr float DeskZ = 92.0f;     // Pultoberfläche [cm]
 

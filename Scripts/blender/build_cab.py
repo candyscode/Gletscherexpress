@@ -119,10 +119,10 @@ def build_console():
         for j in range(7):
             x = 0.305 + i * 0.0075
             y = 0.645 + j * 0.0075
-            box(b, x - 0.0018, x + 0.0018, y - 0.0018, y + 0.0018, SPRECH_TOP + 0.0004, SPRECH_TOP + 0.0007, "MI_KnobBlack")
+            box(b, x - 0.0018, x + 0.0018, y - 0.0018, y + 0.0018, SPRECH_TOP + 0.0004, SPRECH_TOP + 0.0016, "MI_KnobBlack")
     # Display mit Rahmen
-    box(b, 0.234, 0.276, 0.638, 0.742, SPRECH_TOP + 0.0004, SPRECH_TOP + 0.0012, "MI_KnobBlack")
-    box(b, 0.237, 0.273, 0.642, 0.738, SPRECH_TOP + 0.0012, SPRECH_TOP + 0.0015, "MI_Screen")
+    box(b, 0.234, 0.276, 0.638, 0.742, SPRECH_TOP + 0.0004, SPRECH_TOP + 0.0025, "MI_KnobBlack")
+    box(b, 0.237, 0.273, 0.642, 0.738, SPRECH_TOP + 0.0025, SPRECH_TOP + 0.0037, "MI_Screen")
     # Tastenfeld 4 x 3 (Gummitasten)
     for r in range(4):
         for c in range(3):

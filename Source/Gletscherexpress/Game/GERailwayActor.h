@@ -248,6 +248,8 @@ private:
 	UPROPERTY()
 	TObjectPtr<UInstancedStaticMeshComponent> FenceIsm;
 	UPROPERTY()
+	TObjectPtr<UInstancedStaticMeshComponent> GateLowerIsm;   // untere Stange der Sperren-Lamellen
+	UPROPERTY()
 	TObjectPtr<UInstancedStaticMeshComponent> TrainDoorIsm;
 	UPROPERTY()
 	TObjectPtr<UInstancedStaticMeshComponent> RopeIsm;
