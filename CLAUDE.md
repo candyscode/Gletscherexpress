@@ -96,7 +96,15 @@ Ziel und Vorbild: siehe `PROJEKT-BRIEFING.md`. Realistischer Standseilbahn-Simul
   doppelt (blasses Bild). M_ScreenRT hat Specular 0,05 (entspiegelt).
 - Fahrgastfiguren ausgeblendet (`GERailway::bShowPassengers=false`, Optik passte nicht); Fahrgastwechsel läuft
   im SimCore (`GetWaitingPassengers`, `GetExchangeCount`). Wiederbeleben nur mit fotorealistischen Figuren.
-- Bergstation: Ausgangsstollen mit Milchglastüren (Tageslicht); Außenbereich bewusst nicht modelliert.
+- Bergstation außen (2026-11-27): echtes Gelände aus dem Laserscan-DGM 5 m des Landes Tirol (WCS gis.tirol.gv.at,
+  Coverage `Gelaendemodell_5m_M28`, CC BY 4.0 AT, Namensnennung „Land Tirol – data.tirol.gv.at“). Laden:
+  `Scriptsetch_terrain.ps1` (10 x 10 km, nicht im Git), Mesh: `build_terrain.py` (SM_TerrainNear ±1,5 km/5 m,
+  SM_TerrainFar ±4,4 km/20 m). Lage aus OSM (Weg 29006128), Umrechnung WGS84 -> GK M28 in `terrain_coords.py`.
+  Schiene Berg ergibt 2839,5 m ü. A. (real 2840). Gelände über Kaverne/Stollen/Tunnel per Mindesthöhe mit Böschung.
+  Ausgang: Glas-Schiebetür (`SM_ExitDoorLeaf`, öffnet bei < 3,5 m), Fassade, Terrasse mit Geländer und Treppe.
+  Material `M_Terrain2`: Schnee nach Hangneigung (Poly Haven snow_02 + snow_field_aerial), Fels biplanar.
+  Sonne (85 000 lx, SW 38°), SkyAtmosphere, Echtzeit-SkyLight, Volumenwolken. `UpdateOutside`: draußen klare Luft und
+  Tagesbelichtung, drinnen Tunneldunst; Himmel/Atmosphäre/Wolken sind unter Tage AUS (sonst blaue Flecken im Tunnel).
 - Maschinenhalle (`SM_MachineHall`, u 36–50 m, `MachineHallEnd`): weiße Halle zwischen Talstation und Tunnelportal
   (Video-Screenshot 170059), waagrechter Boden auf Höhe der obersten Bahnsteigstufe, Gleisgraben mit Geländer, Gleis
   auf Stahlstützen, Wartungstreppe beginnt auf dem Hallenboden. Bahnsteigzäune über die ganze Treppenlänge; vor den
@@ -147,4 +155,10 @@ Ziel und Vorbild: siehe `PROJEKT-BRIEFING.md`. Realistischer Standseilbahn-Simul
   sich. Neue Ansicht = neuer `case` in `GetTourShot`. Vorrang vor Computer-Use, wenn der Nutzer am Rechner arbeitet.
 - Prozedurales Rauschen hat keine Mipmaps → feine Sprenkel flimmern. `M_Solid2` blendet Sprenkel nach Pixelgröße
   (ddx/ddy der Weltposition) aus.
-
+- Materialinstanzen: Elternwechsel markiert das Paket nicht als geändert -> `instance()` speichert mit
+  `only_if_is_dirty=False`. Alte Master VOR dem Anlegen der Instanzen löschen (Löschen setzt Eltern auf None).
+- ComponentMask im Python-Material: alle Kanäle r/g/b/a explizit setzen (Vorgabe ist nicht „aus“).
+- Volumetrischer Nebel nutzt keine Raytracing-Schatten: Sonne/Himmel `VolumetricScatteringIntensity = 0`.
+  Lumen nutzt SkyLight/SkyAtmosphere auch bei Intensität 0 -> unter Tage per Sichtbarkeit abschalten.
+- Diagnose-Startoptionen: `-GENoSun -GENoClouds -GENoAtmo -GENoTerrain`; Rundgang teilweise:
+  `Scripts	our.ps1 -Extra "-GETourFrom=6 -GETourTo=6"`.

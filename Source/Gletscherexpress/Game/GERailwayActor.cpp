@@ -9,6 +9,14 @@
 #include "Components/SceneCaptureComponent2D.h"
 #include "Components/SpotLightComponent.h"
 #include "Components/RectLightComponent.h"
+#include "Misc/CommandLine.h"
+#include "Misc/Parse.h"
+#include "Components/DirectionalLightComponent.h"
+#include "Components/SkyAtmosphereComponent.h"
+#include "Components/SkyLightComponent.h"
+#include "Components/VolumetricCloudComponent.h"
+#include "GameFramework/PlayerController.h"
+#include "Camera/PlayerCameraManager.h"
 #include "Algo/Reverse.h"
 #include "Components/StaticMeshComponent.h"
 #include "Components/TextRenderComponent.h"
@@ -175,6 +183,44 @@ AGERailwayActor::AGERailwayActor()
 	Fog->SetupAttachment(SceneRoot);
 	PostProcess = CreateDefaultSubobject<UPostProcessComponent>(TEXT("PostProcess"));
 	PostProcess->SetupAttachment(SceneRoot);
+
+	TerrainNear = CreateMeshComponent(TEXT("TerrainNear"), TEXT("/Game/Art/Meshes/SM_TerrainNear.SM_TerrainNear"));
+	TerrainFar = CreateMeshComponent(TEXT("TerrainFar"), TEXT("/Game/Art/Meshes/SM_TerrainFar.SM_TerrainFar"));
+	for (UStaticMeshComponent* T : {TerrainNear.Get(), TerrainFar.Get()})
+	{
+		if (T)
+		{
+			T->bCastShadowAsTwoSided = true;     // Sonne trifft das Gelände auch von unten (über den Hohlräumen)
+		}
+	}
+	// Sonne: Spätsommer-Nachmittag aus Südwest, ~40° hoch (Strecke zeigt bergwärts nach SSO, Azimut ~170°)
+	Sun = CreateDefaultSubobject<UDirectionalLightComponent>(TEXT("Sun"));
+	Sun->SetupAttachment(SceneRoot);
+	Sun->SetMobility(EComponentMobility::Movable);
+	Sun->SetUsingAbsoluteRotation(true);
+	Sun->SetWorldRotation(FRotator(-38.0f, 235.0f, 0.0f));
+	Sun->Intensity = 85000.0f;                    // lux
+	Sun->LightSourceAngle = 0.53f;
+	Sun->bAtmosphereSunLight = true;
+	Sun->CastShadows = true;
+	// Volumetrischer Nebel nutzt keine Raytracing-Schatten -> Sonne/Himmel würden den Tunneldunst von innen aufhellen
+	Sun->VolumetricScatteringIntensity = 0.0f;
+	SkyAtmosphere = CreateDefaultSubobject<USkyAtmosphereComponent>(TEXT("SkyAtmosphere"));
+	SkyAtmosphere->SetupAttachment(SceneRoot);
+	SkyLight = CreateDefaultSubobject<USkyLightComponent>(TEXT("SkyLight"));
+	SkyLight->SetupAttachment(SceneRoot);
+	SkyLight->SetMobility(EComponentMobility::Movable);
+	SkyLight->bRealTimeCapture = true;
+	SkyLight->Intensity = 0.0f;                   // UpdateOutside blendet es draußen ein
+	SkyLight->VolumetricScatteringIntensity = 0.0f;
+	Clouds = CreateDefaultSubobject<UVolumetricCloudComponent>(TEXT("Clouds"));
+	Clouds->SetupAttachment(SceneRoot);
+	static ConstructorHelpers::FObjectFinder<UMaterialInterface> CloudMat(
+		TEXT("/Engine/EngineSky/VolumetricClouds/m_SimpleVolumetricCloud_Inst.m_SimpleVolumetricCloud_Inst"));
+	if (CloudMat.Succeeded())
+	{
+		Clouds->SetMaterial(CloudMat.Object);
+	}
 }
 
 UInstancedStaticMeshComponent* AGERailwayActor::CreateIsm(FName Name, const TCHAR* MeshPath, bool bShadows, bool bCollision)
@@ -367,6 +413,12 @@ void AGERailwayActor::BeginPlay()
 	BuildStatic();
 	bBuilt = true;
 	UpdateDynamic(0.0f);
+	// Diagnose-Startoptionen (Grafikfehler eingrenzen): -GENoSun -GENoClouds -GENoAtmo -GENoTerrain
+	const TCHAR* Cmd = FCommandLine::Get();
+	if (FParse::Param(Cmd, TEXT("GENoSun"))) { Sun->SetVisibility(false); }
+	if (FParse::Param(Cmd, TEXT("GENoClouds"))) { Clouds->SetVisibility(false); }
+	if (FParse::Param(Cmd, TEXT("GENoAtmo"))) { SkyAtmosphere->SetVisibility(false); SkyLight->SetVisibility(false); }
+	if (FParse::Param(Cmd, TEXT("GENoTerrain"))) { TerrainNear->SetVisibility(false); TerrainFar->SetVisibility(false); }
 }
 
 void AGERailwayActor::BuildStatic()
@@ -1052,18 +1104,25 @@ void AGERailwayActor::BuildStations()
 		{
 			AddPointLight(nullptr, W(Xc, Yb, Zf + 2.6), 1800.0f, 9.0f, FLinearColor(1.0f, 0.97f, 0.92f));
 		}
-		URectLightComponent* Day = NewObject<URectLightComponent>(this);
-		Day->SetupAttachment(SceneRoot);
-		Day->SetMobility(EComponentMobility::Movable);
-		Day->IntensityUnits = ELightUnits::Lumens;
-		Day->Intensity = 9000.0f;
-		Day->SourceWidth = 340.0f;
-		Day->SourceHeight = 260.0f;
-		Day->AttenuationRadius = 2600.0f;
-		Day->LightColor = FColor(215, 230, 255);
-		Day->CastShadows = false;
-		Day->RegisterComponent();
-		Day->SetWorldLocationAndRotation(W(Xc, ExitY1 + 0.3, Zf + 1.4), FRotator(0.0, 90.0, 0.0));
+		// Glas-Schiebetür ins Freie (öffnet automatisch, UpdateOutside); dahinter Terrasse und echtes Gelände
+		ExitDoorCenter = W(Xc, ExitY1 - 0.12, Zf + 1.2);
+		if (UStaticMesh* LeafMesh = LoadObject<UStaticMesh>(nullptr, TEXT("/Game/Art/Meshes/SM_ExitDoorLeaf.SM_ExitDoorLeaf")))
+		{
+			for (int32 Side = 0; Side < 2; ++Side)
+			{
+				const double Sx = Side == 0 ? -1.0 : 1.0;
+				ExitDoorClosed[Side] = W(Xc + Sx * 0.875, ExitY1 - 0.12, Zf);
+				ExitDoorLeaves.Add(AddMeshComponent(SceneRoot, LeafMesh, nullptr, ExitDoorClosed[Side] - GetActorLocation(),
+					FRotator::ZeroRotator, FVector::OneVector, true));
+			}
+		}
+		for (UStaticMeshComponent* T : {TerrainNear.Get(), TerrainFar.Get()})
+		{
+			if (T)
+			{
+				T->SetWorldLocationAndRotation(Origin, FRotator::ZeroRotator);
+			}
+		}
 	}
 
 	for (int32 Station = 0; Station < 2; ++Station)
@@ -1454,11 +1513,71 @@ void AGERailwayActor::Tick(float DeltaSeconds)
 		UpdateSound();
 		UpdateLights();
 		UpdateCabDoors();
+		UpdateOutside(DeltaSeconds);
 		if (GERailway::bShowPassengers)
 		{
 			UpdatePassengers(DeltaSeconds);
 		}
 	}
+}
+
+void AGERailwayActor::UpdateOutside(float DeltaSeconds)
+{
+	using namespace GERailway;
+	APlayerController* PC = GetWorld() ? GetWorld()->GetFirstPlayerController() : nullptr;
+	if (!PC || !PC->PlayerCameraManager)
+	{
+		return;
+	}
+	const FVector Cam = PC->PlayerCameraManager->GetCameraLocation();
+	// Schiebetür: auf, wenn jemand näher als 3,5 m ist
+	const bool bNear = FVector::Dist(Cam, ExitDoorCenter) < 350.0;
+	ExitDoorOpen = FMath::FInterpConstantTo(ExitDoorOpen, bNear ? 1.0f : 0.0f, DeltaSeconds, 1.0f / 1.6f);
+	const float Ease = static_cast<float>(SmoothStep(ExitDoorOpen));
+	for (int32 Side = 0; Side < ExitDoorLeaves.Num(); ++Side)
+	{
+		if (UStaticMeshComponent* Leaf = ExitDoorLeaves[Side])
+		{
+			const double Sx = Side == 0 ? -1.0 : 1.0;
+			Leaf->SetWorldLocation(ExitDoorClosed[Side] + FVector(Sx * 165.0 * Ease, 0.0, 0.0));
+			const ECollisionResponse Want = Ease < 0.5f ? ECR_Block : ECR_Ignore;
+			if (Leaf->GetCollisionResponseToChannel(ECC_Pawn) != Want)
+			{
+				Leaf->SetCollisionResponseToChannel(ECC_Pawn, Want);
+			}
+		}
+	}
+	// Innen (Tunnel/Stationen) dichter Dunst und niedrige Belichtung; draußen klare Bergluft, Tagesbelichtung.
+	// Draußen = vor der Glastür (Unreal -Y jenseits ExitY1) in der Nähe der Bergstation
+	const FVector Origin = TrackPoint(Sim->GetParams().TrackLength, 0.0, 0.0);
+	const double Ybl = -(Cam.Y - Origin.Y) / CmPerM;           // Blender-Y ab Haltepunkt Berg
+	const double Dist = FVector::Dist2D(Cam, Origin) / CmPerM;
+	float Target = static_cast<float>(FMath::Clamp((Ybl - (ExitY1 - 4.0)) / 5.0, 0.0, 1.0));
+	if (Dist > 120.0 && Cam.Z > Origin.Z - 500.0)
+	{
+		Target = 1.0f;                                          // freie Kamera irgendwo über dem Gelände
+	}
+	const float Prev = OutsideBlend;
+	OutsideBlend = Prev < 0.0f ? Target : FMath::FInterpTo(Prev, Target, DeltaSeconds, 3.0f);
+	if (FMath::Abs(OutsideBlend - Prev) < 1e-4f)
+	{
+		return;
+	}
+	const float O = OutsideBlend;
+	// Unter Tage kein Himmelslicht: Reflexionsstrahlen laufen in der langen Röhre ins Leere und zeigten sonst den
+	// Himmel (blaue Flecken auf nassen Flächen)
+	SkyLight->SetIntensity(FMath::Lerp(0.0f, 1.0f, O));
+	// Intensität 0 reicht nicht: Lumen nutzt Atmosphäre/Echtzeit-Himmelserfassung weiter (Diagnose -GENoAtmo) -> aus
+	SkyLight->SetVisibility(O > 0.01f);
+	SkyAtmosphere->SetVisibility(O > 0.01f);
+	Clouds->SetVisibility(O > 0.01f);
+	Fog->SetFogDensity(FMath::Lerp(0.035f, 0.0012f, O));
+	Fog->SetFogInscatteringColor(FMath::Lerp(FLinearColor(0.012f, 0.012f, 0.014f), FLinearColor(0.35f, 0.45f, 0.62f), O));
+	Fog->SetVolumetricFogExtinctionScale(FMath::Lerp(1.2f, 0.15f, O));
+	FPostProcessSettings& S = PostProcess->Settings;
+	S.AutoExposureMinBrightness = FMath::Lerp(1.0f, 9.0f, O);
+	S.AutoExposureMaxBrightness = FMath::Lerp(7.0f, 15.5f, O);
+	S.VignetteIntensity = FMath::Lerp(0.35f, 0.25f, O);
 }
 
 void AGERailwayActor::UpdateCabDoors()
@@ -1996,6 +2115,12 @@ bool AGERailwayActor::GetTourShot(int32 Index, FString& OutName, FTransform& Out
 	case 18: OutName = TEXT("maschinenhalle"); OutView = At(TrackPoint(36.6, -6.0, StepAboveRail + 1.7), TrackForward().Rotation().Yaw + 15.0, 6.0); return true;
 	case 19: OutName = TEXT("maschinenhalle_gleis"); OutView = At(TrackPoint(37.0, 2.6, StepAboveRail + 1.7), TrackForward().Rotation().Yaw - 10.0, 2.0); return true;
 	case 20: OutName = TEXT("maschinenhalle_zurueck"); OutView = At(TrackPoint(46.0, -6.5, StepAboveRail + 1.7 - 10.0 * 0.0), TrackForward().Rotation().Yaw + 200.0, -8.0); return true;
+	case 21: OutName = TEXT("ausgang_tuer"); OutView = FTransform(FRotator(-2.0, -90.0, 0.0), ExitDoorCenter + FVector(0.0, 900.0, 40.0)); return true;
+	case 22: OutName = TEXT("terrasse_blick"); OutView = FTransform(FRotator(2.0, -90.0, 0.0), ExitDoorCenter + FVector(0.0, -800.0, 50.0)); return true;
+	case 23: OutName = TEXT("terrasse_links"); OutView = FTransform(FRotator(4.0, -150.0, 0.0), ExitDoorCenter + FVector(0.0, -1100.0, 50.0)); return true;
+	case 24: OutName = TEXT("terrasse_rechts"); OutView = FTransform(FRotator(4.0, -30.0, 0.0), ExitDoorCenter + FVector(0.0, -1100.0, 50.0)); return true;
+	case 25: OutName = TEXT("ausgang_von_aussen"); OutView = FTransform(FRotator(-12.0, 90.0, 0.0), ExitDoorCenter + FVector(0.0, -2600.0, 600.0)); return true;
+	case 26: OutName = TEXT("ueberblick"); OutView = FTransform(FRotator(-25.0, 200.0, 0.0), ExitDoorCenter + FVector(60000.0, -20000.0, 40000.0)); return true;
 	default: break;
 	}
 	(void)L;

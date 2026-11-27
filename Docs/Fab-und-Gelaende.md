@@ -38,4 +38,5 @@ Mittelbergferner, als Landschaft in UE mit Schnee-/Eis-/Fels-Material, dazu SkyA
 - Einschränkung: der Gletscherstand in den Daten ist älter (Pitztal ca. 2010), das sieht für ein Spiel aber
   stimmig aus.
 
-Antworte einfach „Gelände ja“, dann lade ich den Ausschnitt und baue den Außenbereich.
+Erledigt (2026-11-27): Gelände über den offiziellen WCS-Dienst des Landes Tirol geladen (Lizenz laut Dienst
+CC BY 4.0 AT, Namensnennung „Land Tirol – data.tirol.gv.at“), Außenbereich mit Terrasse gebaut.

@@ -546,22 +546,65 @@ def build_berg_exit():
         b.box((xc + s * (w2 + 0.45), 9.0, zf + 1.6), (0.9, 1.8, 4.8), "MI_Concrete")
     b.box((xc, 9.0, zf + EXIT_H + 0.6), (EXIT_W + 1.8, 1.8, 1.2), "MI_Concrete")
     b.box((xc, 8.08, zf + EXIT_H + 0.45), (1.6, 0.04, 0.32), "MI_SignGreen")                    # Ausgangsschild
-    # Glastür-Anlage am Ende: geschlossene Milchglasflügel, dahinter Tageslicht (Außenbereich wird nicht gezeigt)
+    # Glastür-Anlage am Ende: Rahmen; die beiden Schiebeflügel (SM_ExitDoorLeaf) bewegt Unreal (öffnen automatisch)
     b.box((xc, y1 - 0.05, zf + EXIT_H - 0.1), (EXIT_W, 0.15, 0.2), "MI_FrameBlack")
-    b.box((xc, y1 + 0.25, zf + EXIT_H / 2), (EXIT_W + 0.4, 0.1, EXIT_H + 0.4), "MI_Daylight")
     for s_ in (-1, 1):
         b.box((xc + s_ * (w2 - 0.05), y1 - 0.05, zf + EXIT_H / 2), (0.1, 0.15, EXIT_H), "MI_FrameBlack")
-        leaf_x = xc + s_ * (w2 / 2)
-        b.box((leaf_x, y1 - 0.12, zf + 1.3), (w2 - 0.1, 0.02, 2.5), "MI_FrostedGlass")
-        b.box((leaf_x, y1 - 0.12, zf + 2.58), (w2 - 0.06, 0.06, 0.06), "MI_FrameBlack")
-        b.box((leaf_x, y1 - 0.12, zf + 0.03), (w2 - 0.06, 0.06, 0.06), "MI_FrameBlack")
-        b.box((xc + s_ * 0.12, y1 - 0.17, zf + 1.05), (0.03, 0.04, 0.5), "MI_Stainless")   # Griffstangen
+    b.box((xc, y1 - 0.05, zf - 0.01), (EXIT_W, 0.15, 0.02), "MI_GalvSteel")           # Bodenschiene
+    # Fassade des Ausgangsbauwerks (Sichtbeton) mit Vordach, Terrasse mit Geländer
+    fx0, fx1 = xc - 9.0, xc + 9.0
+    for xa, xb in ((fx0, xc - w2 - 0.3), (xc + w2 + 0.3, fx1)):
+        b.box(((xa + xb) / 2, y1 + 0.2, zf + 2.5), (xb - xa, 0.4, 7.0), "MI_Concrete")
+    b.box((xc, y1 + 0.2, zf + EXIT_H + 2.2), (2 * w2 + 0.6, 0.4, 4.4), "MI_Concrete")
+    b.box((xc, y1 + 1.6, zf + EXIT_H + 0.45), (EXIT_W + 3.0, 2.8, 0.18), "MI_FrameBlack")     # Vordach
+    b.box((xc, y1 + 1.6, zf + EXIT_H + 0.34), (EXIT_W + 2.6, 2.4, 0.03), "MI_LedWhite")
+    b.box((xc, y1 + 0.45, zf + EXIT_H + 1.0), (3.2, 0.06, 0.5), "MI_PanelDark")               # Schild
+    ty0, ty1 = y1 + 0.4, y1 + 14.0
+    b.box((xc, (ty0 + ty1) / 2, zf - 0.25), (18.0, ty1 - ty0, 0.5), "MI_ConcreteSteps")       # Terrasse
+    b.box((xc, (ty0 + ty1) / 2, zf - 2.5), (17.6, ty1 - ty0 - 0.4, 4.0), "MI_Concrete")       # Unterbau
+    def railing(p0, p1):
+        p0, p1 = Vector(p0), Vector(p1)
+        for zr in (1.05, 0.55):
+            b.cylinder(p0 + Vector((0, 0, zr)), p1 + Vector((0, 0, zr)), 0.025, "MI_GalvSteel", segs=10, caps=False)
+        n = max(1, int((p1 - p0).length / 1.5))
+        for k in range(n + 1):
+            q = p0 + (p1 - p0) * (k / n)
+            b.cylinder(q, q + Vector((0, 0, 1.07)), 0.025, "MI_GalvSteel", segs=10)
+    railing((xc - 8.9, ty0 + 0.5, zf), (xc - 8.9, ty1 - 0.1, zf))
+    railing((xc + 8.9, ty0 + 0.5, zf), (xc + 8.9, ty1 - 0.1, zf))
+    railing((xc - 8.9, ty1 - 0.1, zf), (xc - 1.5, ty1 - 0.1, zf))
+    railing((xc + 1.5, ty1 - 0.1, zf), (xc + 8.9, ty1 - 0.1, zf))
+    # Treppe vom Terrassenende ins Gelände (Durchgang in der Brüstung)
+    for k in range(6):
+        b.box((xc, ty1 + 0.15 + k * 0.32, zf - 0.17 - k * 0.17), (2.8, 0.34, 0.34), "MI_ConcreteSteps")
+    # Infotafel und Sitzbank auf der Terrasse
+    b.box((xc - 6.5, ty0 + 3.0, zf + 1.2), (1.6, 0.08, 1.0), "MI_PanelDark")
+    for xp in (xc - 7.1, xc - 5.9):
+        b.box((xp, ty0 + 3.0, zf + 0.35), (0.06, 0.06, 0.7), "MI_GalvSteel")
+    b.box((xc + 6.0, ty0 + 5.0, zf + 0.45), (2.0, 0.45, 0.06), "MI_Wood")
+    for xp in (xc + 5.2, xc + 6.8):
+        b.box((xp, ty0 + 5.0, zf + 0.22), (0.08, 0.4, 0.44), "MI_GalvSteel")
     return b.finish()
 
 
 # ---------------------------------------------------------------------------
 # Tunnelausstattung (in Unreal entlang der Strecke verteilt)
 # ---------------------------------------------------------------------------
+def build_exit_door_leaf():
+    """Schiebeflügel der Ausgangstür: Klarglas im schwarzen Rahmen, Griffstange. Ursprung = Flügelmitte unten,
+    Breite entlang X (EXIT_W/2), Unreal verschiebt ihn entlang X."""
+    b = gx.Builder("SM_ExitDoorLeaf")
+    w = EXIT_W / 2 - 0.1
+    b.box((0.0, 0.0, 1.3), (w - 0.04, 0.02, 2.5), "MI_TrainGlass")
+    for z, hz in ((0.03, 0.06), (2.58, 0.06)):
+        b.box((0.0, 0.0, z), (w, 0.06, hz), "MI_FrameBlack")
+    for x in (-w / 2 + 0.03, w / 2 - 0.03):
+        b.box((x, 0.0, 1.3), (0.06, 0.06, 2.6), "MI_FrameBlack")
+    b.box((0.0, -0.06, 1.05), (0.03, 0.04, 0.6), "MI_Stainless")
+    b.box((0.0, 0.06, 1.05), (0.03, 0.04, 0.6), "MI_Stainless")
+    return b.finish()
+
+
 def build_escape_sign():
     """Fluchtwegschild, hinterleuchtet grün, flach an der Wand (Front zeigt nach Unreal +Y = Blender -Y).
     Breite 0,64 m entlang X, Höhe 0,30 m; Ursprung Mitte Rückseite. Text setzt Unreal."""
@@ -649,6 +692,7 @@ def main():
         "marker": build_marker_light(),
         "stlight": build_station_light(),
         "exit": build_berg_exit(),
+        "exitdoor": build_exit_door_leaf(),
     }
     for o in objs.values():
         gx.export_fbx(o, OUT)

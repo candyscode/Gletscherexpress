@@ -588,6 +588,112 @@ def build_whitewash():
     return mat
 
 
+def build_terrain():
+    """Gelände um die Bergstation: Schnee auf flachen Flächen, Fels in steilen Hängen (nach Hangneigung der
+    Vertex-Normalen, mit Rauschen ausgefranst). Texturen weltfest projiziert (UV-frei): Schnee von oben, Fels
+    zweiseitig (biplanar), großflächige Variation aus der Luftbild-Schneetextur."""
+    mat = new_material("M_Terrain2")
+    if mat is None:
+        return unreal.load_asset(MAT_DST + "/M_Terrain2")
+    masks = unreal.MaterialSamplerType.SAMPLERTYPE_MASKS
+    normal_t = unreal.MaterialSamplerType.SAMPLERTYPE_NORMAL
+
+    def node(cls, x, y):
+        return MEL.create_material_expression(mat, cls, x, y)
+
+    def op(cls, a, a_out, b2, b_out, x, y):
+        e = node(cls, x, y)
+        MEL.connect_material_expressions(a, a_out, e, "A")
+        MEL.connect_material_expressions(b2, b_out, e, "B")
+        return e
+
+    def mask(src, chans, x, y):
+        m = node(unreal.MaterialExpressionComponentMask, x, y)
+        for c in "rgba":
+            m.set_editor_property(c, c in chans)      # Vorgabe ist nicht "alles aus" -> jeden Kanal setzen
+        MEL.connect_material_expressions(src, "", m, "")
+        return m
+
+    def tex(param, default, uvs, x, y, kind=None):
+        e = node(unreal.MaterialExpressionTextureSampleParameter2D, x, y)
+        e.set_editor_property("parameter_name", param)
+        if kind is not None:
+            e.set_editor_property("sampler_type", kind)
+        e.set_editor_property("texture", unreal.load_asset(TEX_DST + "/" + default))
+        MEL.connect_material_expressions(uvs, "", e, "UVs")
+        return e
+
+    def lerp(a, a_out, b2, b_out, al, x, y):
+        e = node(unreal.MaterialExpressionLinearInterpolate, x, y)
+        MEL.connect_material_expressions(a, a_out, e, "A")
+        MEL.connect_material_expressions(b2, b_out, e, "B")
+        MEL.connect_material_expressions(al, "", e, "Alpha")
+        return e
+
+    def sat(a, x, y):
+        e = node(unreal.MaterialExpressionSaturate, x, y)
+        MEL.connect_material_expressions(a, "", e, "")
+        return e
+
+    wp = node(unreal.MaterialExpressionWorldPosition, -2600, 0)
+    wpm = multiply(mat, wp, "", scalar(mat, "Meter", 0.01, -2600, 120), "", -2400, 40)     # cm -> m
+    xy = mask(wpm, "rg", -2200, -200)
+    xz = mask(wpm, "rb", -2200, 0)
+    yz = mask(wpm, "gb", -2200, 200)
+    uv_snow = multiply(mat, xy, "", scalar(mat, "SnowTile", 0.33, -2200, -320), "", -2000, -260)
+    uv_macro = multiply(mat, xy, "", scalar(mat, "MacroTile", 0.012, -2200, -420), "", -2000, -400)
+    rt = scalar(mat, "RockTile", 0.2, -2200, 320)
+    uv_rx = multiply(mat, xz, "", rt, "", -2000, 0)
+    uv_ry = multiply(mat, yz, "", rt, "", -2000, 200)
+
+    snow_c = tex("SnowColor", "T_snow_02_diff", uv_snow, -1700, -700)
+    snow_n = tex("SnowNormal", "T_snow_02_nor", uv_snow, -1700, -480, normal_t)
+    snow_a = tex("SnowARM", "T_snow_02_arm", uv_snow, -1700, -260, masks)
+    macro = tex("MacroColor", "T_snow_field_aerial_diff", uv_macro, -1700, -40)
+    rx_c = tex("RockColor", "T_rock_wall_08_diff", uv_rx, -1700, 200)
+    ry_c = tex("RockColor", "T_rock_wall_08_diff", uv_ry, -1700, 420)
+    rx_n = tex("RockNormal", "T_rock_wall_08_nor", uv_rx, -1700, 640, normal_t)
+    ry_n = tex("RockNormal", "T_rock_wall_08_nor", uv_ry, -1700, 860, normal_t)
+    rx_a = tex("RockARM", "T_rock_wall_08_arm", uv_rx, -1700, 1080, masks)
+
+    vn = node(unreal.MaterialExpressionVertexNormalWS, -2200, 700)
+    nx = node(unreal.MaterialExpressionAbs, -2000, 700)
+    MEL.connect_material_expressions(mask(vn, "r", -2100, 640), "", nx, "")
+    ny = node(unreal.MaterialExpressionAbs, -2000, 800)
+    MEL.connect_material_expressions(mask(vn, "g", -2100, 780), "", ny, "")
+    nz = mask(vn, "b", -2100, 900)
+    wsum = op(unreal.MaterialExpressionAdd, nx, "", ny, "", -1850, 740)
+    wxb = op(unreal.MaterialExpressionDivide, ny, "", wsum, "", -1700, 1300)   # Gewicht Projektion XZ (Hang quer zu Y)
+    rock_c = lerp(rx_c, "RGB", ry_c, "RGB", wxb, -1400, 300)
+    rock_n = lerp(rx_n, "RGB", ry_n, "RGB", wxb, -1400, 700)
+    rock_t = multiply(mat, rock_c, "", vector(mat, "RockTint", (0.55, 0.53, 0.52, 1), -1600, 1450), "", -1200, 340)
+
+    # Schneebedeckung nach Hangneigung + Rauschen
+    nse = node(unreal.MaterialExpressionNoise, -1900, 1600)
+    nse.set_editor_property("scale", 0.004)
+    nse.set_editor_property("levels", 4)
+    nse.set_editor_property("output_min", -0.5)
+    nse.set_editor_property("output_max", 0.5)
+    c0 = op(unreal.MaterialExpressionSubtract, nz, "", scalar(mat, "SnowSlope", 0.78, -1900, 1750), "", -1650, 1550)
+    c1 = op(unreal.MaterialExpressionAdd, c0, "", multiply(mat, nse, "", scalar(mat, "SnowNoise", 0.25, -1900, 1850), "", -1700, 1700), "", -1500, 1600)
+    snow = sat(multiply(mat, c1, "", scalar(mat, "SnowSharp", 9.0, -1600, 1800), "", -1350, 1650), -1200, 1650)
+
+    macro_l = mask(macro, "r", -1450, -40)
+    mvar = lerp(scalar(mat, "MacroMin", 0.78, -1450, 60), "", scalar(mat, "MacroMax", 1.12, -1450, 120), "", macro_l, -1250, 0)
+    snow_t = multiply(mat, snow_c, "RGB", vector(mat, "SnowTint", (0.92, 0.95, 1.0, 1), -1500, -820), "", -1250, -700)
+    snow_v = multiply(mat, snow_t, "", mvar, "", -1050, -600)
+    base = lerp(rock_t, "", snow_v, "", snow, -800, -200)
+    MEL.connect_material_property(base, "", unreal.MaterialProperty.MP_BASE_COLOR)
+    nrm = lerp(rock_n, "", snow_n, "RGB", snow, -800, 400)
+    MEL.connect_material_property(nrm, "", unreal.MaterialProperty.MP_NORMAL)
+    rough = lerp(mask(rx_a, "g", -1300, 1080), "", mask(snow_a, "g", -1300, -260), "", snow, -800, 800)
+    MEL.connect_material_property(rough, "", unreal.MaterialProperty.MP_ROUGHNESS)
+    MEL.connect_material_property(lerp(mask(rx_a, "r", -1300, 1180), "", mask(snow_a, "r", -1300, -160), "", snow, -800, 950),
+                                  "", unreal.MaterialProperty.MP_AMBIENT_OCCLUSION)
+    finish(mat)
+    return mat
+
+
 def build_screen():
     """Bildschirm: Render-Target als Selbstleuchten, schwarze glatte Oberfläche (spiegelt etwas)."""
     mat = new_material("M_ScreenRT")
@@ -642,7 +748,7 @@ def instance(name, parent, scalars=None, vectors=None, textures=None):
         MEL.set_material_instance_vector_parameter_value(mi, key, unreal.LinearColor(*value))
     for key, value in (textures or {}).items():
         MEL.set_material_instance_texture_parameter_value(mi, key, tex(value))
-    EAL.save_loaded_asset(mi)
+    EAL.save_loaded_asset(mi, only_if_is_dirty=False)   # Elternwechsel markiert das Paket nicht als geändert
     return mi
 
 
@@ -671,7 +777,13 @@ def main():
     build_glass()
     build_screen()
     build_whitewash()
-
+    build_terrain()
+    # Vorversionen der Master VOR dem Anlegen der Instanzen entfernen: das Löschen setzt bei verweisenden Instanzen
+    # das Elternmaterial auf None und speichert sie; instance() setzt es danach neu.
+    for old in ("M_SurfaceHQ", "M_SurfaceHQ2", "M_RockWhitewash", "M_RockWhitewash2", "M_Solid", "M_Terrain"):
+        if EAL.does_asset_exist(MAT_DST + "/" + old):
+            EAL.delete_asset(MAT_DST + "/" + old)
+    
     # Fels, Beton, Metall (Kachelung: 1/Größe der Textur in m)
     # Tunnel feucht (Fotos: dunkle Nässefahnen, glänzende Stellen), Gleisbett mit Pfützen
     surface("MI_Rock", "rock_wall_10", 0.25, tint=(0.95, 0.92, 0.88, 1), wet=0.35, puddle=0.3)
@@ -731,6 +843,7 @@ def main():
     solid("MI_PanelDark", (0.05, 0.052, 0.056), metallic=0.0, roughness=0.62)
     solid("MI_LedGreen", (0.2, 1, 0.5), emissive=(0.1, 1.0, 0.45), strength=30.0)
     solid("MI_WhitePaint", (0.80, 0.80, 0.78), roughness=0.85, speckle=0.12)   # Maschinenhalle (weiß gestrichen)
+    instance("MI_Terrain", unreal.load_asset(MAT_DST + "/M_Terrain2"))
     solid("MI_LedPanel", (1, 1, 1), emissive=(1.0, 0.97, 0.93), strength=5.0)   # Diffusor Bahnsteigleuchten
     solid("MI_LampTunnel", (1, 1, 1), emissive=(1.0, 0.85, 0.6), strength=40.0)
     solid("MI_Screen", (0.02, 0.03, 0.05), roughness=0.1, emissive=(0.25, 0.4, 0.7), strength=4.0)
@@ -738,11 +851,7 @@ def main():
     solid("MI_Cable", (0.02, 0.02, 0.02), roughness=0.6)
     solid("MI_GalvSteel", (0.55, 0.56, 0.57), metallic=1.0, roughness=0.45)
     solid("MI_RopeSteel", (0.35, 0.35, 0.34), metallic=1.0, roughness=0.35)
-    # Vorversionen der Master entfernen (Instanzen hängen jetzt an M_SurfaceHQ3, M_RockWhitewash3, M_Solid2)
-    for old in ("M_SurfaceHQ", "M_SurfaceHQ2", "M_RockWhitewash", "M_RockWhitewash2", "M_Solid"):
-        if EAL.does_asset_exist(MAT_DST + "/" + old):
-            EAL.delete_asset(MAT_DST + "/" + old)
-    unreal.log("Materialbibliothek fertig")
+unreal.log("Materialbibliothek fertig")
 
 
 main()

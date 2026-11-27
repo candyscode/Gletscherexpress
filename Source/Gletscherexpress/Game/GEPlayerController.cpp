@@ -483,13 +483,16 @@ void AGEPlayerController::TickTour(float DeltaTime)
 			return;
 		}
 		TourIndex = 0;
+		FParse::Value(FCommandLine::Get(), TEXT("GETourFrom="), TourIndex);   // Rundgang ab Ansicht N
 		TourTimer = 0.0f;
 		bTourShotTaken = false;
 	}
 	FString Name;
 	FTransform View;
 	int32 Action = 0;
-	if (!Rail->GetTourShot(TourIndex, Name, View, Action))
+	int32 TourTo = 1000;
+	FParse::Value(FCommandLine::Get(), TEXT("GETourTo="), TourTo);
+	if (TourIndex > TourTo || !Rail->GetTourShot(TourIndex, Name, View, Action))
 	{
 		if (TourTimer > 2.0f)
 		{

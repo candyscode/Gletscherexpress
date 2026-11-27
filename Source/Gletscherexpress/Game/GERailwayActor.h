@@ -299,6 +299,26 @@ private:
 	// Atmosphäre
 	UPROPERTY()
 	TObjectPtr<UExponentialHeightFogComponent> Fog;
+	// Außen an der Bergstation: Gelände (Laserscan Tirol), Sonne, Himmel, Wolken, Schiebetür des Ausgangs
+	UPROPERTY()
+	TObjectPtr<UStaticMeshComponent> TerrainNear;
+	UPROPERTY()
+	TObjectPtr<UStaticMeshComponent> TerrainFar;
+	UPROPERTY()
+	TObjectPtr<class UDirectionalLightComponent> Sun;
+	UPROPERTY()
+	TObjectPtr<class USkyAtmosphereComponent> SkyAtmosphere;
+	UPROPERTY()
+	TObjectPtr<class USkyLightComponent> SkyLight;
+	UPROPERTY()
+	TObjectPtr<class UVolumetricCloudComponent> Clouds;
+	UPROPERTY()
+	TArray<TObjectPtr<UStaticMeshComponent>> ExitDoorLeaves;
+	FVector ExitDoorCenter = FVector::ZeroVector;
+	FVector ExitDoorClosed[2];
+	float ExitDoorOpen = 0.0f;
+	float OutsideBlend = -1.0f;
+	void UpdateOutside(float DeltaSeconds);
 	UPROPERTY()
 	TObjectPtr<UPostProcessComponent> PostProcess;
 
