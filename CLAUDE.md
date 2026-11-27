@@ -162,3 +162,10 @@ Ziel und Vorbild: siehe `PROJEKT-BRIEFING.md`. Realistischer Standseilbahn-Simul
   Lumen nutzt SkyLight/SkyAtmosphere auch bei Intensität 0 -> unter Tage per Sichtbarkeit abschalten.
 - Diagnose-Startoptionen: `-GENoSun -GENoClouds -GENoAtmo -GENoTerrain`; Rundgang teilweise:
   `Scripts	our.ps1 -Extra "-GETourFrom=6 -GETourTo=6"`.
+- Sonne nur auf Lichtkanal 1 (Gelände, Ausgang, Schiebetür): transluzentes Glas nutzt keine Raytracing-Schatten und
+  leuchtete unter Tage weiß (Diagnose `-GENoSun`, `-GENoGlass`, `-GENoHeadlights`, `-GENoCabLights`).
+- Kommandostand (2026-11-27): Tf-Sitz auf Säulenfuß (`build_driver_seat`, Leder `MI_SeatLeather`), Nadelfilz über
+  die Pultkante, Riffelblechboden `MI_TreadPlate`, Alu-Wandverkleidung, Feuerlöscher/Verbandkasten an der Trennwand.
+  Wischer in Parkstellung: Achse unten rechts, Arm und Blatt parallel zur Scheibenunterkante.
+  Nahaufnahmen ohne Unreal: Blender-Render der FBX (wie `closeup.py` in der Sitzung).
+

@@ -5,7 +5,7 @@ $dst = Join-Path (Split-Path -Parent $PSScriptRoot) "SourceArt\Textures"
 New-Item -ItemType Directory -Force $dst | Out-Null
 $ids = "rock_wall_10", "rock_wall_08", "worn_corrugated_iron", "concrete_wall_008", "concrete_floor_worn_001",
        "dirty_concrete", "rusty_metal_02", "metal_grate_rusty", "white_plaster_rough_01", "wood_planks",
-       "snow_02", "snow_field_aerial"
+       "snow_02", "snow_field_aerial", "metal_plate", "fabric_leather_02"
 foreach ($id in $ids) {
     $f = Invoke-RestMethod "https://api.polyhaven.com/files/$id"
     foreach ($m in @{ Diffuse = "diff"; nor_dx = "nor"; arm = "arm" }.GetEnumerator()) {

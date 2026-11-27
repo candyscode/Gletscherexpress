@@ -205,6 +205,10 @@ AGERailwayActor::AGERailwayActor()
 	Sun->CastShadows = true;
 	// Volumetrischer Nebel nutzt keine Raytracing-Schatten -> Sonne/Himmel würden den Tunneldunst von innen aufhellen
 	Sun->VolumetricScatteringIntensity = 0.0f;
+	// Eigener Lichtkanal: transluzentes Glas (Zug, Türen) nutzt ebenfalls keine Raytracing-Schatten und leuchtete unter
+	// Tage weiß auf. Nur die Außenobjekte (Gelände, Ausgang, Schiebetür) empfangen Kanal 1.
+	Sun->LightingChannels.bChannel0 = false;
+	Sun->LightingChannels.bChannel1 = true;
 	SkyAtmosphere = CreateDefaultSubobject<USkyAtmosphereComponent>(TEXT("SkyAtmosphere"));
 	SkyAtmosphere->SetupAttachment(SceneRoot);
 	SkyLight = CreateDefaultSubobject<USkyLightComponent>(TEXT("SkyLight"));
@@ -419,6 +423,9 @@ void AGERailwayActor::BeginPlay()
 	if (FParse::Param(Cmd, TEXT("GENoClouds"))) { Clouds->SetVisibility(false); }
 	if (FParse::Param(Cmd, TEXT("GENoAtmo"))) { SkyAtmosphere->SetVisibility(false); SkyLight->SetVisibility(false); }
 	if (FParse::Param(Cmd, TEXT("GENoTerrain"))) { TerrainNear->SetVisibility(false); TerrainFar->SetVisibility(false); }
+	if (FParse::Param(Cmd, TEXT("GENoHeadlights"))) { for (USpotLightComponent* L : Headlights) { L->SetVisibility(false); } }
+	if (FParse::Param(Cmd, TEXT("GENoCabLights"))) { for (UPointLightComponent* L : CabLights) { L->SetVisibility(false); } }
+	if (FParse::Param(Cmd, TEXT("GENoGlass"))) { for (UStaticMeshComponent* G : TrainGlass) { G->SetVisibility(false); } }
 }
 
 void AGERailwayActor::BuildStatic()
@@ -1122,6 +1129,17 @@ void AGERailwayActor::BuildStations()
 			{
 				T->SetWorldLocationAndRotation(Origin, FRotator::ZeroRotator);
 			}
+		}
+		for (UStaticMeshComponent* C : {TerrainNear.Get(), TerrainFar.Get(), BergExit.Get()})
+		{
+			if (C)
+			{
+				C->SetLightingChannels(true, true, false);
+			}
+		}
+		for (UStaticMeshComponent* Leaf : ExitDoorLeaves)
+		{
+			Leaf->SetLightingChannels(true, true, false);
 		}
 	}
 
@@ -2121,6 +2139,24 @@ bool AGERailwayActor::GetTourShot(int32 Index, FString& OutName, FTransform& Out
 	case 24: OutName = TEXT("terrasse_rechts"); OutView = FTransform(FRotator(4.0, -30.0, 0.0), ExitDoorCenter + FVector(0.0, -1100.0, 50.0)); return true;
 	case 25: OutName = TEXT("ausgang_von_aussen"); OutView = FTransform(FRotator(-12.0, 90.0, 0.0), ExitDoorCenter + FVector(0.0, -2600.0, 600.0)); return true;
 	case 26: OutName = TEXT("ueberblick"); OutView = FTransform(FRotator(-25.0, 200.0, 0.0), ExitDoorCenter + FVector(60000.0, -20000.0, 40000.0)); return true;
+	case 27: case 28: case 29: case 30:
+	{
+		if (!TrainBodies.IsValidIndex(0))
+		{
+			return false;
+		}
+		// Zug 1 steht im Tal, bergseitiger Kommandostand; Zugkoordinaten (X entlang Zug, Z ab Schienenlinie)
+		const FTransform Tf = TrainBodies[0]->GetComponentTransform();
+		const double Fx = TrackForward().X;
+		const double Zc = CabFloor(true);
+		auto Pt = [&](double U, double Y, double Z) { return Tf.TransformPosition(FVector(U * Fx * CmPerM, Y * CmPerM, (Zc + Z) * CmPerM)); };
+		const double Yaw = Tf.Rotator().Yaw;
+		if (Index == 27) { OutName = TEXT("fahrstand_stuhl"); OutView = FTransform(FRotator(-22.0, Yaw + 20.0, 0.0), Pt(TrainHalf - 2.05, 0.55, 1.75)); }
+		if (Index == 28) { OutName = TEXT("fahrstand_sitz"); OutView = FTransform(FRotator(-22.0, Yaw + 155.0, 0.0), Pt(TrainHalf - 0.9, 0.55, 1.55)); }
+		if (Index == 29) { OutName = TEXT("front_wischer"); OutView = FTransform(FRotator(-6.0, Yaw + 180.0, 0.0), Pt(TrainHalf + 3.2, 0.0, 2.6)); }
+		if (Index == 30) { OutName = TEXT("front_schraeg"); OutView = FTransform(FRotator(-10.0, Yaw + 210.0, 0.0), Pt(TrainHalf + 4.0, -2.2, 3.0)); }
+		return true;
+	}
 	default: break;
 	}
 	(void)L;

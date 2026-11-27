@@ -388,21 +388,33 @@ def build_nose(body, glass, sign):
     body.box(to_world((H - 0.48, 0.0, 0.27), sign), (0.18, 0.16, 0.10), "MI_GalvSteel")
     body.cylinder(to_world((H - 0.40, 0.0, 0.27), sign), to_world((H - 0.30, 0.0, 0.27), sign), 0.045, "MI_GalvSteel", segs=10)
 
-    # --- Scheibenwischer: Achse an der Scheibenunterkante links der Mitte, Wischarm liegt auf der Scheibe ---
+    # --- Scheibenwischer in Parkstellung: Achse unten rechts (von vorn) auf dem Rahmen unter der Scheibe, Arm liegt
+    #     flach an der Scheibenunterkante zur Mitte, Wischblatt am Armende parallel zur Unterkante (wie bei
+    #     Straßenbahnen/Standseilbahnen mit großer, flacher Frontscheibe). Motorabdeckung und Waschdüse am Kragen.
     def on_glass(y, t, off=0.035):
         a, b = Vector(WB[1]), Vector(WT[1])
         u = a.x + (b.x - a.x) * t
         z = a.z + (b.z - a.z) * t
         n = Vector((b.z - a.z, 0.0, -(b.x - a.x))).normalized()   # Scheibennormale nach vorn/oben
         return (u + n.x * off, y, z + n.z * off)
-    wy = 0.12 * sign                                           # Achse rechts der Mitte (von vorn gesehen), Arm nach links oben
-    piv = on_glass(wy, 0.03, 0.03)
-    tip = on_glass(wy - 0.62 * sign, 0.62)
-    body.cylinder(to_world(on_glass(wy, 0.03, 0.0), sign), to_world(on_glass(wy, 0.03, 0.07), sign), 0.032, BLACK, segs=12)
-    body.cylinder(to_world(piv, sign), to_world(tip, sign), 0.011, BLACK, segs=8)
-    tip2 = on_glass(wy - 0.70 * sign, 0.70, 0.022)
-    mid2 = on_glass(wy - 0.18 * sign, 0.20, 0.022)
-    body.cylinder(to_world(mid2, sign), to_world(tip2, sign), 0.008, "MI_Rubber", segs=6)   # Wischblatt
+    W = lambda p: to_world(p, sign)
+    py = 0.60 * sign                                           # Achse rechts außen (von vorn gesehen)
+    tip_y = -0.18 * sign                                       # Armende Richtung Mitte
+    body.box(W(on_glass(py, -0.035, 0.03)), (0.07, 0.10, 0.05), BLACK)                       # Motorabdeckung
+    body.cylinder(W(on_glass(py, -0.02, 0.0)), W(on_glass(py, -0.02, 0.065)), 0.022, "MI_GalvSteel", segs=14)  # Achse
+    body.cylinder(W(on_glass(py, -0.02, 0.065)), W(on_glass(py, -0.02, 0.075)), 0.028, BLACK, segs=14)       # Mutterkappe
+    # Armfuß mit Feder (kurz abgewinkelt), dann flacher Arm
+    knee = on_glass(py - 0.16 * sign, 0.03, 0.045)
+    body.cylinder(W(on_glass(py, -0.02, 0.07)), W(knee), 0.014, BLACK, segs=10)
+    body.cylinder(W(knee), W(on_glass(tip_y, 0.045, 0.032)), 0.009, BLACK, segs=8)
+    body.cylinder(W(on_glass(py - 0.05 * sign, 0.0, 0.06)), W(on_glass(py - 0.13 * sign, 0.02, 0.05)), 0.006, "MI_GalvSteel", segs=6)  # Feder
+    # Wischblatt: Tragbügel + Gummi, 0,85 m, parallel zur Unterkante, Mitte am Armende
+    clip = on_glass(tip_y, 0.05, 0.028)
+    body.box(W(clip), (0.03, 0.05, 0.025), BLACK)
+    b0, b1 = on_glass(tip_y + 0.40 * sign, 0.055, 0.020), on_glass(tip_y - 0.45 * sign, 0.055, 0.020)
+    body.cylinder(W(b0), W(b1), 0.008, BLACK, segs=8)
+    body.cylinder(W(on_glass(tip_y + 0.40 * sign, 0.055, 0.008)), W(on_glass(tip_y - 0.45 * sign, 0.055, 0.008)), 0.005, "MI_Rubber", segs=6)
+    body.cylinder(W(on_glass(-0.45 * sign, -0.03, 0.0)), W(on_glass(-0.45 * sign, -0.03, 0.03)), 0.008, "MI_GalvSteel", segs=8)  # Waschdüse
 
 
 def build_cab_door_leaf():
@@ -463,10 +475,30 @@ def build_interior(body):
         xm = um * CA
         body.cylinder((xm, 0.0, zf), (xm, 0.0, P(um, 0, 3.95).z), 0.02, st)
 
-    # Fußboden Kommandostände
+    # Kommandostände: Riffelblechboden, Alu-Wandverkleidung mit Sicken, Ablage mit Feuerlöscher und Verbandkasten
     for s, fl in ((1, CAB_FLOOR_UP), (-1, CAB_FLOOR_DN)):
         u_lo, u_hi = cab_u, HALF - 0.35
-        body.box((s * (u_lo + u_hi) * 0.5 * CA, 0, fl - 0.04), ((u_hi - u_lo) * CA, 1.98, 0.08), "MI_GalvSteel")
+        body.box((s * (u_lo + u_hi) * 0.5 * CA, 0, fl - 0.04), ((u_hi - u_lo) * CA, 1.98, 0.08), "MI_TreadPlate")
+        # Wandverkleidung Gegenseite (unter dem Seitenfenster), senkrechte Sicken
+        ua, ub = cab_u + 0.06, HALF - 1.42
+        xa, xb = sorted((s * ua * CA, s * ub * CA))
+        body.box(((xa + xb) / 2, -0.975, fl + 0.55), (xb - xa, 0.012, 0.95), "MI_BrushedAlu")
+        x = xa + 0.06
+        while x < xb - 0.04:
+            body.box((x, -0.966, fl + 0.55), (0.018, 0.006, 0.93), "MI_BrushedAlu")
+            x += 0.09
+        body.box(((xa + xb) / 2, -0.962, fl + 1.035), (xb - xa, 0.03, 0.025), "MI_Stainless")   # Abschlussleiste
+        body.box(((xa + xb) / 2, -0.975, fl + 0.05), (xb - xa, 0.02, 0.10), "MI_Rubber")       # Fußleiste
+        # an der Trennwand (Kabinenseite): Feuerlöscher in Halterung, Verbandkasten, Kleiderhaken
+        xw = s * (cab_u * CA + 0.05)
+        body.cylinder((xw + s * 0.10, -0.62, fl + 0.12), (xw + s * 0.10, -0.62, fl + 0.58), 0.075, "MI_RedPaint", segs=24)
+        body.cylinder((xw + s * 0.10, -0.62, fl + 0.58), (xw + s * 0.10, -0.62, fl + 0.66), 0.03, "MI_KnobBlack", segs=12)
+        body.box((xw + s * 0.10, -0.55, fl + 0.66), (0.04, 0.12, 0.02), "MI_KnobBlack")
+        body.box((xw + s * 0.02, -0.62, fl + 0.38), (0.04, 0.16, 0.05), "MI_GalvSteel")
+        body.box((xw + s * 0.05, -0.66, fl + 1.45), (0.10, 0.34, 0.24), "MI_SignGreen")
+        body.box((xw + s * 0.101, -0.66, fl + 1.45), (0.004, 0.10, 0.03), "MI_LegendWhite")
+        body.box((xw + s * 0.101, -0.66, fl + 1.45), (0.004, 0.03, 0.10), "MI_LegendWhite")
+        body.box((xw + s * 0.03, 0.40, fl + 1.65), (0.06, 0.02, 0.08), "MI_Stainless")
     # Trennwand Fahrgastraum / Kommandostand mit verschlossener Tür und Fenster
     for s, fl in ((1, CAB_FLOOR_UP), (-1, CAB_FLOOR_DN)):
         x = s * cab_u * CA
@@ -494,7 +526,7 @@ def build_interior(body):
     # Deckenleuchte im Kommandostand
     for s in (1, -1):
         p = P(s * (HALF - 1.2), 0, 3.85)
-        body.box((p.x, 0, p.z - 0.04), (0.5, 0.25, 0.02), "MI_LedWhite")
+        body.box((p.x, 0, p.z - 0.04), (0.5, 0.25, 0.02), "MI_LedPanel")   # weich, sonst überstrahlt die Kanzel von außen
 
 
 def build_running_gear(body):

@@ -82,7 +82,9 @@ def build_console():
     b = gx.Builder("SM_CabConsole")
     # Pulttisch (Schichtstoff gesprenkelt) mit gerundeter Vorderkante (Wulst) und Kantenleiste hinten
     box(b, 0.022, 0.66, -0.98, 0.98, DESK_Z - 0.035, DESK_Z, "MI_DeskSpeckle")
-    b.cylinder(V(0.022, -0.98, DESK_Z - 0.0175), V(0.022, 0.98, DESK_Z - 0.0175), 0.0175, "MI_KnobBlack", segs=20)
+    # Nadelfilz läuft wie im Foto über die gerundete Vorderkante und als Blende nach unten
+    b.cylinder(V(0.022, -0.98, DESK_Z - 0.0175), V(0.022, 0.98, DESK_Z - 0.0175), 0.0185, "MI_DeskSpeckle", segs=24)
+    box(b, 0.004, 0.024, -0.98, 0.98, DESK_Z - 0.13, DESK_Z - 0.0175, "MI_DeskSpeckle")
     box(b, 0.66, 0.672, -0.98, 0.98, DESK_Z - 0.035, DESK_Z + 0.03, "MI_PanelDark")
     # Unterbau: Seitenschränke mit Türfugen und Griffmulden, Kniebereich, Sockel
     for (y0, y1) in ((-0.98, -0.40), (0.40, 0.98)):
@@ -135,25 +137,53 @@ def build_console():
     b.cylinder(V(0.52, -0.60, DESK_Z + 0.12), V(0.42, -0.60, DESK_Z + 0.20), 0.015, "MI_Chrome", segs=16)
     lathe(b, [(0.024, -0.012), (0.024, 0.012), (0.0004, 0.0125)], "MI_PanelDark", segs=20, center=tuple(V(0.52, -0.60, DESK_Z + 0.12)))
 
-    # Fahrersitz: Säule, Fußkreuz, gepolsterte Sitzfläche und Lehne mit Fase, Armlehnen
-    b.cylinder(V(-0.55, 0.0, 0.03), V(-0.55, 0.0, 0.42), 0.035, "MI_Chrome", segs=20)
-    b.cylinder(V(-0.55, 0.0, 0.30), V(-0.55, 0.0, 0.42), 0.045, "MI_KnobBlack", segs=20)
-    for k in range(5):
-        a = 2 * math.pi * k / 5
-        tip = V(-0.55 + 0.30 * math.cos(a), 0.30 * math.sin(a), 0.03)
-        b.cylinder(V(-0.55, 0.0, 0.05), tip, 0.018, "MI_KnobBlack", segs=10)
-        b.cylinder(tip - Vector((0, 0, 0.03)), tip, 0.025, "MI_Rubber", segs=12)
-    chamfer_box(b, -0.80, -0.30, -0.25, 0.25, 0.42, 0.44, 0.0, "MI_KnobBlack")
-    chamfer_box(b, -0.79, -0.31, -0.24, 0.24, 0.44, 0.53, 0.025, "MI_Rubber")
-    back = Matrix.Rotation(math.radians(12), 3, "Y")
-    b.box(V(-0.83, 0.0, 0.88), (0.035, 0.46, 0.60), "MI_KnobBlack", back)
-    b.box(V(-0.81, 0.0, 0.88), (0.05, 0.44, 0.58), "MI_Rubber", back)
-    b.box(V(-0.775, 0.0, 0.70), (0.03, 0.40, 0.14), "MI_Rubber", back)                       # Lordosenstütze
-    b.box(V(-0.86, 0.0, 1.24), (0.07, 0.30, 0.14), "MI_Rubber", back)                        # Kopfstütze
-    for y in (-0.27, 0.27):
-        chamfer_box(b, -0.72, -0.40, y - 0.03, y + 0.03, 0.66, 0.70, 0.01, "MI_Rubber")
-        box(b, -0.70, -0.66, y - 0.012, y + 0.012, 0.44, 0.66, "MI_Chrome")
+    build_driver_seat(b, -0.55)
     return b.finish()
+
+
+def build_driver_seat(b, xc):
+    """Triebfahrzeugführer-Sitz (Bauart wie Isringhausen/Grammer): Säulenfuß auf Bodenplatte statt Bürostuhl-Kreuz,
+    Sitzschale mit Seitenwangen, Rückenlehne mit Wangen und integrierter Kopfstütze, klappbare Armlehnen.
+    Bezug dunkles Leder (MI_SeatLeather), Schale/Technik schwarz bzw. dunkelgrau."""
+    fab, shell = "MI_SeatLeather", "MI_KnobBlack"
+    # Bodenplatte mit Schrauben, Säule (Gasfeder im Faltenbalg), Sitzkonsole mit Verstellhebeln
+    chamfer_box(b, xc - 0.21, xc + 0.21, -0.21, 0.21, 0.0, 0.014, 0.004, "MI_GalvSteel")
+    for dx in (-0.17, 0.17):
+        for dy in (-0.17, 0.17):
+            lathe(b, [(0.009, 0.0), (0.009, 0.006), (0.0, 0.007)], "MI_Stainless", segs=10, center=tuple(V(xc + dx, dy, 0.014)))
+    chamfer_box(b, xc - 0.09, xc + 0.09, -0.09, 0.09, 0.014, 0.24, 0.01, "MI_PanelDark")
+    for k in range(6):                                          # Faltenbalg
+        r = 0.062 if k % 2 == 0 else 0.054
+        b.cylinder(V(xc, 0.0, 0.24 + k * 0.018), V(xc, 0.0, 0.258 + k * 0.018), r, "MI_Rubber", segs=24)
+    chamfer_box(b, xc - 0.20, xc + 0.20, -0.21, 0.21, 0.35, 0.40, 0.008, "MI_PanelDark")      # Sitzkonsole
+    box(b, xc + 0.08, xc + 0.20, 0.215, 0.225, 0.37, 0.38, "MI_Stainless")                  # Höhenhebel
+    chamfer_box(b, xc + 0.18, xc + 0.21, 0.215, 0.235, 0.36, 0.39, 0.004, shell)
+    box(b, xc - 0.05, xc + 0.20, -0.225, -0.215, 0.37, 0.38, "MI_Stainless")                # Längsverstellung
+    # Sitzpolster mit Seitenwangen und Vorderkante
+    chamfer_box(b, xc - 0.24, xc + 0.22, -0.235, 0.235, 0.40, 0.44, 0.01, shell)              # Schale
+    chamfer_box(b, xc - 0.23, xc + 0.19, -0.17, 0.17, 0.44, 0.505, 0.03, fab)                # Sitzfläche
+    for y0, y1 in ((-0.235, -0.165), (0.165, 0.235)):
+        chamfer_box(b, xc - 0.23, xc + 0.19, y0, y1, 0.44, 0.535, 0.03, fab)                 # Wangen
+    b.cylinder(V(xc + 0.19, -0.225, 0.47), V(xc + 0.19, 0.225, 0.47), 0.035, fab, segs=20)  # Vorderkante gerollt
+    # Rückenlehne (12° geneigt): Schale, Polster, Wangen, Lordose, Kopfstütze mit Spalt
+    back = Matrix.Rotation(math.radians(12), 3, "Y")
+    def bb(cx, cy, cz, sx, sy, sz, mat):
+        b.box(V(cx, cy, cz), (sx, sy, sz), mat, back)
+    bx0 = xc - 0.27
+    bb(bx0 - 0.035, 0.0, 0.86, 0.05, 0.48, 0.74, shell)
+    bb(bx0 + 0.01, 0.0, 0.84, 0.07, 0.34, 0.62, fab)
+    for yy in (-0.205, 0.205):
+        bb(bx0 + 0.025, yy, 0.83, 0.10, 0.09, 0.58, fab)                                   # Seitenwangen
+    bb(bx0 + 0.045, 0.0, 0.66, 0.05, 0.32, 0.16, fab)                                      # Lordosenpolster
+    bb(bx0 - 0.07, 0.0, 1.27, 0.05, 0.32, 0.20, shell)                                     # Kopfstützenschale
+    bb(bx0 - 0.03, 0.0, 1.27, 0.07, 0.29, 0.18, fab)                                       # Kopfstütze
+    for yy in (-0.09, 0.09):
+        bb(bx0 - 0.05, yy, 1.18, 0.016, 0.016, 0.10, "MI_Chrome")                          # Stangen
+    # Klappbare Armlehnen mit Polster
+    for yy in (-0.275, 0.275):
+        chamfer_box(b, xc - 0.27, xc + 0.08, yy - 0.035, yy + 0.035, 0.66, 0.705, 0.012, fab)
+        chamfer_box(b, xc - 0.29, xc - 0.22, yy - 0.025, yy + 0.025, 0.60, 0.67, 0.006, shell)
+        b.cylinder(V(xc - 0.25, yy - 0.03, 0.635), V(xc - 0.25, yy + 0.03, 0.635), 0.02, "MI_Stainless", segs=12)
 
 
 # ---------------------------------------------------------------------------
