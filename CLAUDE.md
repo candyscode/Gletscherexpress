@@ -94,15 +94,22 @@ Ziel und Vorbild: siehe `PROJEKT-BRIEFING.md`. Realistischer Standseilbahn-Simul
 - Vorbeugen im Fahrstand: Mausrad oder V (Auge über die Pultkante, Blick gesenkt) – FREY-Panel und Schilder lesbar.
 - FREY-Bild: `FWidgetRenderer(false, …)` – das sRGB-Render-Target wandelt selbst; mit Gamma-Korrektur wäre es
   doppelt (blasses Bild). M_ScreenRT hat Specular 0,05 (entspiegelt).
-- Fahrgastfiguren ausgeblendet (`GERailway::bShowPassengers=false`, Optik passte nicht); Fahrgastwechsel läuft
-  im SimCore (`GetWaitingPassengers`, `GetExchangeCount`). Wiederbeleben nur mit fotorealistischen Figuren.
+- Alte Fahrgastfiguren ausgeblendet (`GERailway::bShowPassengers=false`); Fahrgastwechsel läuft im SimCore
+  (`GetWaitingPassengers`, `GetExchangeCount`). Stattdessen City-Sample-Crowds (siehe unten).
+- Fahrgäste (2026-11-28, `Game/GECrowd.*`, `BuildCrowd`, abschaltbar `-GENoCrowd`): Fab „City Sample Crowds“ in
+  `/Game/CitySampleCrowd` (nicht im Git). Basisskelett (verborgen) spielt Idle, Körper/Kleidung/MetaHuman-Gesicht per
+  Leader-Pose, Haar-/Bartkarten am Knochen `head` mit inverser Referenzpose. Rucksack-Mesh: Träger blickt im Mesh
+  nach -Y -> 180° + 20 cm nach hinten, Schulter 148/89 cm (Vertex-Auswertung). Kleidung: `A_Pattern_Select = 6`
+  (Pullover uni, Hemd Nadelstreifen, Sakko/Hose Karo), `*_var` NICHT setzen; Kleidung wirft KEINEN Schatten (ihre
+  Schattengeometrie folgt der Leader-Pose nicht -> dunkle Flecken), Körper wirft ihn. Prüfaufbau: Rundgang 52 mit
+  `-GECrowdTest` (vier Figuren mit Rucksack im Warteraum). Kommandostände bleiben frei (CabLen).
 - Bergstation außen (2026-11-27): echtes Gelände aus dem Laserscan-DGM 5 m des Landes Tirol (WCS gis.tirol.gv.at,
   Coverage `Gelaendemodell_5m_M28`, CC BY 4.0 AT, Namensnennung „Land Tirol – data.tirol.gv.at“). Laden:
-  `Scriptsetch_terrain.ps1` (10 x 10 km, nicht im Git), Mesh: `build_terrain.py` (SM_TerrainNear ±1,5 km/5 m,
+  `Scripts\fetch_terrain.ps1` (10 x 10 km, nicht im Git), Mesh: `build_terrain.py` (SM_TerrainNear ±1,5 km/5 m,
   SM_TerrainFar ±4,4 km/20 m). Lage aus OSM (Weg 29006128), Umrechnung WGS84 -> GK M28 in `terrain_coords.py`.
   Schiene Berg ergibt 2839,5 m ü. A. (real 2840). Gelände über Kaverne/Stollen/Tunnel per Mindesthöhe mit Böschung.
   Ausgang: Glas-Schiebetür (`SM_ExitDoorLeaf`, öffnet bei < 3,5 m), Fassade, Terrasse mit Geländer und Treppe.
-  Material `M_Terrain2`: Schnee nach Hangneigung (Poly Haven snow_02 + snow_field_aerial), Fels biplanar.
+  Material `M_Terrain3` (vorher 2): Schnee nach Hangneigung (Poly Haven snow_02 + snow_field_aerial), Fels biplanar.
   Sonne (85 000 lx, SW 38°), SkyAtmosphere, Echtzeit-SkyLight, Volumenwolken. `UpdateOutside`: draußen klare Luft und
   Tagesbelichtung, drinnen Tunneldunst; Himmel/Atmosphäre/Wolken sind unter Tage AUS (sonst blaue Flecken im Tunnel).
 - Talstation-Eingang (2026-11-27, `build_tal_entrance`/`build_tal_outside`, Unreal `BuildTalEntrance`/`UpdateTalEntrance`):
@@ -169,9 +176,11 @@ Ziel und Vorbild: siehe `PROJEKT-BRIEFING.md`. Realistischer Standseilbahn-Simul
 - Volumetrischer Nebel nutzt keine Raytracing-Schatten: Sonne/Himmel `VolumetricScatteringIntensity = 0`.
   Lumen nutzt SkyLight/SkyAtmosphere auch bei Intensität 0 -> unter Tage per Sichtbarkeit abschalten.
 - Diagnose-Startoptionen: `-GENoSun -GENoClouds -GENoAtmo -GENoTerrain`; Rundgang teilweise:
-  `Scripts	our.ps1 -Extra "-GETourFrom=6 -GETourTo=6"`.
+  `Scripts\tour.ps1 -Extra "-GETourFrom=6 -GETourTo=6"`.
 - Sonne nur auf Lichtkanal 1 (Gelände, Ausgang, Schiebetür): transluzentes Glas nutzt keine Raytracing-Schatten und
   leuchtete unter Tage weiß (Diagnose `-GENoSun`, `-GENoGlass`, `-GENoHeadlights`, `-GENoCabLights`).
+- Gelände `M_Terrain3` (2026-11-28): Schnee in zwei Kachelgrößen (3 m / 14 m) per Weltrauschen gemischt, sonst
+  sichtbares 3-m-Muster. Bergkaverne: Betonkragen um den Tunnelmund.
 - Kommandostand (2026-11-27): Tf-Sitz auf Säulenfuß (`build_driver_seat`, Leder `MI_SeatLeather`), Nadelfilz über
   die Pultkante, Riffelblechboden `MI_TreadPlate`, Alu-Wandverkleidung, Feuerlöscher/Verbandkasten an der Trennwand.
   Wischer in Parkstellung: Achse unten rechts, Arm und Blatt parallel zur Scheibenunterkante.
