@@ -23,6 +23,7 @@
 #include "Engine/HitResult.h"
 #include "Engine/StaticMesh.h"
 #include "Engine/TextureRenderTarget2D.h"
+#include "Game/GECrowd.h"
 #include "Game/GEFreyPanel.h"
 #include "Kismet/GameplayStatics.h"
 #include "Kismet/KismetRenderingLibrary.h"
@@ -434,6 +435,10 @@ void AGERailwayActor::BeginPlay()
 	UpdateDynamic(0.0f);
 	// Diagnose-Startoptionen (Grafikfehler eingrenzen): -GENoSun -GENoClouds -GENoAtmo -GENoTerrain
 	const TCHAR* Cmd = FCommandLine::Get();
+	if (!FParse::Param(Cmd, TEXT("GENoCrowd")))
+	{
+		BuildCrowd();
+	}
 	if (FParse::Param(Cmd, TEXT("GENoSun"))) { Sun->SetVisibility(false); }
 	if (FParse::Param(Cmd, TEXT("GENoClouds"))) { Clouds->SetVisibility(false); }
 	if (FParse::Param(Cmd, TEXT("GENoAtmo"))) { SkyAtmosphere->SetVisibility(false); SkyLight->SetVisibility(false); }
@@ -1647,6 +1652,115 @@ void AGERailwayActor::BuildTalEntrance()
 	}
 }
 
+void AGERailwayActor::BuildCrowd()
+{
+	using namespace GERailway;
+	if (!GECrowd::IsAvailable())
+	{
+		UE_LOG(LogTemp, Log, TEXT("GECrowd: City Sample Crowds nicht vorhanden - keine Fahrgäste"));
+		return;
+	}
+	FRandomStream Rng(1740);
+	const gex::Params& P = Sim->GetParams();
+	const FVector F = TrackForward();
+	// MetaHuman-Meshes blicken entlang +Y -> Blickrichtung Yaw D braucht Mesh-Yaw D - 90
+	auto Spawn = [&](USceneComponent* Parent, const FVector& Pos, double Yaw, bool bSun)
+	{
+		const int32 First = CrowdComps.Num();
+		GECrowd::SpawnPerson(this, Parent, FTransform(FRotator(0.0, Yaw - 90.0, 0.0), Pos), Rng, CrowdComps);
+		if (bSun)
+		{
+			for (int32 I = First; I < CrowdComps.Num(); ++I)
+			{
+				if (UPrimitiveComponent* Prim = Cast<UPrimitiveComponent>(CrowdComps[I]))
+				{
+					Prim->SetLightingChannels(true, true, false);
+				}
+			}
+		}
+	};
+	// Punkte mit Mindestabstand in einem Rechteck (Blender-Koordinaten, waagrecht)
+	auto Scatter = [&](int32 Count, double X0, double X1, double Y0, double Y1, double MinDist)
+	{
+		TArray<FVector2D> Pts;
+		for (int32 Try = 0; Try < Count * 40 && Pts.Num() < Count; ++Try)
+		{
+			const FVector2D C(Rng.FRandRange(X0, X1), Rng.FRandRange(Y0, Y1));
+			bool bOk = true;
+			for (const FVector2D& Q : Pts)
+			{
+				bOk = bOk && FVector2D::Distance(C, Q) > MinDist;
+			}
+			if (bOk)
+			{
+				Pts.Add(C);
+			}
+		}
+		return Pts;
+	};
+
+	// Talstation: Warteraum (Blick zur Glasfront), Schlange, Kasse
+	{
+		const FVector O = TrackPoint(0.0, 0.0, 0.0) - GetActorLocation();
+		const double X0 = TalHallU0 * F.X;
+		const double Zb = TalHallU0 * F.Z + StepAboveRail;
+		const double Xg = X0 - TalGateX;
+		auto W = [&](double X, double Yb) { return O + FVector(X, -Yb, Zb) * CmPerM; };
+		if (FParse::Param(FCommandLine::Get(), TEXT("GECrowdTest")))
+		{
+			// Prüfaufbau: vier Figuren mit Rucksack (Profil, von vorn, von hinten, Profil) für Rundgang-Ansicht 52
+			GECrowd::bForceBackpack = true;
+			for (int32 V = 0; V < 4; ++V)
+			{
+				Spawn(SceneRoot, W(Xg + 1.6 + 1.3 * V, 8.5), V == 0 ? 0.0 : (V == 1 ? 90.0 : (V == 2 ? -90.0 : 180.0)), false);
+			}
+			GECrowd::bForceBackpack = false;
+			return;
+		}
+		for (const FVector2D& Pt : Scatter(9, Xg + 0.9, X0 - 1.4, 4.8, 12.6, 0.85))
+		{
+			Spawn(SceneRoot, W(Pt.X, Pt.Y), Rng.FRandRange(-45.0, 45.0), false);
+		}
+		const double Ys = 4.1;
+		for (int32 K = 0; K < 5; ++K)
+		{
+			const double Lane = Ys + 1.35 + 1.3 * (K % 4);
+			// Warteschlange: alle blicken nach vorn zu den Zutrittsschranken (+X)
+			Spawn(SceneRoot, W(Rng.FRandRange(Xg - 6.3, Xg - 1.6), Lane), Rng.FRandRange(-25.0, 25.0), false);
+		}
+		Spawn(SceneRoot, W(X0 - TalEntrD + 3.0 + 4.3, TalEntrY1 - 1.35), -90.0, false);
+	}
+	// Abteile beider Züge: je zwei bis drei Stehende auf dem Abteilboden
+	const double Cl = P.TrainLength / P.Compartments;
+	for (int32 Train = 0; Train < 2 && TrainBodies.IsValidIndex(Train); ++Train)
+	{
+		for (int32 K = 0; K < P.Compartments; ++K)
+		{
+			// Endabteile: Kommandostand (CabLen) ist eigener Raum hinter der Trennwand -> dort niemand
+			const double U0 = FMath::Max(-TrainHalf + K * Cl + 0.55, -TrainHalf + CabLen + 0.45);
+			const double U1 = FMath::Min(-TrainHalf + (K + 1) * Cl - 0.55, TrainHalf - CabLen - 0.45);
+			const double Floor = FloorOf(K, Cl, F.Z);
+			const bool bEnd = K == 0 || K == P.Compartments - 1;
+			const int32 N = bEnd ? 1 : 2 + (Rng.FRand() < 0.4f ? 1 : 0);
+			for (const FVector2D& Pt : Scatter(N, U0, U1, -0.6, 0.6, 0.7))
+			{
+				Spawn(TrainBodies[Train], FVector(Pt.X * F.X, Pt.Y, Floor) * CmPerM, Rng.FRandRange(-180.0, 180.0), false);
+			}
+		}
+	}
+	// Bergstation-Terrasse: Blick ins Gelände
+	{
+		const FVector O = TrackPoint(P.TrackLength, 0.0, 0.0) - GetActorLocation();
+		const double Zf = ExitU * F.Z + StepAboveRail;
+		const double Xc = ExitU * F.X;
+		for (const FVector2D& Pt : Scatter(5, Xc - 7.5, Xc + 7.5, ExitY1 + 4.0, ExitY1 + 12.5, 1.2))
+		{
+			Spawn(SceneRoot, O + FVector(Pt.X, -Pt.Y, Zf) * CmPerM, -90.0 + Rng.FRandRange(-40.0, 40.0), true);
+		}
+	}
+	UE_LOG(LogTemp, Log, TEXT("GECrowd: %d Komponenten für Fahrgäste"), CrowdComps.Num());
+}
+
 void AGERailwayActor::UpdateTalEntrance(float DeltaSeconds, const FVector& Cam)
 {
 	using namespace GERailway;
@@ -2412,6 +2526,31 @@ bool AGERailwayActor::GetTourShot(int32 Index, FString& OutName, FTransform& Out
 	case 47: OutName = TEXT("zaun_podest_unten"); OutView = At(TrackPoint(-8.5, -4.6, StepAboveRail + 1.4), TrackForward().Rotation().Yaw + 200.0, -16.0); return true;
 	case 48: OutName = TEXT("berg_unteres_bahnsteigende"); OutView = At(TrackPoint(L - 24.0, -5.0, StepAboveRail + 1.8), TrackForward().Rotation().Yaw + 180.0, -18.0); return true;
 	case 49: OutName = TEXT("gegenseite_zaun"); OutView = At(TrackPoint(0.0, 3.6, StepAboveRail + 1.8), TrackForward().Rotation().Yaw - 60.0, -18.0); return true;
+	case 52:
+	{
+		// Prüfaufbau -GECrowdTest im Warteraum
+		const FVector O = TrackPoint(0.0, 0.0, 0.0);
+		const FVector F = TrackForward();
+		const double Xg = TalHallU0 * F.X - TalGateX;
+		OutName = TEXT("crowd_test");
+		OutView = FTransform(FRotator(-6.0, -90.0, 0.0), O + FVector(Xg + 3.5, -4.9, TalHallU0 * F.Z + StepAboveRail + 1.45) * CmPerM);
+		return true;
+	}
+	case 50: case 51:
+	{
+		if (!TrainBodies.IsValidIndex(0))
+		{
+			return false;
+		}
+		const FTransform Tf = TrainBodies[0]->GetComponentTransform();
+		const double Cl = P.TrainLength / P.Compartments;
+		const int32 K = Index == 50 ? 5 : 2;
+		const double U = -TrainHalf + (K + 0.85) * Cl;
+		const FVector Pos = Tf.TransformPosition(FVector(U * TrackForward().X * CmPerM, 60.0, (FloorOf(K, Cl, TrackForward().Z) + 1.65) * CmPerM));
+		OutName = Index == 50 ? TEXT("zug_abteil_talwaerts") : TEXT("zug_abteil_quer");
+		OutView = FTransform(FRotator(-14.0, Tf.Rotator().Yaw + (Index == 50 ? 180.0 : 230.0), 0.0), Pos);
+		return true;
+	}
 	case 27: case 28: case 29: case 30:
 	{
 		if (!TrainBodies.IsValidIndex(0))

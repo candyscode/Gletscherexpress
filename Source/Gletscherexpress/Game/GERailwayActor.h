@@ -354,6 +354,10 @@ private:
 	TArray<bool> GateWanted;
 	double LastTalTrainPos = 1e9;
 	void BuildTalEntrance();
+	/** Fahrgäste (City Sample Crowds): Warteraum/Schlange Tal, Abteile beider Züge, Terrasse Berg. */
+	void BuildCrowd();
+	UPROPERTY()
+	TArray<TObjectPtr<USceneComponent>> CrowdComps;
 	void UpdateTalEntrance(float DeltaSeconds, const FVector& Cam);
 	void UpdateOutside(float DeltaSeconds);
 	UPROPERTY()
