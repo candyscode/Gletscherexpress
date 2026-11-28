@@ -580,10 +580,16 @@ void AGERailwayActor::BuildTunnelDetails()
 		{
 			continue;
 		}
-		const double Wall = IsCorrugated(U, L) ? -3.20 : -3.30;   // Röhrenwand in 2,25 m Höhe (build_world.py)
-		const FVector SignPos = TrackPoint(U, Wall, 2.25);
+		// Röhrenwand auf der Treppenseite aus dem Querschnitt (build_world.py BORED_C/R bzw. CORR_C/R; Blender +Y = -Y)
+		const bool bCorr = IsCorrugated(U, L);
+		auto WallAt = [bCorr](double H)
+		{
+			const double Cy = bCorr ? 0.5 : 0.55, Ch = bCorr ? 1.7 : 1.55, R = bCorr ? 2.85 : 2.95;
+			return -(Cy + FMath::Sqrt(FMath::Max(R * R - (H - Ch) * (H - Ch), 0.0)));
+		};
+		const FVector SignPos = TrackPoint(U, WallAt(2.25) + 0.01, 2.25);
 		EscapeSignIsm->AddInstance(FTransform(FRotator::ZeroRotator, SignPos), true);
-		const FVector PlatePos = TrackPoint(U, Wall + 0.03, 1.70);
+		const FVector PlatePos = TrackPoint(U, WallAt(1.70) + 0.015, 1.70);
 		HmPlateIsm->AddInstance(FTransform(FRotator::ZeroRotator, PlatePos), true);
 
 		// Blick zur Wand (-Y): links = bergwärts, rechts = talwärts
@@ -1737,12 +1743,12 @@ void AGERailwayActor::BuildCrowd()
 		for (int32 K = 0; K < P.Compartments; ++K)
 		{
 			// Endabteile: Kommandostand (CabLen) ist eigener Raum hinter der Trennwand -> dort niemand
-			const double U0 = FMath::Max(-TrainHalf + K * Cl + 0.55, -TrainHalf + CabLen + 0.45);
-			const double U1 = FMath::Min(-TrainHalf + (K + 1) * Cl - 0.55, TrainHalf - CabLen - 0.45);
+			const double U0 = FMath::Max(-TrainHalf + K * Cl + 0.7, -TrainHalf + CabLen + 0.5);
+			const double U1 = FMath::Min(-TrainHalf + (K + 1) * Cl - 0.7, TrainHalf - CabLen - 0.5);
 			const double Floor = FloorOf(K, Cl, F.Z);
 			const bool bEnd = K == 0 || K == P.Compartments - 1;
 			const int32 N = bEnd ? 1 : 2 + (Rng.FRand() < 0.4f ? 1 : 0);
-			for (const FVector2D& Pt : Scatter(N, U0, U1, -0.6, 0.6, 0.7))
+			for (const FVector2D& Pt : Scatter(N, U0, U1, -0.5, 0.5, 0.7))
 			{
 				Spawn(TrainBodies[Train], FVector(Pt.X * F.X, Pt.Y, Floor) * CmPerM, Rng.FRandRange(-180.0, 180.0), false);
 			}
@@ -1753,9 +1759,18 @@ void AGERailwayActor::BuildCrowd()
 		const FVector O = TrackPoint(P.TrackLength, 0.0, 0.0) - GetActorLocation();
 		const double Zf = ExitU * F.Z + StepAboveRail;
 		const double Xc = ExitU * F.X;
-		for (const FVector2D& Pt : Scatter(5, Xc - 7.5, Xc + 7.5, ExitY1 + 4.0, ExitY1 + 12.5, 1.2))
+		for (const FVector2D& Pt : Scatter(8, Xc - 7.5, Xc + 7.5, ExitY1 + 4.0, ExitY1 + 12.5, 1.2))
 		{
-			Spawn(SceneRoot, O + FVector(Pt.X, -Pt.Y, Zf) * CmPerM, -90.0 + Rng.FRandRange(-40.0, 40.0), true);
+			// nur auf der Terrasse selbst (Prüflauf: ein Fahrgast stand im Gelände), Höhe vom echten Boden
+			const FVector P0 = O + FVector(Pt.X, -Pt.Y, Zf) * CmPerM + GetActorLocation();
+			FHitResult Hit;
+			FCollisionQueryParams Q(TEXT("CrowdFloor"), true);
+			if (!GetWorld()->LineTraceSingleByChannel(Hit, P0 + FVector(0, 0, 150.0), P0 - FVector(0, 0, 150.0), ECC_Visibility, Q)
+				|| !Hit.GetComponent() || !Hit.GetComponent()->GetName().Contains(TEXT("BergExit")))
+			{
+				continue;
+			}
+			Spawn(SceneRoot, Hit.ImpactPoint - GetActorLocation(), -90.0 + Rng.FRandRange(-40.0, 40.0), true);
 		}
 	}
 	UE_LOG(LogTemp, Log, TEXT("GECrowd: %d Komponenten für Fahrgäste"), CrowdComps.Num());

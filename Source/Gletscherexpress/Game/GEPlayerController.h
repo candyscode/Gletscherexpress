@@ -50,6 +50,10 @@ private:
 	/** Bildschirmfoto-Rundgang (Startoption -GETour): fährt feste Ansichten ab, speichert Saved/Screenshots/…/Tour_*.png
 	 *  und beendet das Spiel. Zum Prüfen der Grafik ohne Fernsteuerung. */
 	void TickTour(float DeltaTime);
+	/** Automatischer Prüflauf (Startoption -GECheck): Prüfungen in AGERailwayActor::RunChecks, Bericht nach
+	 *  Saved/Check/Bericht.md, je Fund (die schwersten zuerst, höchstens -GECheckShots=N) ein Bild Check_NNN. */
+	void TickCheck(float DeltaTime);
+	void WriteCheckReport() const;
 
 	TWeakObjectPtr<AGERailwayActor> Railway;
 	TWeakObjectPtr<AGEWalker> Walker;
@@ -63,6 +67,10 @@ private:
 	int32 TourIndex = -1;
 	float TourTimer = 0.0f;
 	bool bTourShotTaken = false;
+	int32 CheckPhase = -1;
+	int32 CheckIndex = 0;
+	float CheckTimer = 0.0f;
+	bool bCheckShotTaken = false;
 	// Mitfahren: Zugkörper, auf dem die Figur steht, und dessen Lage im letzten Bild
 	TWeakObjectPtr<UPrimitiveComponent> RideBase;
 	FTransform RideBaseLast;

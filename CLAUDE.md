@@ -137,6 +137,14 @@ Ziel und Vorbild: siehe `PROJEKT-BRIEFING.md`. Realistischer Standseilbahn-Simul
   im 3D-Pult (RUF BERG/RUF TAL/ANNEHMEN/ENDE, Lampe NOTRUF, Display) und Abschnitt GEGENSPRECHANLAGE im Steuerpult.
   Sprechtexte `SW_Sprech_*` (schmalbandiger Sprechstellenklang). Im Spiel getestet.
 
+## Prüflauf (2026-11-28)
+- `Scripts\check.ps1 [-Shots N]` startet das Spiel mit `-GECheck` (`Game/GECheck.cpp`, `TickCheck`): macht alle Teile für
+  Abfragen kollidierbar und prüft gegen die genaue Dreiecksgeometrie: schwebende Teile (nichts in 3 cm Umkreis, je
+  Komponente/ISM-Instanz), Schiebetürflügel zu/offen, Fahrgäste (Boden, Kapsel, ineinander), Lichtraum beider Züge
+  alle 2 m über die ganze Strecke (Querschnitt aus 380 Strahlen), Ersatzmaterialien. Bericht `Saved/Check/Bericht.md`,
+  Bilder `Check_NNN` mit rotem Pfeil. Erster Lauf fand: Fernbereichsgelände im Tunnel (80-m-Absenkung), Hektometer-
+  tafeln 15 cm vor der Wand, Frisuren PulledBack/Coil ohne Kartenmaterial, Fahrgast im Gelände. Vor Abgabe laufen lassen.
+
 ## Fallstricke
 - Eingabemodus GameAndUI: `SetHideCursorDuringCapture(false)` lassen, sonst geht jeder zweite Pult-Klick verloren.
 - Geometrie wird zur Laufzeit platziert (ISM in BeginPlay); im Editor ist der Actor daher leer.

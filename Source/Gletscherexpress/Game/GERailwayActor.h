@@ -11,6 +11,16 @@
 #include "GERailwayActor.generated.h"
 
 class FWidgetRenderer;
+
+/** Fund des automatischen Prüflaufs (-GECheck). */
+struct FGECheckFinding
+{
+	FString Kind;                 // Kategorie, z. B. "Schwebt", "Lichtraum"
+	FString Text;                 // Beschreibung
+	FVector Location = FVector::ZeroVector;
+	float Severity = 0.0f;        // größer = schlimmer (Sortierung, Auswahl der Bilder)
+};
+
 class SGEFreyPanel;
 class UAudioComponent;
 class UCameraComponent;
@@ -110,6 +120,13 @@ public:
 	void ToggleAudioRecording();
 	bool IsRecordingAudio() const { return bRecordingAudio; }
 	UPrimitiveComponent* GetTrainBody(int32 TrainIndex) const;
+	/** Prüflauf (-GECheck, GECheck.cpp): alle Teile für Abfragen kollidierbar machen (einige Takte vor RunChecks). */
+	void PrepareChecks();
+	/** Prüflauf: schwebende Teile, Türflügel/Fahrgäste in Geometrie, Lichtraum der Züge über die ganze Strecke,
+	 *  Ersatzmaterialien. Ergebnis nach Schwere sortiert. */
+	void RunChecks(TArray<FGECheckFinding>& Out);
+	/** Prüflauf: freie Kameraposition, die auf einen Fund blickt. */
+	FTransform FindingView(const FVector& Location) const;
 
 	// --- Streckengeometrie ---
 	FVector TrackPoint(double X, double Lateral, double Height) const;

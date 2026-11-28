@@ -151,10 +151,10 @@ def grid_mesh(name, half, step, dem, href, coarse, sink_half=None, cx=0.0, sink_
         inner = (np.abs(gx_) < sink_half - step) & (np.abs(gy_) < sink_half - step)
         z = np.where(inner, z - 2.0, z)
     if sink_tal:
-        # Fernbereich unter dem Tal-Ausschnitt weit absenken: das 20-m-Raster würde sonst über den freigeschnittenen
-        # Gebäuden Dreiecke aufspannen, die durch Eingangsgebäude und Hallen ragen
+        # Fernbereich unter dem Tal-Ausschnitt nur leicht absenken (Randstreifen) und innen ganz ausschneiden (s. u.):
+        # früher 80 m tiefer -> schnitt den flachen Tunnel (Prüflauf: Lichtraum bei 292 m)
         inner = (np.abs(gx_ - TAL_PATCH_C) < TAL_PATCH_HALF - step) & (np.abs(gy_) < TAL_PATCH_HALF - step)
-        z = np.where(inner, z - 80.0, z)
+        z = np.where(inner, z - 2.0, z)
     nv = len(xs)
     mesh = bpy.data.meshes.new(name)
     verts = np.stack([gx_.ravel(), gy_.ravel(), z.ravel()], axis=1)
@@ -168,6 +168,8 @@ def grid_mesh(name, half, step, dem, href, coarse, sink_half=None, cx=0.0, sink_
     hole = (((cxs > TAL_XE - 0.6) & (cxs < TAL_X0 + 3.0) &
              (cys > TAL_ENTR_Y[0] - 0.6) & (cys < TAL_ENTR_Y[1] + 0.6)) |
             ((cxs > TAL_X0) & (cxs < TAL_PORTAL_X - 0.4) & (cys > HALL_Y[0]) & (cys < HALL_Y[1])))
+    if sink_tal:
+        hole |= (np.abs(cxs - TAL_PATCH_C) < TAL_PATCH_HALF - 1.5 * step) & (np.abs(cys) < TAL_PATCH_HALF - 1.5 * step)
     faces = faces[~hole]
     mesh.vertices.add(len(verts))
     mesh.vertices.foreach_set("co", verts.astype(np.float32).ravel())

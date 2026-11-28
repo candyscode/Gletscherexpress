@@ -2,6 +2,7 @@
 
 #include "Camera/CameraComponent.h"
 #include "CollisionQueryParams.h"
+#include "DrawDebugHelpers.h"
 #include "Engine/Engine.h"
 #include "Engine/GameViewportClient.h"
 #include "Engine/HitResult.h"
@@ -15,7 +16,10 @@
 #include "Game/GEWalker.h"
 #include "GameFramework/CharacterMovementComponent.h"
 #include "InputCoreTypes.h"
+#include "HAL/PlatformFileManager.h"
 #include "Misc/CommandLine.h"
+#include "Misc/FileHelper.h"
+#include "Misc/Paths.h"
 #include "Misc/Parse.h"
 #include "UnrealClient.h"
 #include "Widgets/Layout/SBorder.h"
@@ -307,6 +311,11 @@ void AGEPlayerController::PlayerTick(float DeltaTime)
 		}
 	}
 
+	if (CheckPhase >= 0 || (CheckPhase < 0 && FParse::Param(FCommandLine::Get(), TEXT("GECheck"))))
+	{
+		CheckPhase = FMath::Max(CheckPhase, 0);
+		TickCheck(DeltaTime);
+	}
 	if (bTour || (TourIndex < 0 && FParse::Param(FCommandLine::Get(), TEXT("GETour"))))
 	{
 		bTour = true;
@@ -553,6 +562,110 @@ void AGEPlayerController::TickTour(float DeltaTime)
 		TourTimer = 0.0f;
 		bTourShotTaken = false;
 	}
+}
+
+namespace
+{
+	TArray<FGECheckFinding> GCheckFindings;
+}
+
+void AGEPlayerController::TickCheck(float DeltaTime)
+{
+	AGERailwayActor* Rail = Railway.Get();
+	if (!Rail || !bPlacedWalker)
+	{
+		return;
+	}
+	CheckTimer += DeltaTime;
+	if (CheckPhase == 0)
+	{
+		if (CheckTimer < 6.0f)              // Welt aufbauen lassen
+		{
+			return;
+		}
+		Rail->PrepareChecks();
+		CheckPhase = 1;
+		CheckTimer = 0.0f;
+		return;
+	}
+	if (CheckPhase == 1)
+	{
+		if (CheckTimer < 1.5f)              // geänderte Kollision in der Physikszene ankommen lassen
+		{
+			return;
+		}
+		GCheckFindings.Reset();
+		Rail->RunChecks(GCheckFindings);
+		WriteCheckReport();
+		SetViewMode(EViewMode::Fly);
+		CheckPhase = 2;
+		CheckIndex = 0;
+		CheckTimer = 0.0f;
+		bCheckShotTaken = false;
+		return;
+	}
+	int32 MaxShots = 40;
+	FParse::Value(FCommandLine::Get(), TEXT("GECheckShots="), MaxShots);
+	if (CheckIndex >= FMath::Min(GCheckFindings.Num(), MaxShots))
+	{
+		if (CheckTimer > 1.0f)
+		{
+			UE_LOG(LogTemp, Log, TEXT("GECheck: fertig"));
+			ConsoleCommand(TEXT("quit"));
+		}
+		return;
+	}
+	const FGECheckFinding& Fd = GCheckFindings[CheckIndex];
+	if (CheckTimer <= DeltaTime + 1e-3f)
+	{
+		const FTransform View = Rail->FindingView(Fd.Location);
+		if (APawn* Pw = GetPawn())
+		{
+			Pw->SetActorLocation(View.GetLocation(), false, nullptr, ETeleportType::TeleportPhysics);
+		}
+		SetControlRotation(View.Rotator());
+	}
+	// Markierung: Pfeil von oben bis knapp an den Fund (verdeckt ihn nicht)
+	DrawDebugDirectionalArrow(GetWorld(), Fd.Location + FVector(0, 0, 90.0), Fd.Location + FVector(0, 0, 12.0), 25.0f,
+		FColor::Red, false, -1.0f, SDPG_Foreground, 2.0f);
+	DrawDebugCircle(GetWorld(), Fd.Location, 30.0f, 24, FColor::Red, false, -1.0f, SDPG_Foreground, 1.0f, FVector(1, 0, 0), FVector(0, 1, 0), false);
+	if (!bCheckShotTaken && CheckTimer > 3.0f)
+	{
+		FScreenshotRequest::RequestScreenshot(FString::Printf(TEXT("Check_%03d"), CheckIndex + 1), false, false);
+		bCheckShotTaken = true;
+	}
+	if (CheckTimer > 3.6f)
+	{
+		++CheckIndex;
+		CheckTimer = 0.0f;
+		bCheckShotTaken = false;
+	}
+}
+
+void AGEPlayerController::WriteCheckReport() const
+{
+	TMap<FString, int32> Counts;
+	for (const FGECheckFinding& Fd : GCheckFindings)
+	{
+		Counts.FindOrAdd(Fd.Kind)++;
+	}
+	FString Md = FString::Printf(TEXT("# Prüflauf %s\n\n%d Funde.\n\n"), *FDateTime::Now().ToString(TEXT("%Y-%m-%d %H:%M")),
+		GCheckFindings.Num());
+	for (const TPair<FString, int32>& C : Counts)
+	{
+		Md += FString::Printf(TEXT("- %s: %d\n"), *C.Key, C.Value);
+	}
+	Md += TEXT("\n| Nr | Bild | Art | Befund | Ort (Welt, cm) |\n|---|---|---|---|---|\n");
+	for (int32 I = 0; I < GCheckFindings.Num(); ++I)
+	{
+		const FGECheckFinding& Fd = GCheckFindings[I];
+		Md += FString::Printf(TEXT("| %d | Check_%03d | %s | %s | %.0f, %.0f, %.0f |\n"), I + 1, I + 1, *Fd.Kind, *Fd.Text,
+			Fd.Location.X, Fd.Location.Y, Fd.Location.Z);
+	}
+	const FString Dir = FPaths::ProjectSavedDir() / TEXT("Check");
+	FPlatformFileManager::Get().GetPlatformFile().CreateDirectoryTree(*Dir);
+	FFileHelper::SaveStringToFile(Md, *(Dir / TEXT("Bericht.md")), FFileHelper::EEncodingOptions::ForceUTF8);
+	UE_LOG(LogTemp, Log, TEXT("GECheck: Bericht %s/Bericht.md (%d Funde)"), *Dir, GCheckFindings.Num());
 }
 
 void AGEPlayerController::TickFly(float DeltaTime, float LookDx, float LookDy, bool bLook)

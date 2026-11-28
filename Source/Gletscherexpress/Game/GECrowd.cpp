@@ -31,10 +31,10 @@ namespace
 			{false, TEXT("Male/m_003/Face/m_003_nrw_FaceMesh"), {TEXT("Male/m_003/Hair/Hair/Goatee_S_ChinStrap_CardsMesh_Group0_LOD0"),
 				TEXT("Male/m_003/Hair/Hair/Hair_M_SideSweptFringe_CardsMesh_Group0_LOD0"),
 				TEXT("Male/m_003/Hair/Hair/Mustache_L_Wavy_CardsMesh_Group0_LOD0")}},
-			{false, TEXT("Male/m_004/Face/m_004_nrw_FaceMesh"), {TEXT("Male/m_004/Hair/Hair/Hair_S_PulledBack_CardsMesh_Group0_LOD0")}},
+			{false, TEXT("Male/m_004/Face/m_004_nrw_FaceMesh"), {TEXT("Male/m_002/Hair/Hair/Hair_S_CurlyFade_Cards/Hair_S_CurlyFade_CardsMesh_Group0_LOD0")}},   // PulledBack/Coil: Karten ohne Material
 			{false, TEXT("Male/m_005/Face/m_005_nrw_FaceMesh"), {}},
 			{false, TEXT("Male/m_006/Face/m_006_nrw_FaceMesh"), {TEXT("Male/m_006/Hair/Hair/Hair_S_HairLoss_Modified/Hair_S_HairLoss_CardsMesh_Group0_LOD0")}},
-			{true, TEXT("Female/f_001/Face/f_001_nrw_FaceMesh"), {TEXT("Female/f_001/Hair/Hair/Hair_S_Coil_CardsMesh_Group0_LOD0")}},
+			{true, TEXT("Female/f_001/Face/f_001_nrw_FaceMesh"), {TEXT("Female/f_002/Hair/Hair/Hair_S_Pixie_CardsMesh_Group0_LOD0")}},
 			{true, TEXT("Female/f_002/Face/f_002_nrw_FaceMesh"), {TEXT("Female/f_002/Hair/Hair/Hair_S_Pixie_CardsMesh_Group0_LOD0")}},
 			{true, TEXT("Female/f_003/Face/f_003_nrw_FaceMesh"), {TEXT("Female/f_003/Hair/Hair/Hair_S_LowPonytail_CardsMesh_Group0_LOD0")}},
 			{true, TEXT("Female/f_004/Face/f_004_nrw_FaceMesh"), {TEXT("Female/f_004/Hair/Hair/Hair_S_Updo_CardsMesh_Group0_LOD0")}},
