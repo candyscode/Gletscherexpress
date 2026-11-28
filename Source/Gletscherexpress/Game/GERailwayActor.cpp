@@ -1670,15 +1670,17 @@ void AGERailwayActor::BuildTalEntrance()
 	// Schilder
 	AddSign(W(Xe - 0.37, 6.5, Zb + 3.95), FRotator(0.0, 180.0, 0.0), TEXT("PITZTALER GLETSCHERBAHN"), 55.0f, FColor(255, 255, 255));
 	AddSign(W(Xe + 3.0 + 5.0, TalEntrY1 - 0.09, Zb + 3.85), FRotator(0.0, 90.0, 0.0), TEXT("KASSA"), 40.0f, FColor(30, 30, 30));
-	AddSign(W(X0 - 0.55, 6.3, Zb + 3.0), FRotator(0.0, 180.0, 0.0), TEXT("GLETSCHEREXPRESS  >"), 26.0f, FColor(255, 255, 255));
+	AddSign(W(X0 - 0.55, 6.78, Zb + 3.0), FRotator(0.0, 180.0, 0.0), TEXT("GLETSCHEREXPRESS  >"), 26.0f, FColor(255, 255, 255));
 	AddSign(W(X0 - TalGateX - 0.2, 10.3, Zb + 2.4), FRotator(0.0, 180.0, 0.0), TEXT("Bitte Karte auflegen"), 18.0f, FColor(40, 40, 40));
-	AddSign(W(X0 + 0.12, 2.65, Zb + 3.0), FRotator(0.0, 0.0, 0.0), TEXT("AUSGANG"), 30.0f, FColor(40, 220, 90));
+	AddSign(W(X0 + 0.12, 2.79, Zb + 3.0), FRotator(0.0, 0.0, 0.0), TEXT("AUSGANG"), 30.0f, FColor(40, 220, 90));
 	AddSign(W(Xe - 0.37, 1.6, Zb + 3.95), FRotator(0.0, 180.0, 0.0), TEXT("AUSGANG"), 34.0f, FColor(255, 255, 255));
 	AddSign(W(Xe + 2.9, 1.6, Zb + 3.2), FRotator(0.0, 180.0, 0.0), TEXT("< AUSGANG"), 24.0f, FColor(40, 220, 90));
 	// Schiebetüren (SM_ExitDoorLeaf, Flügel 1,65 m entlang X -> Wand entlang Y: 90° gedreht)
 	UStaticMesh* LeafMesh = LoadObject<UStaticMesh>(nullptr, TEXT("/Game/Art/Meshes/SM_ExitDoorLeaf.SM_ExitDoorLeaf"));
-	// Flügel laufen je in eigener Ebene (XOff) vor Wand/Glasfront und öffnen teleskopartig zur Seite, damit sich
-	// weder Flügel untereinander noch mit Trennwänden durchdringen
+	// Zweiflügelig, öffnen von der Mitte zu beiden Seiten; jede Tür in eigener Ebene (XOff) vor Wand/Glasfront, damit
+	// sich die geparkten Flügel benachbarter Türen nicht durchdringen
+	constexpr double LeafScale = 0.75;                     // Flügel 1,24 m (SM_ExitDoorLeaf ist 1,65 m breit)
+	constexpr double Lw = 1.65 * LeafScale;
 	auto MakeDoor = [&](double Xw, const TArray<double>& YCenters, const TArray<double>& SlideY, const TArray<double>& XOff, bool bByTrain)
 	{
 		FSlideDoor D;
@@ -1692,7 +1694,7 @@ void AGERailwayActor::BuildTalEntrance()
 			if (LeafMesh)
 			{
 				UStaticMeshComponent* Leaf = AddMeshComponent(SceneRoot, LeafMesh, nullptr, Pos - GetActorLocation(),
-					FRotator(0.0, 90.0, 0.0), FVector::OneVector, true);
+					FRotator(0.0, 90.0, 0.0), FVector(LeafScale, 1.0, 1.0), true);
 				D.Leaves.Add(Leaf);
 			}
 			Yc += YCenters[I] / YCenters.Num();
@@ -1700,10 +1702,10 @@ void AGERailwayActor::BuildTalEntrance()
 		D.Center = W(Xw, Yc, Zb + 1.2);
 		TalDoors.Add(D);
 	};
-	MakeDoor(X0 - 0.45, {6.3 - 0.875, 6.3 + 0.875}, {3.45, 1.75}, {-0.30, -0.17}, true);   // Warteraum -> Bahnsteig
-	MakeDoor(X0 - 0.45, {2.65}, {-1.6}, {-0.17}, false);                                   // Bahnsteig -> Ausgangsgang
-	MakeDoor(Xe, {6.2 - 0.875, 6.2 + 0.875}, {3.45, 1.75}, {0.25, 0.12}, false);            // Eingang Parkplatz
-	MakeDoor(Xe, {1.6 - 0.875, 1.6 + 0.875}, {-1.75, -3.45}, {0.12, 0.25}, false);          // Ausgang Parkplatz
+	MakeDoor(X0 - 0.45, {6.78 - Lw / 2, 6.78 + Lw / 2}, {-Lw, Lw}, {-0.17, -0.17}, true);  // Warteraum -> Bahnsteig
+	MakeDoor(X0 - 0.45, {2.79 - Lw / 2, 2.79 + Lw / 2}, {-Lw, Lw}, {-0.30, -0.30}, false); // Querung -> Ausgangsgang
+	MakeDoor(Xe, {6.2 - Lw / 2, 6.2 + Lw / 2}, {-Lw, Lw}, {0.12, 0.12}, false);            // Eingang Parkplatz
+	MakeDoor(Xe, {1.6 - Lw / 2, 1.6 + Lw / 2}, {-Lw, Lw}, {0.25, 0.25}, false);            // Ausgang Parkplatz
 	// Zutrittsschranken: je Spur zwei Glasflügel an den Gehäusen
 	UStaticMesh* FlapMesh = LoadObject<UStaticMesh>(nullptr, TEXT("/Game/Art/Meshes/SM_TurnstileFlap.SM_TurnstileFlap"));
 	const double Xg = X0 - TalGateX;

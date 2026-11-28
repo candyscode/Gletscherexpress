@@ -1325,11 +1325,11 @@ def build_tal_entrance():
     bx(xg - 4.0, xg - 2.0, yl + 0.1, yl + 0.55, zb + 0.44, zb + 0.48, "MI_Wood")
     bx(xe + 3.2, x0 - 0.6, 1.6, 1.7, zb, zb + 0.004, "MI_YellowMark")
 
-    # Glasfront zum Bahnsteig: Ausgangstür (Y 1,8..3,5, 1 Flügel) und Zugangstür (Y 4,55..8,05, 2 Flügel) in Unreal
+    # Glasfront zum Bahnsteig: Ausgangstür (Y 1,55..4,03) und Zugangstür (Y 5,53..8,0), je zweiflügelig mit
+    # Mittelöffnung (Flügel in Unreal), festes Glasfeld dazwischen
     xf = x0 - 0.45
-    for ya, yb_ in ((1.45, 1.8), (3.5, 4.55)):
-        bx(xf - 0.015, xf + 0.015, ya, yb_, zb, zb + 2.75, "MI_TrainGlass")
-    for yy in (1.45, 1.8, 3.5, 4.55, 8.05):
+    bx(xf - 0.015, xf + 0.015, 4.03, 5.53, zb, zb + 2.75, "MI_TrainGlass")
+    for yy in (1.5, 4.03, 5.53, 8.03):
         bx(xf - 0.05, xf + 0.05, yy - 0.05, yy + 0.05, zb, zb + 3.12, "MI_FrameBlack")
     bx(xf - 0.06, xf + 0.06, 1.4, 8.15, zb + 2.75, zb + 2.85, "MI_FrameBlack")
     bx(xf - 0.06, xf + 0.06, 1.4, 8.15, zb + 2.85, zb + 3.12, "MI_TrainGlass")
@@ -1357,10 +1357,13 @@ def build_tal_outside():
     fx = xe - 0.3
     for ya, yb_ in ((yl - 0.3, -0.2), (3.4, 4.4), (8.0, 8.3)):
         bx(fx, xe, ya, yb_, zb - 0.3, zc + 0.35, "MI_Concrete")
-    for ya, yb_ in ((-0.2, 3.4), (4.4, 8.0)):
+    for (ya, yb_), yc in (((-0.2, 3.4), 1.6), ((4.4, 8.0), 6.2)):
         bx(fx, xe, ya, yb_, zb + 2.75, zc + 0.35, "MI_Concrete")
-        for yy in (ya, yb_):
-            bx(fx - 0.04, xe + 0.04, yy - 0.06, yy + 0.06, zb, zb + 2.75, "MI_FrameBlack")
+        d0, d1 = yc - 1.2375, yc + 1.2375                       # zweiflügelige Schiebetür, Mittelöffnung
+        for yy in (ya, d0, d1, yb_):
+            bx(fx - 0.04, xe + 0.04, yy - 0.04, yy + 0.04, zb, zb + 2.75, "MI_FrameBlack")
+        for (sa, sb) in ((ya, d0), (d1, yb_)):                  # feste Seitenscheiben
+            bx(fx + 0.12, fx + 0.15, sa + 0.04, sb - 0.04, zb + 0.02, zb + 2.65, "MI_TrainGlass")
         bx(fx - 0.04, xe + 0.04, ya, yb_, zb + 2.65, zb + 2.75, "MI_FrameBlack")
     bx(fx, xe, 8.3, yr + 0.3, zb - 0.3, zb + 0.8, "MI_Concrete")
     bx(fx, xe, 8.3, yr + 0.3, zb + 3.6, zc + 0.35, "MI_Concrete")
