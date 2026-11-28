@@ -1800,7 +1800,14 @@ void AGERailwayActor::BuildCrowd()
 			// Warteschlange: alle blicken nach vorn zu den Zutrittsschranken (+X)
 			Spawn(SceneRoot, W(Rng.FRandRange(Xg - 6.3, Xg - 1.6), Lane), Rng.FRandRange(-25.0, 25.0), false);
 		}
-		Spawn(SceneRoot, W(X0 - TalEntrD + 3.0 + 4.3, TalEntrY1 - 1.35), -90.0, false);
+		// Kassenschalter: Personal hinter dem Tresen (Blick in die Halle), Kunden davor (build_world.py Kassenraum)
+		const double Xk0 = X0 - TalEntrD + 3.0 + 1.5 + 0.9;
+		for (int32 K = 0; K < 3; ++K)
+		{
+			Spawn(SceneRoot, W(Xk0 + K * 1.7, TalEntrY1 - 0.95), 90.0 + Rng.FRandRange(-12.0, 12.0), false);
+		}
+		Spawn(SceneRoot, W(Xk0 + 1.7, TalEntrY1 - 2.6), -90.0 + Rng.FRandRange(-10.0, 10.0), false);
+		Spawn(SceneRoot, W(Xk0 + 3.4 + 0.1, TalEntrY1 - 2.65), -90.0 + Rng.FRandRange(-10.0, 10.0), false);
 	}
 	// Abteile beider Züge: je zwei bis drei Stehende auf dem Abteilboden
 	const double Cl = P.TrainLength / P.Compartments;
@@ -2606,7 +2613,7 @@ bool AGERailwayActor::GetTourShot(int32 Index, FString& OutName, FTransform& Out
 	case 24: OutName = TEXT("terrasse_rechts"); OutView = FTransform(FRotator(4.0, -30.0, 0.0), ExitDoorCenter + FVector(0.0, -1100.0, 50.0)); return true;
 	case 25: OutName = TEXT("ausgang_von_aussen"); OutView = FTransform(FRotator(-12.0, 90.0, 0.0), ExitDoorCenter + FVector(0.0, -2600.0, 600.0)); return true;
 	case 26: OutName = TEXT("ueberblick"); OutView = FTransform(FRotator(-25.0, 200.0, 0.0), ExitDoorCenter + FVector(60000.0, -20000.0, 40000.0)); return true;
-	case 31: case 32: case 33: case 34: case 35:
+	case 31: case 32: case 33: case 34: case 35: case 58:
 	{
 		const double X0 = TalHallU0 * TrackForward().X;
 		const double Zb = TalHallU0 * TrackForward().Z + StepAboveRail;
@@ -2617,6 +2624,7 @@ bool AGERailwayActor::GetTourShot(int32 Index, FString& OutName, FTransform& Out
 		if (Index == 32) { OutName = TEXT("tal_kassenhalle"); OutView = FTransform(FRotator(-8.0, 20.0, 0.0), W(Xe + 3.8, 9.5, Zb + 1.7)); }
 		if (Index == 33) { OutName = TEXT("tal_schranken"); OutView = FTransform(FRotator(-12.0, 0.0, 0.0), W(X0 - TalGateX - 3.0, 3.5, Zb + 1.7)); }
 		if (Index == 34) { OutName = TEXT("tal_warteraum"); OutView = FTransform(FRotator(-5.0, 0.0, 0.0), W(X0 - TalGateX + 1.0, 6.0, Zb + 1.7)); }
+		if (Index == 58) { OutName = TEXT("tal_kasse"); OutView = FTransform(FRotator(-8.0, -90.0, 0.0), W(Xe + 7.0, 8.6, Zb + 1.7)); }
 		if (Index == 35) { OutName = TEXT("tal_glasfront_vom_bahnsteig"); OutView = FTransform(FRotator(-10.0, 180.0, 0.0), W(X0 + 8.0, 5.0, Zb + 4.0)); }
 		return true;
 	}

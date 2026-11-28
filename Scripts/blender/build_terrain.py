@@ -133,6 +133,16 @@ def heights(dem, gx_, gy_, href, coarse):
     # Maschinenhalle (waagrechte Decke 7,2 m über der Schiene am Portal) braucht im Tal mehr Überdeckung
     cover0 = np.where(uc < -L_GAME + 70.0, 16.0, 10.0)
     z = np.where(u <= -40.0, np.maximum(z, uc * SA + cover0 - slope * dt), z)
+    # Talhalle und Maschinenhalle verschwinden im Berg: ab der Rückwand des Eingangsgebäudes Fels über dem Hallendach
+    # (geneigtes Dach HALL_H 6,6 m + Außenhülle bzw. waagrechte Decke der Maschinenhalle) + 1,8 m, Böschung seitlich
+    ur = (gx_ - TAL_X) / CA                                   # Gleiskoordinate ab Haltepunkt Tal
+    mh_roof = TAL_Z + MH_U1 * SA + 7.2 + 1.0                  # Flachdach der Maschinenhalle samt Attika
+    roof = np.where(ur < 20.0, np.maximum(TAL_Z + ur * SA + (6.6 + 0.75) / CA, mh_roof - 0.6 * (20.0 - ur)), mh_roof)
+    dh = np.maximum(np.maximum(HALL_Y[0] - gy_, gy_ - HALL_Y[1]), 0.0)
+    # hinter dem Kassengebäude: Gelände steigt vom Dach weg an (Hallenstirnwand + Hülle eingeschüttet), danach Dach + 1,8 m
+    behind = (TAL_Z + 0.8) + 0.6 * np.maximum(gx_ - TAL_X0, 0.0)
+    hall_cover = np.minimum(roof + 1.8, behind) - 0.35 * dh       # flache, verschneite Seitenböschung (~19°)
+    z = np.where((gx_ >= TAL_X0 - 0.2) & (gx_ <= TAL_PORTAL_X + 2.0), np.maximum(z, hall_cover), z)
     # Gebäude freischneiden: unter dem Fußboden, nach außen höchstens mit 45° ansteigend (kein Dreieck durch die Wände)
     dfoot = rect_dist_xy(gx_, gy_, TAL_XE - 0.6, TAL_X0, TAL_ENTR_Y[0] - 0.6, TAL_ENTR_Y[1] + 0.6)
     z = np.where(gx_ < TAL_X0, np.minimum(z, TAL_FLOOR - 0.5 + 1.0 * dfoot), z)   # bergseitig liegt die Talhalle
@@ -165,9 +175,9 @@ def grid_mesh(name, half, step, dem, href, coarse, sink_half=None, cx=0.0, sink_
     # (Ein Raster kann den Sprung vom Gebäudeboden auf die Überdeckung der Halle nicht in der Wanddicke abbilden.)
     cxs = (gx_.ravel()[faces[:, 0]] + gx_.ravel()[faces[:, 2]]) * 0.5
     cys = (gy_.ravel()[faces[:, 0]] + gy_.ravel()[faces[:, 2]]) * 0.5
-    hole = (((cxs > TAL_XE - 0.6) & (cxs < TAL_X0 + 3.0) &
-             (cys > TAL_ENTR_Y[0] - 0.6) & (cys < TAL_ENTR_Y[1] + 0.6)) |
-            ((cxs > TAL_X0) & (cxs < TAL_PORTAL_X - 0.4) & (cys > HALL_Y[0]) & (cys < HALL_Y[1])))
+    # (nur über dem Eingangsgebäude; Talhalle und Maschinenhalle liegen unter Fels)
+    hole = ((cxs > TAL_XE - 0.6) & (cxs < TAL_X0 + 0.6) &
+            (cys > TAL_ENTR_Y[0] - 0.6) & (cys < TAL_ENTR_Y[1] + 0.6))
     if sink_tal:
         hole |= (np.abs(cxs - TAL_PATCH_C) < TAL_PATCH_HALF - 1.5 * step) & (np.abs(cys) < TAL_PATCH_HALF - 1.5 * step)
     faces = faces[~hole]

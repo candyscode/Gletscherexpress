@@ -866,7 +866,9 @@ def main():
     solid("MI_PanelDark", (0.05, 0.052, 0.056), metallic=0.0, roughness=0.62)
     solid("MI_LedGreen", (0.2, 1, 0.5), emissive=(0.1, 1.0, 0.45), strength=30.0)
     solid("MI_WhitePaint", (0.80, 0.80, 0.78), roughness=0.85, speckle=0.12)   # Maschinenhalle (weiß gestrichen)
-    instance("MI_Terrain", unreal.load_asset(MAT_DST + "/M_Terrain3"))
+    # Gletschergebiet im Winter: Schnee bis ~60° Hangneigung, nur steile Felswände frei (Nutzer: "alles verschneit")
+    instance("MI_Terrain", unreal.load_asset(MAT_DST + "/M_Terrain3"),
+             scalars={"SnowSlope": 0.50, "SnowNoise": 0.16, "SnowSharp": 7.0})
     surface("MI_TreadPlate", "metal_plate", 1.6, tint=(0.85, 0.86, 0.88, 1))                  # Riffelblech Fahrstand
     surface("MI_SeatLeather", "fabric_leather_02", 3.0, tint=(0.16, 0.17, 0.19, 1), metal=0.0)     # Fahrersitz
     solid("MI_RedPaint", (0.55, 0.035, 0.02), roughness=0.35)

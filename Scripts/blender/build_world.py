@@ -1271,15 +1271,25 @@ def build_tal_entrance():
     bx(xe + 0.3, xe + 2.6, 4.6, 7.8, zb, zb + 0.012, "MI_Rubber")               # Schmutzfangmatten
     bx(xe + 0.3, xe + 2.6, 0.0, 3.2, zb, zb + 0.012, "MI_Rubber")
 
-    # Kasse an der rechten Außenwand (Y yr), Preistafel darüber, Schild KASSA (Text in Unreal)
+    # Kassenschalter an der rechten Außenwand (Y yr): Tresen 1,4 m vor der Wand, dahinter der Kassenraum für das
+    # Personal (Rückwandtisch mit Drucker, Seitenwände, Personaltür), Glasschutz mit Durchreichen, Schild KASSA in Unreal
     kx0, kx1 = xw + 1.5, xw + 8.5
-    bx(kx0, kx1, yr - 0.9, yr, zb, zb + 1.1, "MI_Wood")                         # Theke
-    bx(kx0, kx1, yr - 0.95, yr - 0.85, zb + 1.1, zb + 1.14, "MI_Stainless")
-    bx(kx0, kx1, yr - 0.74, yr - 0.7, zb + 1.14, zb + 2.4, "MI_TrainGlass")     # Glasschutz
+    yc0, yc1 = yr - 2.2, yr - 1.4                                              # Tresen (Kundenseite .. Personalseite)
+    bx(kx0, kx1, yc0, yc1, zb, zb + 1.1, "MI_Wood")                             # Tresen
+    bx(kx0, kx1, yc0 - 0.05, yc1 + 0.05, zb + 1.1, zb + 1.14, "MI_Stainless")
+    bx(kx0, kx1, yc0 + 0.16, yc0 + 0.2, zb + 1.14, zb + 2.4, "MI_TrainGlass")   # Glasschutz
+    bx(kx0, kx1, yc0 + 0.14, yc0 + 0.22, zb + 2.4, zb + 2.5, "MI_FrameBlack")
+    for xs in (kx0, kx1):                                                      # Seitenwände des Kassenraums
+        bx(xs - 0.06, xs + 0.06, yc0, yr, zb, zb + 2.5, "MI_WhitePaint")
+    bx(kx0, kx1, yr - 0.6, yr - 0.02, zb, zb + 0.78, "MI_Wood")                  # Rückwandtisch
+    bx(kx0, kx1, yr - 0.62, yr - 0.02, zb + 0.78, zb + 0.81, "MI_Stainless")
     for k in range(4):
         xk = kx0 + 0.9 + k * 1.7
-        bx(xk - 0.35, xk + 0.35, yr - 0.76, yr - 0.68, zb + 1.14, zb + 1.30, "MI_FrameBlack")   # Durchreiche
-        bx(xk - 0.18, xk + 0.18, yr - 0.40, yr - 0.35, zb + 1.2, zb + 1.45, "MI_FrameBlack")    # Bildschirm
+        bx(xk - 0.35, xk + 0.35, yc0 + 0.13, yc0 + 0.23, zb + 1.14, zb + 1.30, "MI_FrameBlack")  # Durchreiche
+        bx(xk - 0.20, xk + 0.20, yc1 - 0.35, yc1 - 0.32, zb + 1.2, zb + 1.47, "MI_FrameBlack")  # Bildschirm (zum Personal)
+        bx(xk - 0.06, xk + 0.06, yc1 - 0.30, yc1 - 0.2, zb + 1.14, zb + 1.2, "MI_FrameBlack")    # Bildschirmfuß
+        bx(xk - 0.18, xk + 0.18, yc1 - 0.24, yc1 - 0.06, zb + 1.14, zb + 1.16, "MI_KnobBlack")   # Tastatur
+        bx(xk - 0.17, xk + 0.17, yr - 0.45, yr - 0.15, zb + 0.81, zb + 1.0, "MI_PanelDark")      # Ticketdrucker
         bx(xk - 0.16, xk + 0.16, yr - 0.41, yr - 0.405, zb + 1.22, zb + 1.43, "MI_Screen")
         b.cylinder((xk + 0.3, yr - 0.86, zb + 1.14), (xk + 0.3, yr - 0.86, zb + 1.2), 0.05, "MI_KnobBlack", segs=14)
     bx(kx0, kx1, yr - 0.06, yr - 0.02, zb + 2.5, zb + 3.6, "MI_PanelDark")       # Preistafel
