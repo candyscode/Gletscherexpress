@@ -255,30 +255,36 @@ void TestDoorContactDuringTrip()
 
 void TestHandMode()
 {
-	std::printf("Test: Handbetrieb mit Fahrhebel\n");
+	std::printf("Test: Handbetrieb mit Langsamfahrschalter\n");
 	FunicularSim sim;
 	sim.SetMode(Mode::Hand);
-	sim.SetLever(0.5);
+	sim.SetSwitch(CabSwitch::Langsamfahrt, 1);
 	sim.PressStart();
-	Expect(InStillstand(sim), "Start nur mit Fahrhebel in Null");
-	sim.SetLever(0.0);
-	sim.PressStart();
-	sim.SetLever(0.5);
-	RunUntil(sim, [&] { return sim.GetTime() > 60.0; }, 60.0);
-	Expect(std::fabs(sim.GetVelocity() - 6.0) < 0.2, Fmt("Hebel 50%% -> 6 m/s (%.2f)", sim.GetVelocity()));
-	sim.SetLever(1.0);
+	RunUntil(sim, [&] { return sim.GetTime() > 90.0; }, 90.0);
+	Expect(std::fabs(sim.GetVelocity() - sim.GetParams().VSlowL1) < 0.2, Fmt("L1 -> %.1f m/s (%.2f)", sim.GetParams().VSlowL1, sim.GetVelocity()));
+	sim.SetSwitch(CabSwitch::Langsamfahrt, 2);
+	RunUntil(sim, [&] { return sim.GetTime() > 150.0; }, 60.0);
+
+	Expect(std::fabs(sim.GetVelocity() - sim.GetParams().VSlowL2) < 0.2, Fmt("L2 -> %.1f m/s (%.2f)", sim.GetParams().VSlowL2, sim.GetVelocity()));
+	sim.SetSwitch(CabSwitch::Langsamfahrt, 0);
 	double vMax = 0.0;
 	Expect(RunUntil(sim, [&] { return InStillstand(sim); }, 900.0, &vMax), "selbsttätige Zielbremsung");
 	Expect(std::fabs(sim.GetPosition() - sim.GetParams().TrackLength) < 0.3, Fmt("Halt in Station Berg (s = %.2f)", sim.GetPosition()));
 	Expect(vMax <= 12.1, Fmt("v_max %.2f", vMax));
-	// Halt mit Hebel 0 auf der Strecke
-	sim.SetLever(0.0);
+}
+
+void TestStationZone()
+{
+	std::printf("Test: Schleichfahrt am Bahnsteig\n");
+	FunicularSim sim;
 	sim.PressStart();
-	sim.SetLever(1.0);
-	Run(sim, 40.0);
-	sim.SetLever(0.0);
-	Expect(RunUntil(sim, [&] { return InStillstand(sim); }, 120.0), "Hebel 0 -> Halt auf der Strecke");
-	Expect(sim.GetPosition() > 100.0 && sim.GetPosition() < 3700.0, Fmt("Halt auf der Strecke (s = %.1f)", sim.GetPosition()));
+	double vOut = 0.0;
+	RunUntil(sim, [&] { return sim.GetPosition() > sim.GetParams().StationZone - 1.0; }, 120.0, &vOut);
+	Expect(vOut <= sim.GetParams().VStation + 0.1, Fmt("Ausfahrt am Bahnsteig <= %.1f m/s (%.2f)", sim.GetParams().VStation, vOut));
+	RunUntil(sim, [&] { return sim.GetPosition() > sim.GetParams().TrackLength - sim.GetParams().StationZone + 1.0; }, 900.0);
+	double vIn = 0.0;
+	RunUntil(sim, [&] { return InStillstand(sim); }, 200.0, &vIn);
+	Expect(vIn <= sim.GetParams().VStation + 0.15, Fmt("Einfahrt am Bahnsteig <= %.1f m/s (%.2f)", sim.GetParams().VStation, vIn));
 }
 
 void TestRevision()
@@ -287,15 +293,10 @@ void TestRevision()
 	FunicularSim sim;
 	sim.SetMode(Mode::Revision);
 	sim.PressStart();
-	sim.SetLever(1.0);
 	double vMax = 0.0;
 	RunUntil(sim, [] { return false; }, 120.0, &vMax);
 	Expect(vMax <= 1.05, Fmt("Schleichgeschwindigkeit (%.2f m/s)", vMax));
 	Expect(vMax >= 0.95, Fmt("Revisionsgeschwindigkeit erreicht (%.2f m/s)", vMax));
-	sim.SetLever(0.0);
-	RunUntil(sim, [&] { return InStillstand(sim); }, 30.0);
-	sim.ToggleDirection();
-	Expect(sim.GetDirection() == Direction::Tal, "Richtungswahl in Revision");
 }
 
 void TestAutomatic()
@@ -614,6 +615,7 @@ int main()
 	TestEncoderDrift();
 	TestDoorContactDuringTrip();
 	TestHandMode();
+	TestStationZone();
 	TestRevision();
 	TestAutomatic();
 	TestModeLock();

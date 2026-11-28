@@ -140,12 +140,13 @@ enum class CabSwitch
 	Heizung,       // aus/Auto/ein
 	Lautsprecher,  // Fahrgastraum-Lautsprecher aus/ein
 	Ladeschiene,   // Ladeschienenkontakt aus/ein
+	Langsamfahrt,  // Langsamfahrschalter (Doppelmayr): N / L1 / L2
 	Count
 };
 
 inline int SwitchPositions(CabSwitch value)
 {
-	return (value == CabSwitch::Scheinwerfer || value == CabSwitch::Heizung) ? 3 : 2;
+	return (value == CabSwitch::Scheinwerfer || value == CabSwitch::Heizung || value == CabSwitch::Langsamfahrt) ? 3 : 2;
 }
 
 inline const char* ToText(CabSwitch value)
@@ -160,6 +161,7 @@ inline const char* ToText(CabSwitch value)
 	case CabSwitch::Heizung: return "Heizung";
 	case CabSwitch::Lautsprecher: return "Lautsprecher Fahrgastraum";
 	case CabSwitch::Ladeschiene: return "Ladeschiene";
+	case CabSwitch::Langsamfahrt: return "Langsamfahrt";
 	case CabSwitch::Count: break;
 	}
 	return "?";
@@ -174,6 +176,10 @@ inline const char* SwitchPositionText(CabSwitch value, int position)
 	if (value == CabSwitch::Heizung)
 	{
 		return position == 0 ? "aus" : (position == 1 ? "Automatik" : "ein");
+	}
+	if (value == CabSwitch::Langsamfahrt)
+	{
+		return position == 0 ? "N" : (position == 1 ? "L1" : "L2");
 	}
 	if (value == CabSwitch::Tuerfreigabe)
 	{

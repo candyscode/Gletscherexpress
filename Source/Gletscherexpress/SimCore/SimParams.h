@@ -40,6 +40,10 @@ struct Params
 	double VMax = 12.0;                // m/s
 	double VRevision = 1.0;            // m/s Revisionsfahrt
 	double VCreep = 0.6;               // m/s Einfahrgeschwindigkeit
+	double VSlowL1 = 6.0;              // m/s Langsamfahrschalter L1 (Annahme)
+	double VSlowL2 = 2.5;              // m/s Langsamfahrschalter L2 (Annahme)
+	double StationZone = 35.0;         // m: Aus-/Einfahrt am Bahnsteig entlang (Zuglänge + Sicherheit, Annahme)
+	double VStation = 1.5;             // m/s im Bahnsteigbereich (Pendeln des Wagens, Annahme)
 	double CreepZone = 15.0;           // m Einfahrzone vor dem Haltepunkt
 	double Accel = 0.7;                // m/s^2 Anfahren
 	double Decel = 0.7;                // m/s^2 Plan-Verzögerung

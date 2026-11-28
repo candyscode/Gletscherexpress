@@ -1953,7 +1953,13 @@ void AGERailwayActor::UpdateCabDoors()
 			const int32 End = I % 2;               // 0 = bergseitig
 			const double Sign = End == 0 ? 1.0 : -1.0;
 			const double Open = GERailway::SmoothStep(Sim->GetTrain(Train).CabDoorProgress[End]);
-			Leaf->SetRelativeRotation(FRotator(0.0, Sign * 92.0 * Open, 0.0));   // nach innen an die Trennwand (außen stünde sie in der Treppe)
+			// nach innen an die Trennwand (außen stünde sie in der Treppe). Drehachse = innere Scharnierkante (5 cm
+			// hinter dem Mesh-Ursprung an der Außenfläche): so legt sich das Blatt VOR die Trennwand statt hinein
+			const double Yaw = Sign * 88.0 * Open;
+			const FVector Old = Leaf->GetRelativeLocation();
+			const FVector Pivot(Sign * GERailway::CabDoorU0 * TrackForward().X * GERailway::CmPerM, -100.0, Old.Z);
+			Leaf->SetRelativeLocationAndRotation(Pivot + FRotator(0.0, Yaw, 0.0).RotateVector(FVector(0.0, -5.0, 0.0)),
+				FRotator(0.0, Yaw, 0.0));
 			// Figur blockiert nur bei geschlossener Tür (eine schwenkende Tür soll niemanden anheben oder schieben);
 			// für Klicks (Sichtbarkeitskanal) bleibt das Türblatt immer treffbar
 			const ECollisionResponse Want = Open < 0.02 ? ECR_Block : ECR_Ignore;
@@ -2053,8 +2059,31 @@ void AGERailwayActor::UpdateLights()
 			L->SetIntensity(Kab ? 350.0f : 0.0f);
 		}
 	}
+	if (HeadlampMids.Num() == 0)
+	{
+		for (int32 Train = 0; Train < TrainBodies.Num(); ++Train)
+		{
+			for (const TCHAR* Slot : {TEXT("MI_HeadlampUp"), TEXT("MI_HeadlampDown")})
+			{
+				const int32 Idx = TrainBodies[Train]->GetMaterialIndex(FName(Slot));
+				HeadlampMids.Add(Idx != INDEX_NONE ? TrainBodies[Train]->CreateAndSetMaterialInstanceDynamic(Idx) : nullptr);
+			}
+		}
+	}
 	for (int32 I = 0; I < Headlights.Num(); ++I)
 	{
+		const int32 TrainOfLamp = I / 2;
+		const bool bUp = (I % 2) == 0;
+		const bool bLead = bUp == ((TrainOfLamp == 0) == bBerg);
+		if (HeadlampMids.IsValidIndex(I) && HeadlampMids[I])
+		{
+			// vorn: weiß nach Scheinwerferschalter (aus/Abblend/Fern), hinten: rotes Schlusslicht
+			const FLinearColor Col = bLead ? FLinearColor(1.0f, 0.97f, 0.92f) : FLinearColor(1.0f, 0.02f, 0.01f);
+			const float Strength = bLead ? (Sw == 0 ? 0.0f : (Sw == 2 ? 160.0f : 60.0f)) : 30.0f;
+			HeadlampMids[I]->SetVectorParameterValue(TEXT("EmissiveColor"), Col);
+			HeadlampMids[I]->SetScalarParameterValue(TEXT("EmissiveStrength"), Strength);
+			HeadlampMids[I]->SetVectorParameterValue(TEXT("Color"), bLead ? FLinearColor(0.9f, 0.9f, 0.9f) : FLinearColor(0.35f, 0.02f, 0.02f));
+		}
 		USpotLightComponent* S = Headlights[I];
 		if (!S)
 		{
@@ -2668,7 +2697,6 @@ bool AGERailwayActor::HandleControlHit(const FHitResult& Hit)
 	else if (Name == TEXT("NOTHALT")) S.ToggleNotHalt();
 	else if (Name == TEXT("KEY_MODE")) S.SetMode(static_cast<gex::Mode>((static_cast<int32>(S.GetMode()) + 1) % 4));
 	else if (Name == TEXT("KNOB_CAM")) CameraSource = (CameraSource + 1) % 3;
-	else if (Name == TEXT("LEVER")) S.SetLever(0.0);
 	else if (Name == TEXT("SW_ANTRIEB")) S.ToggleSwitch(gex::CabSwitch::Antrieb);
 	else if (Name == TEXT("SW_TUER")) S.ToggleSwitch(gex::CabSwitch::Tuerfreigabe);
 	else if (Name == TEXT("SW_LICHT_FG")) S.ToggleSwitch(gex::CabSwitch::LichtFahrgast);
@@ -2677,6 +2705,7 @@ bool AGERailwayActor::HandleControlHit(const FHitResult& Hit)
 	else if (Name == TEXT("SW_HEIZUNG")) S.ToggleSwitch(gex::CabSwitch::Heizung);
 	else if (Name == TEXT("SW_LAUTSPR")) S.ToggleSwitch(gex::CabSwitch::Lautsprecher);
 	else if (Name == TEXT("SW_LADEN")) S.ToggleSwitch(gex::CabSwitch::Ladeschiene);
+	else if (Name == TEXT("SW_LANGSAM")) S.ToggleSwitch(gex::CabSwitch::Langsamfahrt);
 	else if (Name == TEXT("BREMSPROBE")) S.StartBrakeTest();
 	else if (Name == TEXT("SPR_BERG")) S.IntercomCall(gex::IntercomPartner::Leitstand);
 	else if (Name == TEXT("SPR_TAL")) S.IntercomCall(gex::IntercomPartner::Talstation);
@@ -2730,7 +2759,9 @@ void AGERailwayActor::ToggleAudioRecording()
 
 void AGERailwayActor::AdjustLever(float Delta)
 {
-	Sim->SetLever(Sim->GetLever() + Delta);
+	// Langsamfahrschalter eine Stufe: Delta > 0 schneller (L2 -> L1 -> N), < 0 langsamer
+	const int32 Pos = Sim->GetSwitch(gex::CabSwitch::Langsamfahrt);
+	Sim->SetSwitch(gex::CabSwitch::Langsamfahrt, FMath::Clamp(Pos + (Delta > 0.0f ? -1 : 1), 0, 2));
 }
 
 void AGERailwayActor::SetCabTrain(int32 TrainIndex, int32 End)

@@ -382,7 +382,9 @@ def build_nose(body, glass, sign):
         body.box(to_world((uf - 0.012, yc, 1.17), sign), (0.03, 0.62, 0.11), BLACK)
         for i in range(4):
             yy = yc + (-0.21 + i * 0.14)
-            body.box(to_world((uf + 0.004, yy, 1.17), sign), (0.012, 0.10, 0.045), "MI_LedWhite")
+            # eigener Slot je Zugende: Unreal schaltet weiß (Abblend/Fern) bzw. rot (Schlusslicht) per MID
+            body.box(to_world((uf + 0.004, yy, 1.17), sign), (0.012, 0.10, 0.045),
+                     "MI_HeadlampUp" if sign > 0 else "MI_HeadlampDown")
     # Fahrzeugnummer-Feld und Kupplung unter der Schürze
     body.box(to_world((H - 0.70, 0.0, 0.30), sign), (0.40, 0.46, 0.20), "MI_Bogie")
     body.box(to_world((H - 0.48, 0.0, 0.27), sign), (0.18, 0.16, 0.10), "MI_GalvSteel")
@@ -495,7 +497,7 @@ def build_interior(body):
         body.cylinder((xw + s * 0.10, -0.62, fl + 0.58), (xw + s * 0.10, -0.62, fl + 0.66), 0.03, "MI_KnobBlack", segs=12)
         body.box((xw + s * 0.10, -0.55, fl + 0.66), (0.04, 0.12, 0.02), "MI_KnobBlack")
         body.box((xw + s * 0.02, -0.62, fl + 0.38), (0.04, 0.16, 0.05), "MI_GalvSteel")
-        body.box((xw + s * 0.05, -0.66, fl + 1.45), (0.10, 0.34, 0.24), "MI_SignGreen")
+        body.box((xw + s * 0.05, -0.66, fl + 1.45), (0.10, 0.34, 0.24), "MI_FirstAidGreen")   # Kunststoffkasten, leuchtet nicht
         body.box((xw + s * 0.101, -0.66, fl + 1.45), (0.004, 0.10, 0.03), "MI_LegendWhite")
         body.box((xw + s * 0.101, -0.66, fl + 1.45), (0.004, 0.03, 0.10), "MI_LegendWhite")
         body.box((xw + s * 0.03, 0.40, fl + 1.65), (0.06, 0.02, 0.08), "MI_Stainless")

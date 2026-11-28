@@ -850,6 +850,7 @@ def main():
     solid("MI_Daylight", (0.9, 0.95, 1.0), roughness=1.0, emissive=(0.88, 0.94, 1.0), strength=45.0)
     solid("MI_FrostedGlass", (0.82, 0.86, 0.9), roughness=0.18, emissive=(0.8, 0.88, 1.0), strength=6.0)
     # Tunnelausstattung
+    solid("MI_FirstAidGreen", (0.02, 0.30, 0.10), roughness=0.35)          # Verbandkasten (nicht selbstleuchtend)
     solid("MI_SignGreen", (0.02, 0.42, 0.14), roughness=0.4, emissive=(0.03, 0.85, 0.28), strength=3.5)
     # Fahrgäste
     solid("MI_Skin", (0.62, 0.44, 0.34), roughness=0.62)
@@ -871,6 +872,8 @@ def main():
     solid("MI_RedPaint", (0.55, 0.035, 0.02), roughness=0.35)
     surface("MI_Asphalt", "asphalt_snow", 0.25)                                                    # Parkplatz Tal
     solid("MI_SnowPile", (0.82, 0.85, 0.90), roughness=0.7, speckle=0.25)
+    for hl in ("MI_HeadlampUp", "MI_HeadlampDown"):          # Zugspitzen-Leuchten, Farbe/Stärke setzt das Spiel
+        solid(hl, (0.9, 0.9, 0.9), roughness=0.15, emissive=(1.0, 0.97, 0.92), strength=60.0)
     solid("MI_LedPanel", (1, 1, 1), emissive=(1.0, 0.97, 0.93), strength=5.0)   # Diffusor Bahnsteigleuchten
     solid("MI_LampTunnel", (1, 1, 1), emissive=(1.0, 0.85, 0.6), strength=40.0)
     solid("MI_Screen", (0.02, 0.03, 0.05), roughness=0.1, emissive=(0.25, 0.4, 0.7), strength=4.0)

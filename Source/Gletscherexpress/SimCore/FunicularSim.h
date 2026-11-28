@@ -70,7 +70,6 @@ public:
 	void DoorsOpen();
 	void DoorsClose();
 	void ToggleDirection();
-	void SetLever(double value01);
 	void SetPassengers(int train, int count);
 	void SetTrainingFault(TrainingFault fault, bool active);
 	void Announce(Announcement kind);
@@ -106,7 +105,6 @@ public:
 	double GetChargingRailVoltage() const;
 	bool IsBatteryCharging(int train) const;
 	double GetGravityForce() const { return GravityForce; }
-	double GetLever() const { return Lever; }
 	double GetEncoder(int index) const { return index == 0 ? S : S + EncoderDrift; }
 	double GetDistanceToGo() const;
 	double GetPlanSpeedAt(double s, Direction dir) const;
@@ -168,7 +166,7 @@ private:
 	void Step(double h);
 	void UpdateDoors(double h);
 	void UpdateBrakes(double h);
-	void UpdateSupervision();
+	void UpdateSupervision(double h);
 	void UpdateControl(double h);
 	void UpdateAutomatic(double h);
 	void UpdatePhysics(double h);
@@ -202,7 +200,6 @@ private:
 	double Integrator = 0.0;
 	double DriveForce = 0.0;
 	double GravityForce = 0.0;
-	double Lever = 0.0;
 	double EncoderDrift = 0.0;
 	double StandstillTimer = 0.0;
 	double PhaseTimer = 0.0;
@@ -224,6 +221,7 @@ private:
 	bool NotHaltPressed = false;
 
 	std::array<int, static_cast<int>(CabSwitch::Count)> Switches{};
+	double SupervisedModeMax = 12.0;   // überwachte Modus-Höchstgeschwindigkeit, folgt Herabsetzungen mit Rampe
 	double BrakeTestTimer = 0.0;
 	double BrakeTestApplyTime = -1.0;
 	bool ArrivalAnnounced = false;

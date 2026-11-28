@@ -94,7 +94,6 @@ void FunicularSim::Reset()
 	VSetAbs = 0.0;
 	Integrator = 0.0;
 	DriveForce = 0.0;
-	Lever = 0.0;
 	EncoderDrift = 0.0;
 	StandstillTimer = 0.0;
 	PhaseTimer = 0.0;
@@ -119,6 +118,7 @@ void FunicularSim::Reset()
 	IntercomTimer = 0.0;
 	EmergencyActive = false;
 	Switches.fill(1); // alles ein, Scheinwerfer Abblendlicht, Heizung Automatik, Türen frei, Antrieb ein
+	Switches[static_cast<int>(CabSwitch::Langsamfahrt)] = 0;   // Langsamfahrschalter auf N
 	BrakeTestTimer = 0.0;
 	BrakeTestApplyTime = -1.0;
 	ArrivalAnnounced = false;
@@ -190,7 +190,17 @@ double FunicularSim::GetDistanceToGo() const
 
 double FunicularSim::GetModeMaxSpeed() const
 {
-	return CurrentMode == Mode::Revision ? P.VRevision : P.VMax;
+	double v = CurrentMode == Mode::Revision ? P.VRevision : P.VMax;
+	const int slow = GetSwitch(CabSwitch::Langsamfahrt);
+	if (slow == 1)
+	{
+		v = std::min(v, P.VSlowL1);
+	}
+	else if (slow == 2)
+	{
+		v = std::min(v, P.VSlowL2);
+	}
+	return v;
 }
 
 double FunicularSim::GetPlanSpeedAt(double s, Direction dir) const
@@ -206,16 +216,32 @@ double FunicularSim::GetPlanSpeedAt(double s, Direction dir) const
 		const double fine = std::sqrt(2.0 * P.DecelFine * d);
 		return std::min(vMode, std::min(P.VCreep, fine));
 	}
-	const double curve = std::sqrt(P.VCreep * P.VCreep + 2.0 * P.Decel * (d - P.CreepZone));
+	// Bahnsteigbereich: langsam am Bahnsteig entlang (Ausfahrt: erst nach StationZone beschleunigen, Einfahrt:
+	// vorher auf VStation abbremsen), damit der pendelnde Wagen nicht an die Bahnsteigkante schlägt
+	const double fromStart = P.TrackLength - d;
+	if (d <= P.StationZone || fromStart < P.StationZone)
+	{
+		const double inZone = d <= P.StationZone
+			? std::min(P.VStation, std::sqrt(P.VCreep * P.VCreep + 2.0 * P.Decel * (d - P.CreepZone)))
+			: P.VStation;
+		return std::min(vMode, inZone);
+	}
+	const double curve = std::sqrt(P.VStation * P.VStation + 2.0 * P.Decel * (d - P.StationZone));
 	return std::min(vMode, curve);
 }
 
 double FunicularSim::GetSupervisionSpeedAt(double s, Direction dir) const
 {
 	const double d = std::max(0.0, DistanceToGo(s, dir));
-	const double limit = GetModeMaxSpeed() + P.SupervisionMargin;
+	// Grenze folgt einer Herabsetzung (Langsamfahrschalter) nur mit der Überwachungsverzögerung (SupervisedModeMax)
+	const double limit = std::max(GetModeMaxSpeed(), SupervisedModeMax) + P.SupervisionMargin;
 	const double curve = std::sqrt(P.SupervisionVCreep * P.SupervisionVCreep + 2.0 * P.SupervisionDecel * d);
-	return std::min(limit, curve);
+	// Bahnsteigbereich: Schleichfahrt wird mitüberwacht (Ein- und Ausfahrt)
+	const double vSt = P.VStation + P.SupervisionMargin;
+	const double fromStart = P.TrackLength - d;
+	const double station = d <= P.StationZone || fromStart < P.StationZone
+		? vSt : std::sqrt(vSt * vSt + 2.0 * P.SupervisionDecel * (d - P.StationZone));
+	return std::min(std::min(limit, curve), station);
 }
 
 bool FunicularSim::IsAtStation() const
@@ -246,7 +272,6 @@ bool FunicularSim::IsMovingState() const
 
 std::vector<Permission> FunicularSim::GetPermissions() const
 {
-	const bool handMode = CurrentMode == Mode::Hand || CurrentMode == Mode::Revision;
 	std::vector<Permission> list;
 	list.push_back({"Not-Halt entriegelt", !NotHaltPressed});
 	list.push_back({"Keine Störung anstehend", !Faults.AnyPending()});
@@ -259,7 +284,6 @@ std::vector<Permission> FunicularSim::GetPermissions() const
 	list.push_back({"Antrieb bereit", !DriveTripped && !TrainingFaults[static_cast<int>(TrainingFault::Umrichter)]});
 	list.push_back({"Seillage in Ordnung", !TrainingFaults[static_cast<int>(TrainingFault::Seillage)]});
 	list.push_back({"Positionsmessung plausibel", std::fabs(EncoderDrift) <= P.EncoderMaxDeviation});
-	list.push_back({"Fahrhebel in Nullstellung", !handMode || Lever < 0.02});
 	list.push_back({"Antrieb eingeschaltet", GetSwitch(CabSwitch::Antrieb) == 1});
 	list.push_back({"Fahrertüren zu", AllCabDoorsClosed()});
 	list.push_back({"Keine Bremsprobe", BrakeTestTimer <= 0.0});
@@ -307,7 +331,6 @@ void FunicularSim::SetMode(Mode mode)
 	CurrentMode = mode;
 	AutoRunning = false;
 	Phase = AutoPhase::Aus;
-	Lever = 0.0;
 	Info(std::string("Betriebsart ") + ToText(mode));
 }
 
@@ -384,7 +407,7 @@ void FunicularSim::ToggleNotHalt()
 
 void FunicularSim::Acknowledge()
 {
-	UpdateSupervision(); // aktuellen Ursachenstand übernehmen, bevor quittiert wird
+	UpdateSupervision(0.0); // aktuellen Ursachenstand übernehmen, bevor quittiert wird
 	Faults.AcknowledgeAll(Time);
 	if (std::fabs(V) >= StandstillSpeed)
 	{
@@ -476,11 +499,6 @@ void FunicularSim::ToggleDirection()
 	}
 	Dir = Opposite(Dir);
 	Info(std::string("Fahrtrichtung ") + ToText(Dir));
-}
-
-void FunicularSim::SetLever(double value01)
-{
-	Lever = ClampValue(value01, 0.0, 1.0);
 }
 
 void FunicularSim::SetPassengers(int train, int count)
@@ -985,7 +1003,7 @@ void FunicularSim::Step(double h)
 	}
 	UpdateDoors(h);
 	UpdatePassengerExchange();
-	UpdateSupervision();
+	UpdateSupervision(h);
 	UpdateAutomatic(h);
 	UpdateControl(h);
 	UpdateBrakes(h);
@@ -1011,11 +1029,12 @@ void FunicularSim::UpdateDoors(double h)
 	}
 }
 
-void FunicularSim::UpdateSupervision()
+void FunicularSim::UpdateSupervision(double h)
 {
 	const double vAbs = std::fabs(V);
 	const bool moving = IsMovingState() || vAbs > 0.05;
 	const Direction motionDir = V > 0.0 ? Direction::Berg : (V < 0.0 ? Direction::Tal : Dir);
+	SupervisedModeMax = std::max(GetModeMaxSpeed(), SupervisedModeMax - 0.5 * P.Decel * h);   // langsamer als die Betriebsbremsung
 	const auto tf = [this](TrainingFault fault) { return TrainingFaults[static_cast<int>(fault)]; };
 
 	struct Check
@@ -1180,7 +1199,7 @@ void FunicularSim::UpdateControl(double h)
 	{
 		const double vMode = GetModeMaxSpeed();
 		const bool handMode = CurrentMode == Mode::Hand || CurrentMode == Mode::Revision;
-		const double target = handMode ? Lever * vMode : vMode;
+		const double target = vMode;          // Hand/Revision: Geschwindigkeit über Langsamfahrschalter, Halt per Taster
 		const double plan = GetPlanSpeedAt(S, Dir);
 		const double d = DistanceToGo(S, Dir);
 		command = std::min(target, plan);

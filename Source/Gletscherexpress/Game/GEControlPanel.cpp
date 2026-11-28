@@ -483,54 +483,41 @@ TSharedRef<SWidget> SGEControlPanel::BuildCommands()
 TSharedRef<SWidget> SGEControlPanel::BuildLever()
 {
 	using namespace GEPanel;
-	return MakeSection(LOCTEXT("Lever", "FAHRHEBEL  (Hand / Revision)"),
-		SNew(SHorizontalBox)
-		+ SHorizontalBox::Slot().FillWidth(1.0f).VAlign(VAlign_Center)
+	// Langsamfahrschalter N / L1 / L2 (ersetzt den Fahrhebel)
+	TSharedRef<SHorizontalBox> Row = SNew(SHorizontalBox);
+	for (int32 Pos = 0; Pos < 3; ++Pos)
+	{
+		static const TCHAR* Names[] = {TEXT("N"), TEXT("L1"), TEXT("L2")};
+		Row->AddSlot().FillWidth(1.0f).Padding(2.0f, 0.0f)
 		[
-			SNew(SSlider)
-			.IsFocusable(false)
-			.Value_Lambda([this]()
+			MakeButton(FText::FromString(Names[Pos]), [this, Pos]()
+			{
+				if (gex::FunicularSim* Sim = GetSim())
+				{
+					Sim->SetSwitch(gex::CabSwitch::Langsamfahrt, Pos);
+				}
+			}, TAttribute<FSlateColor>::CreateLambda([this, Pos]()
 			{
 				const gex::FunicularSim* Sim = GetSim();
-				return Sim ? static_cast<float>(Sim->GetLever()) : 0.0f;
-			})
-			.OnValueChanged_Lambda([this](float NewValue)
+				return FSlateColor(Sim && Sim->GetSwitch(gex::CabSwitch::Langsamfahrt) == Pos ? LampBlue : ButtonGray);
+			}))
+		];
+	}
+	Row->AddSlot().AutoWidth().VAlign(VAlign_Center).Padding(8.0f, 0.0f, 0.0f, 0.0f)
+	[
+		SNew(SBox).WidthOverride(110.0f)
+		[
+			SNew(STextBlock)
+			.Font(Font(9, true))
+			.ColorAndOpacity(TextColor)
+			.Text_Lambda([this]()
 			{
-				if (gex::FunicularSim* Sim = GetSim())
-				{
-					Sim->SetLever(NewValue);
-				}
+				const gex::FunicularSim* Sim = GetSim();
+				return Sim ? FText::FromString(FString::Printf(TEXT("max %4.1f m/s"), Sim->GetModeMaxSpeed())) : FText::GetEmpty();
 			})
 		]
-		+ SHorizontalBox::Slot().AutoWidth().VAlign(VAlign_Center).Padding(8.0f, 0.0f, 0.0f, 0.0f)
-		[
-			SNew(SBox).WidthOverride(150.0f)
-			[
-				SNew(STextBlock)
-				.Font(Font(9, true))
-				.ColorAndOpacity(TextColor)
-				.Text_Lambda([this]()
-				{
-					const gex::FunicularSim* Sim = GetSim();
-					if (!Sim)
-					{
-						return FText::GetEmpty();
-					}
-					return FText::FromString(FString::Printf(TEXT("%3.0f %%  = %4.1f m/s"), Sim->GetLever() * 100.0,
-						Sim->GetLever() * Sim->GetModeMaxSpeed()));
-				})
-			]
-		]
-		+ SHorizontalBox::Slot().AutoWidth().Padding(4.0f, 0.0f, 0.0f, 0.0f)
-		[
-			MakeButton(LOCTEXT("LeverZero", "0"), [this]()
-			{
-				if (gex::FunicularSim* Sim = GetSim())
-				{
-					Sim->SetLever(0.0);
-				}
-			}, TAttribute<FSlateColor>(FSlateColor(ButtonGray)))
-		]);
+	];
+	return MakeSection(LOCTEXT("Lever", "LANGSAMFAHRSCHALTER  (W/S)"), Row);
 }
 
 TSharedRef<SWidget> SGEControlPanel::BuildDisplays()

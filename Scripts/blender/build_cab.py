@@ -99,9 +99,10 @@ def build_console():
     b.cylinder(V(0.25, -0.38, 0.14), V(0.25, 0.38, 0.14), 0.018, "MI_Stainless", segs=16)    # Fußstütze
 
     # Alu-Tasterplatte (aufgesetzt, gefaste Kante) mit Senkschrauben
-    chamfer_box(b, 0.10, 0.44, -0.66, 0.475, DESK_Z, PLATE_TOP, 0.0015, "MI_BrushedAlu")
+    # rechts verlängert für den Langsamfahrschalter (6. Spalte der rechten Schaltergruppe)
+    chamfer_box(b, 0.10, 0.44, -0.66, 0.535, DESK_Z, PLATE_TOP, 0.0015, "MI_BrushedAlu")
     for x in (0.112, 0.428):
-        for y in (-0.648, -0.38, -0.12, 0.17, 0.463):
+        for y in (-0.648, -0.38, -0.12, 0.17, 0.523):
             lathe(b, [(0.0038, 0.0), (0.0038, 0.0004), (0.0030, 0.0009), (0.0004, 0.001)], "MI_Stainless", segs=12,
                   center=tuple(V(x, y, PLATE_TOP)))
 
@@ -209,9 +210,10 @@ def seat_soft_parts():
     for yy in (-0.215, 0.215):                                        # Seitenwangen Sitz
         soft_part(fab, V(xc - 0.03, yy, 0.49), (0.44, 0.075, 0.11), 0.034, tilt)
     soft_part(fab, V(xc + 0.215, 0.0, 0.47), (0.07, 0.42, 0.085), 0.034)   # Vorderrolle (Oberschenkelauflage)
-    # Lehne um den Drehpunkt hinten am Sitz um 12° nach hinten geneigt
+    # Lehne um den Drehpunkt hinten am Sitz um 16° nach hinten geneigt (Fahrerstuhl: ~105° zur Sitzfläche).
+    # Vorn ist +X (Vorderrolle) -> nach hinten = negativer Winkel um Y (früher +12°: Lehne kippte nach vorn)
     piv = Vector(V(xc - 0.255, 0.0, 0.52))
-    back = Matrix.Rotation(math.radians(12), 3, "Y")
+    back = Matrix.Rotation(math.radians(-16), 3, "Y")
 
     def on_back(dx, y, dz):
         return tuple(piv + back @ Vector((dx, -y, dz)))

@@ -112,7 +112,7 @@ public:
 	bool GetTourShot(int32 Index, FString& OutName, FTransform& OutView, int32& OutAction) const;
 	/** Weltposition der Außenklinke einer Fahrertür. */
 	FVector GetCabDoorHandle(int32 TrainIndex, int32 End) const;
-	/** Fahrhebel im Fahrstand verstellen (Tastatur). */
+	/** Langsamfahrschalter eine Stufe schneller (Delta > 0) oder langsamer (Tastatur W/S). */
 	void AdjustLever(float Delta);
 	/** Diagnose: Monitorbilder (Kamera, FREY) als PNG nach Saved/ schreiben. */
 	void DebugExportMonitors();
@@ -314,6 +314,9 @@ private:
 	TArray<TObjectPtr<UPointLightComponent>> CabLights;        // je Kommandostand (Index = CabIndex)
 	UPROPERTY()
 	TArray<TObjectPtr<USpotLightComponent>> Headlights;        // je Kommandostand (Index = CabIndex)
+	/** Leuchtflächen der Zugspitzen (Materialslots MI_HeadlampUp/Down), Index wie Headlights. */
+	UPROPERTY()
+	TArray<TObjectPtr<UMaterialInstanceDynamic>> HeadlampMids;
 	UPROPERTY()
 	TObjectPtr<UTextureRenderTarget2D> FreyTarget;
 	UPROPERTY()

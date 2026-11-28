@@ -288,7 +288,7 @@ FText AGEPlayerController::GetHelpText() const
 	default:
 		return FText::Format(NSLOCTEXT("GE", "HelpCab",
 			"Ansicht: {0}   [C] wechseln   [E] aufstehen   [Tab] Pult   [F] FREY-Panel\n"
-			"Linksklick: Taster, Schalter und Touchpanel bedienen   W/S Fahrhebel   X Fahrhebel 0   Mausrad/V vorbeugen   Bild auf/ab Sitzhöhe   Maus rechts/Pfeile umsehen"), Cam);
+			"Linksklick: Taster, Schalter und Touchpanel bedienen   W/S Langsamfahrschalter N-L1-L2   Mausrad/V vorbeugen   Bild auf/ab Sitzhöhe   Maus rechts/Pfeile umsehen"), Cam);
 	}
 }
 
@@ -718,10 +718,9 @@ void AGEPlayerController::TickCab(float DeltaTime, float LookDx, float LookDy, b
 	{
 		Rail->AddCabLook(LookDx, LookDy);
 	}
-	// Fahrhebel per Tastatur
-	if (IsInputKeyDown(EKeys::W)) { Rail->AdjustLever(0.35f * DeltaTime); }
-	if (IsInputKeyDown(EKeys::S)) { Rail->AdjustLever(-0.35f * DeltaTime); }
-	if (WasInputKeyJustPressed(EKeys::X)) { Rail->AdjustLever(-1.0f); }
+	// Langsamfahrschalter per Tastatur
+	if (WasInputKeyJustPressed(EKeys::W)) { Rail->AdjustLever(1.0f); }    // Langsamfahrschalter schneller
+	if (WasInputKeyJustPressed(EKeys::S)) { Rail->AdjustLever(-1.0f); }   // langsamer
 	// Vorbeugen zum Pult: Mausrad stufenweise, V umschalten
 	if (WasInputKeyJustPressed(EKeys::MouseScrollUp)) { Rail->AddCabLean(0.34f); }
 	if (WasInputKeyJustPressed(EKeys::MouseScrollDown)) { Rail->AddCabLean(-0.34f); }

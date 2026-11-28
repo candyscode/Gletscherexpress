@@ -67,8 +67,9 @@ const FDef Defs[] = {
 	{TEXT("L_ANTRIEB"), 33, 30.4f, EGECabKind::Lamp, Green, TEXT("ANTRIEB")},
 	{TEXT("L_TUERFREI"), 33, 36.6f, EGECabKind::Lamp, Green, TEXT("TÜREN FREI")},
 	{TEXT("SW_LADEN"), 33, 42.8f, EGECabKind::Knob, White, TEXT("LADESCHIENE")},
-	{TEXT("NOTHALT"), 28, 54.5f, EGECabKind::Mushroom, Red, TEXT("NOT-HALT")},
-	{TEXT("LEVER"), 26, -80, EGECabKind::Lever, White, TEXT("FAHRSCHALTER")},
+	{TEXT("NOTHALT"), 28, 57.5f, EGECabKind::Mushroom, Red, TEXT("NOT-HALT")},
+	// Langsamfahrschalter (Doppelmayr-Art): N normal, L1 langsam, L2 sehr langsam - ersetzt den Fahrhebel
+	{TEXT("SW_LANGSAM"), 17, 49.0f, EGECabKind::Knob, White, TEXT("N  L1  L2")},
 	// Gegensprechstelle (Gehäuse X 10..38, Y 61,5..76,5 aus build_cab.py): Funktionstasten zwischen Tastenfeld und Display
 	{TEXT("SPR_BERG"), 20.6f, 63.6f, EGECabKind::Push, White, TEXT("RUF BERG"), IntercomZ, IntercomS, 1.9f},
 	{TEXT("SPR_TAL"), 20.6f, 67.2f, EGECabKind::Push, White, TEXT("RUF TAL"), IntercomZ, IntercomS, 1.9f},
@@ -88,6 +89,7 @@ int32 SwitchFromId(const FString& Id)
 	if (Id == TEXT("SW_HEIZUNG")) return static_cast<int32>(gex::CabSwitch::Heizung);
 	if (Id == TEXT("SW_LAUTSPR")) return static_cast<int32>(gex::CabSwitch::Lautsprecher);
 	if (Id == TEXT("SW_LADEN")) return static_cast<int32>(gex::CabSwitch::Ladeschiene);
+	if (Id == TEXT("SW_LANGSAM")) return static_cast<int32>(gex::CabSwitch::Langsamfahrt);
 	return -1;
 }
 
@@ -326,7 +328,6 @@ void FGECabControls::Update(const gex::FunicularSim& Sim, float DeltaSeconds, do
 		else if (Id == TEXT("L_BREMSE")) bLit = Sim.GetServiceBrake().Applied > 0.5 || Sim.IsSafetyBrakeTripped();
 		else if (Id == TEXT("NOTHALT")) bLit = true;
 		else if (Id == TEXT("KEY_MODE") || Id == TEXT("KNOB_CAM")) bLit = true;
-		else if (Id == TEXT("LEVER")) bLit = Sim.GetLever() > 0.01;
 		else if (Id == TEXT("SPR_BERG")) bLit = TalkWith == gex::IntercomPartner::Leitstand && (Talk == gex::IntercomState::Verbunden || bBlink);
 		else if (Id == TEXT("SPR_TAL")) bLit = TalkWith == gex::IntercomPartner::Talstation && (Talk == gex::IntercomState::Verbunden || bBlink);
 		else if (Id == TEXT("SPR_AN")) bLit = (Talk == gex::IntercomState::Eingehend && bBlink) || Talk == gex::IntercomState::Verbunden;
@@ -379,9 +380,6 @@ void FGECabControls::Update(const gex::FunicularSim& Sim, float DeltaSeconds, do
 			C.Moving->SetRelativeRotation(FRotator(0.0f, Angle, 0.0f));
 			break;
 		}
-		case EGECabKind::Lever:
-			C.Moving->SetRelativeRotation(FRotator(-30.0f * static_cast<float>(Sim.GetLever()), 0.0f, 0.0f));
-			break;
 		default:
 			break;
 		}
