@@ -363,8 +363,8 @@ void AGEPlayerController::PlayerTick(float DeltaTime)
 void AGEPlayerController::TickWalk(float DeltaTime, float LookDx, float LookDy, bool bLook)
 {
 	// Schnellreise: 1 = Bahnsteig Tal, 2 = Bahnsteig Berg, 3 = Ausgangsstollen der Bergstation
-	static const FKey Keys[] = {EKeys::One, EKeys::Two, EKeys::Three, EKeys::Four, EKeys::Five};   // 5 = Maschinenraum Berg
-	for (int32 Station = 0; Station < 5; ++Station)
+	static const FKey Keys[] = {EKeys::One, EKeys::Two, EKeys::Three, EKeys::Four, EKeys::Five, EKeys::Six};   // 5 = Maschinenraum Berg, 6 = Leitstand
+	for (int32 Station = 0; Station < 6; ++Station)
 	{
 		const FKey Key = Keys[Station];
 		if (WasInputKeyJustPressed(Key) && Railway.IsValid() && Walker.IsValid())
@@ -454,7 +454,11 @@ void AGEPlayerController::TickWalk(float DeltaTime, float LookDx, float LookDy, 
 			FHitResult Hit;
 			if (GetWorld()->LineTraceSingleByChannel(Hit, Origin, Origin + Dir * 250.0f, ECC_Visibility, Params))
 			{
-				Railway->HandleCabDoorClick(Hit);
+				// Bedienelemente (Leitstandpult zu Fuß bedienbar), sonst Klinke der Fahrertür
+				if (!Railway->HandleControlHit(Hit))
+				{
+					Railway->HandleCabDoorClick(Hit);
+				}
 			}
 		}
 	}

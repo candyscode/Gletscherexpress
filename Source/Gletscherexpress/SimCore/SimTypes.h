@@ -176,6 +176,8 @@ enum class CabSwitch
 	Lautsprecher,  // Fahrgastraum-Lautsprecher aus/ein
 	Ladeschiene,   // Ladeschienenkontakt aus/ein
 	Langsamfahrt,  // Langsamfahrschalter (Doppelmayr): N / L1 / L2
+	Tunnellicht,   // Leitstand Talstation: Tunnelbeleuchtung aus/ein (zugunabhängige Anlage)
+	Stationslicht, // Leitstand Talstation: Bahnsteig-/Hallenbeleuchtung beider Stationen aus/ein
 	Count
 };
 
@@ -197,6 +199,8 @@ inline const char* ToText(CabSwitch value)
 	case CabSwitch::Lautsprecher: return "Lautsprecher Fahrgastraum";
 	case CabSwitch::Ladeschiene: return "Ladeschiene";
 	case CabSwitch::Langsamfahrt: return "Langsamfahrt";
+	case CabSwitch::Tunnellicht: return "Tunnelbeleuchtung";
+	case CabSwitch::Stationslicht: return "Stationsbeleuchtung";
 	case CabSwitch::Count: break;
 	}
 	return "?";

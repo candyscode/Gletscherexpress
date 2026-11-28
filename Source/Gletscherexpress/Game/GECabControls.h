@@ -67,7 +67,7 @@ class FGECabControls
 public:
 	/** KeepAlive: GC-sichere Liste (UPROPERTY im Besitzer) – die Leucht-Materialien werden nur hier roh referenziert. */
 	void Build(AActor* Owner, USceneComponent* Console, const FGECabAssets& Assets, int32 CameraSourceCount,
-		TArray<TObjectPtr<UMaterialInstanceDynamic>>& KeepAlive);
+		TArray<TObjectPtr<UMaterialInstanceDynamic>>& KeepAlive, bool bLeitstand = false);
 	void Update(const gex::FunicularSim& Sim, float DeltaSeconds, double RealTime, bool bLampTest, int32 CameraSource);
 	void Press(FName Id);
 

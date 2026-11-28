@@ -142,7 +142,7 @@ private:
 		const FVector& Location, const FRotator& Rotation, const FVector& Scale, bool bCollision);
 	UPointLightComponent* AddPointLight(USceneComponent* Parent, const FVector& Location, float Lumen, float RadiusMeters,
 		const FLinearColor& Color, bool bShadows = false, float SourceRadius = 5.0f);
-	void MakeHighBayLight(UPointLightComponent* Light);
+	void MakeHighBayLight(UPointLightComponent* Light, UInstancedStaticMeshComponent* Ism = nullptr);
 	void AddSign(const FVector& Location, const FRotator& Rotation, const FString& Text, float SizeCm, const FColor& Color);
 	void AddModule(UInstancedStaticMeshComponent* Ism, double X, double Lateral, double YawDeg, const FVector& Scale = FVector::OneVector,
 		double ExtraZ = 0.0);
@@ -158,6 +158,19 @@ private:
 	void UpdateMonitors(float DeltaSeconds);
 	void UpdateSound();
 	void UpdateLights();
+	/** Tunnel- und Stationsbeleuchtung nach den Anlagenschaltern im Leitstand. */
+	void UpdatePlantLights();
+	/** Leitstand Talstation: Pult, Monitorwand mit Videoüberwachung, Licht (Raum aus build_world.py build_leitstand). */
+	void BuildLeitstand(const FGECabAssets& Assets, UMaterialInterface* FreyMat, UMaterialInterface* CamMat);
+	/** Blender-Koordinaten der Maschinenhalle (x, y, z ab Haltepunkt Tal) -> relativ zum Actor. */
+	FVector HallRel(double Xb, double Yb, double Zb) const;
+	/** Kamerabild: 0 Front (Zug), 1 Bahnsteig Tal, 2 Bergkaverne, 3 Fahrgastraum (Zug), 4 Ausweiche, 5 Maschinenraum Berg. */
+	bool CameraView(int32 Source, int32 Train, FVector& OutLoc, FRotator& OutRot) const;
+	/** Index des Pults (CabControls/Consoles), an dem das Bauteil hängt; -1 wenn keins. */
+	int32 ControlsIndexOf(const USceneComponent* Comp) const;
+	/** Betrachter (Kamera des Spielers) im Leitstand. */
+	bool IsViewerInLeitstand() const;
+	USceneCaptureComponent2D* MakeCapture(UTextureRenderTarget2D*& OutTarget, int32 Width, int32 Height);
 	void UpdateCabDoors();
 	// Tunnelausstattung und Fahrgäste
 	void BuildTunnelDetails();
@@ -188,6 +201,10 @@ private:
 	float CabLeanTarget = 0.0f;
 	float CabEyeOffset = 0.0f;
 	int32 LightStateKey = -1;
+	int32 PlantLightKey = -1;
+	int32 LeitstandNext = 0;
+	float LeitstandTimer = 0.0f;
+	TArray<FIntPoint> LeitstandSources;   // je Monitor (Kamera, Zug)
 	TArray<FGEFigure> Figures;
 	int32 SeenExchange[2] = {0, 0};
 	float ArriveTimer[2] = {0.0f, 0.0f};
@@ -333,6 +350,22 @@ private:
 	TObjectPtr<UTextureRenderTarget2D> CameraTarget;
 	UPROPERTY()
 	TObjectPtr<USceneCaptureComponent2D> TrackCamera;
+	/** Leitstand: Videoüberwachung, je Monitor eine Kamera mit eigenem Render-Target. */
+	UPROPERTY()
+	TArray<TObjectPtr<USceneCaptureComponent2D>> LeitstandCaptures;
+	UPROPERTY()
+	TArray<TObjectPtr<UTextureRenderTarget2D>> LeitstandTargets;
+	UPROPERTY()
+	TArray<TObjectPtr<UPointLightComponent>> TunnelLights;
+	UPROPERTY()
+	TArray<TObjectPtr<UPointLightComponent>> StationLights;
+	/** Leuchtflächen: Tunnelleuchten (Röhrenmodule) und Hallenstrahler der Bahnsteighallen. */
+	UPROPERTY()
+	TArray<TObjectPtr<UMaterialInstanceDynamic>> TunnelLampMids;
+	UPROPERTY()
+	TObjectPtr<UMaterialInstanceDynamic> StationLampMid;
+	UPROPERTY()
+	TObjectPtr<UInstancedStaticMeshComponent> HallLightIsm;   // Hallenstrahler der Maschinenhalle (immer an)
 
 	// Atmosphäre
 	UPROPERTY()

@@ -1040,7 +1040,83 @@ def build_machine_hall():
     # Kabeltrasse unter der Decke entlang der Gegenseite, Lüftungsrohr
     bx(x0, xw1 - 1.0, yl + 0.1, yl + 0.5, zt - 1.4, zt - 1.36, "MI_GalvSteel")
     b.cylinder((x0, yl + 1.3, zt - 0.9), (xw1 - 1.0, yl + 1.3, zt - 0.9), 0.3, "MI_GalvSteel", segs=24)
+    build_leitstand(b, x0, zf)
     return b.finish()
+
+
+# Leitstand Talstation (Betriebsleitstelle für unbemannten Betrieb): Raum in der Maschinenhalle mit Glasfront zum
+# Gleis, Monitorwand (Videoüberwachung, Bilder setzt Unreal), Pult SM_CabConsole (Unreal), Schaltschränke.
+# Werte gelten auch in GERailwayActor.cpp (LeitstandX0/X1/Y0/Y1/Floor).
+LS_X0, LS_X1 = 12.6, 18.4            # ab Hallenanfang x0 (Hallenboden), waagrecht
+LS_Y0, LS_Y1 = 3.2, HALL_R           # Glasfront zum Gleis .. Hallenwand Bahnsteigseite
+LS_FLOOR = 0.12                      # Doppelboden über dem Hallenboden
+LS_H = 3.0                           # lichte Höhe ab Hallenboden
+LS_DOOR = (6.9, 7.9)                 # Tür in der talseitigen Wand
+
+
+def build_leitstand(b, hx0, zf):
+    xa, xb = hx0 + LS_X0, hx0 + LS_X1
+    ya, yb = LS_Y0, LS_Y1
+    zr = zf + LS_FLOOR
+    zc = zf + LS_H
+    wt = 0.12
+
+    def bx(x0_, x1_, y0_, y1_, z0_, z1_, mat):
+        b.box(((x0_ + x1_) / 2, (y0_ + y1_) / 2, (z0_ + z1_) / 2), (x1_ - x0_, y1_ - y0_, z1_ - z0_), mat)
+
+    # Doppelboden mit Kante, Decke mit LED-Feldern
+    bx(xa, xb, ya, yb - 0.005, zf + 0.002, zr, "MI_InteriorFloor")
+    bx(xa - wt, xb + wt, ya - 0.1, yb - 0.005, zc, zc + 0.15, "MI_WhitePaint")
+    for xl in (xa + 1.6, xb - 1.8):
+        bx(xl - 0.6, xl + 0.6, 5.1, 6.3, zc - 0.012, zc - 0.002, "MI_LedPanel")
+    # Talseitige Wand mit Tür (Öffnung 1,0 x 2,1 m), Zarge schwarz, Türblatt offen nach innen an der Wand
+    d0, d1 = LS_DOOR
+    hd = zr + 2.1
+    bx(xa - wt, xa, ya - 0.1, d0, zf, zc, "MI_WhitePaint")
+    bx(xa - wt, xa, d1, yb - 0.005, zf, zc, "MI_WhitePaint")
+    bx(xa - wt, xa, d0, d1, hd, zc, "MI_WhitePaint")
+    for (y0_, y1_) in ((d0, d0 + 0.05), (d1 - 0.05, d1)):
+        bx(xa - wt - 0.015, xa + 0.015, y0_, y1_, zr, hd, "MI_FrameBlack")
+    bx(xa - wt - 0.015, xa + 0.015, d0, d1, hd - 0.05, hd, "MI_FrameBlack")
+    bx(xa - wt, xa, d0 + 0.05, d1 - 0.05, zf, zr, "MI_FrameBlack")               # Schwelle
+    lx0 = xa + 0.03
+    bx(lx0, lx0 + 0.9, d1 - 0.095, d1 - 0.055, zr + 0.01, hd - 0.06, "MI_GatePedestal")
+    b.cylinder((lx0 + 0.8, d1 - 0.095, zr + 1.05), (lx0 + 0.8, d1 - 0.15, zr + 1.05), 0.012, "MI_Stainless", segs=10)
+    b.cylinder((lx0 + 0.8, d1 - 0.15, zr + 1.05), (lx0 + 0.67, d1 - 0.15, zr + 1.05), 0.011, "MI_Stainless", segs=10)
+    # Bergseitige Wand (Monitorwand)
+    bx(xb, xb + wt, ya - 0.1, yb - 0.005, zf, zc, "MI_WhitePaint")
+    # Glasfront zum Gleis: Brüstung, Scheiben, Pfosten, Sturz
+    bx(xa, xb, ya - 0.1, ya, zf, zr + 0.9, "MI_PanelDark")
+    bx(xa, xb, ya - 0.12, ya + 0.02, zr + 0.9, zr + 0.93, "MI_BrushedAlu")
+    bx(xa, xb, ya - 0.062, ya - 0.048, zr + 0.93, zc - 0.12, "MI_TrainGlass")
+    n = 4
+    for k in range(n + 1):
+        xp = xa + (xb - xa) * k / n
+        bx(xp - 0.035, xp + 0.035, ya - 0.09, ya - 0.02, zr + 0.93, zc - 0.12, "MI_FrameBlack")
+    bx(xa, xb, ya - 0.1, ya, zc - 0.12, zc, "MI_PanelDark")
+    # Monitorwand: Trägerplatte und 2 x 3 Rahmen (Bildflächen 0,80 x 0,45 m setzt Unreal 5 mm davor)
+    xm = xb - 0.01
+    bx(xm - 0.04, xm, 4.35, 7.45, zr + 1.2, zr + 2.45, "MI_PanelDark")
+    for zc_ in (zr + 1.5, zr + 2.06):
+        for yc in (5.02, 5.9, 6.78):
+            bx(xm - 0.085, xm - 0.04, yc - 0.42, yc + 0.42, zc_ - 0.245, zc_ + 0.245, "MI_FrameBlack")
+    # Schaltschränke (19"-Racks) an der Hallenwand, Leuchtmelder auf den Fronten
+    for k in range(3):
+        rx = xa + 1.25 + k * 0.62
+        bx(rx, rx + 0.6, yb - 0.66, yb - 0.06, zr, zr + 2.0, "MI_GatePedestal")
+        bx(rx + 0.03, rx + 0.57, yb - 0.665, yb - 0.66, zr + 0.08, zr + 1.95, "MI_FrameBlack")
+        for j in range(4):
+            bx(rx + 0.08 + j * 0.05, rx + 0.11 + j * 0.05, yb - 0.672, yb - 0.665, zr + 1.7, zr + 1.73,
+               "MI_LedGreen" if (j + k) % 3 else "MI_LedWarm")
+    # Seitentisch an der Glasfront (Funk, Telefon), Papierkorb
+    tz = zr + 0.74
+    bx(xa + 0.3, xa + 2.5, ya + 0.05, ya + 0.8, tz - 0.03, tz, "MI_DeskSpeckle")
+    for (lx, ly) in ((xa + 0.35, ya + 0.1), (xa + 2.45, ya + 0.1), (xa + 0.35, ya + 0.75), (xa + 2.45, ya + 0.75)):
+        b.cylinder((lx, ly, zr), (lx, ly, tz - 0.03), 0.02, "MI_Stainless", segs=10)
+    bx(xa + 0.6, xa + 0.9, ya + 0.3, ya + 0.55, tz, tz + 0.08, "MI_KnobBlack")          # Funkgerät
+    bx(xa + 0.62, xa + 0.72, ya + 0.32, ya + 0.36, tz + 0.08, tz + 0.081, "MI_Screen")
+    bx(xa + 1.3, xa + 1.5, ya + 0.35, ya + 0.6, tz, tz + 0.06, "MI_PanelDark")         # Telefon
+    b.cylinder((xa + 2.7, ya + 0.3, zr), (xa + 2.7, ya + 0.3, zr + 0.35), 0.14, "MI_KnobBlack", segs=20)
 
 
 BERG_U0, BERG_U1 = -36.0, 26.0
@@ -1255,12 +1331,16 @@ def build_tal_entrance():
     # Außentür), rechts davon der Zugang (Eingang -> Kassenhalle/Schlange -> Schranken -> Warteraum -> Bahnsteig).
     ys = TAL_SPLIT
     # Trennwand Glas über die ganze Länge (Windfang bis Glasfront), Pfosten alle 1,5 m
-    bx(xe, x0 - 0.45, ys - 0.03, ys + 0.03, zb, zb + 2.8, "MI_TrainGlass")
+    # Unten endet sie vor den Schiebeflügel-Ebenen (Fassadentür +0,12 m, Bahnsteigtür -0,30 m): die Flügel
+    # fahren an ihr vorbei in die Tasche zwischen Wandende und Front (zu schmal zum Durchgehen); oben durchgehend.
+    ps0, ps1 = xe + 0.38, x0 - 0.87
+    bx(ps0, ps1, ys - 0.03, ys + 0.03, zb, zb + 2.8, "MI_TrainGlass")
     bx(xe, x0 - 0.45, ys - 0.05, ys + 0.05, zb + 2.8, zb + 2.9, "MI_FrameBlack")
-    x = xe
-    while x < x0 - 0.5:
-        bx(x, x + 0.06, ys - 0.05, ys + 0.05, zb, zb + 2.9, "MI_FrameBlack")
+    x = ps0
+    while x < ps1 - 0.3:
+        bx(x, x + 0.06, ys - 0.05, ys + 0.05, zb, zb + 2.8, "MI_FrameBlack")
         x += 1.5
+    bx(ps1 - 0.06, ps1, ys - 0.05, ys + 0.05, zb, zb + 2.8, "MI_FrameBlack")
     bx(xe, x0 - 0.45, ys - 0.05, ys + 0.05, zb + 2.9, zc - 0.25, "MI_WhitePaint")
     # Windfang: Glaswand 3 m hinter der Fassade, Durchgänge für Eingang (Y 5..8) und Ausgang (Y 0..3,4)
     xw = xe + 3.0

@@ -638,6 +638,18 @@ void TestInfoScreens()
 	Expect(sim.GetInfoScreen(1) == InfoScreen::Sonderfahrt, "Revision: Sonderfahrt");
 }
 
+void TestPlantSwitches()
+{
+	std::printf("Test: Leitstand Talstation (Anlagenschalter)\n");
+	FunicularSim sim;
+	Expect(sim.GetSwitch(CabSwitch::Tunnellicht) == 1 && sim.GetSwitch(CabSwitch::Stationslicht) == 1, "Grundstellung: Licht ein");
+	sim.ToggleSwitch(CabSwitch::Tunnellicht);
+	Expect(sim.GetSwitch(CabSwitch::Tunnellicht) == 0, "Tunnelbeleuchtung aus");
+	Expect(sim.StartPermitted(), "Tunnellicht sperrt den Start nicht");
+	sim.ToggleSwitch(CabSwitch::Tunnellicht);
+	Expect(sim.GetSwitch(CabSwitch::Tunnellicht) == 1, "Tunnelbeleuchtung wieder ein");
+}
+
 void TestCabDoors()
 {
 	std::printf("Test: Fahrertüren\n");
@@ -689,6 +701,7 @@ int main()
 	TestArrivalSequence();
 	TestPassengerExchange();
 	TestInfoScreens();
+	TestPlantSwitches();
 	TestCabDoors();
 
 	std::printf("\n%d Prüfungen, %d Fehler\n", Checks, Failures);

@@ -34,7 +34,7 @@ Ziel und Vorbild: siehe `PROJEKT-BRIEFING.md`. Realistischer Standseilbahn-Simul
 
 ## Stand (2026-11-25)
 - MVP spielbar: Berg-/Talfahrt, Ausweiche, 2 Züge am Seil, Steuerpult (Slate), Fahrstand + freie Kamera.
-- Steuerungskern: 174 Testprüfungen grün (Stand 2026-11-26). UE-Build per `Scripts\build.ps1` sauber (UE 5.8.4).
+- Steuerungskern: 209 Testprüfungen grün (Stand 2026-11-28). UE-Build per `Scripts\build.ps1` sauber (UE 5.8.4).
 - Im Spiel getestet: Start, Not-Halt, Quittieren, Zeitraffer, Kreuzung in der Ausweiche, Halt Bergstation.
 - Im Spiel getestet (2026-11-26): Automatik-Umlauf (x20), Übungsfehler Seillage (auslösen, beheben, quittieren).
 - Nicht im Spiel getestet: Umsehen mit rechter Maustaste (per Fernsteuerung nicht möglich).
@@ -125,7 +125,8 @@ Ziel und Vorbild: siehe `PROJEKT-BRIEFING.md`. Realistischer Standseilbahn-Simul
   auf Stahlstützen, Wartungstreppe beginnt auf dem Hallenboden. Bahnsteigzäune über die ganze Treppenlänge; vor den
   Fahrertüren ein Zaunfeld, das nur bei stehendem Zug offen ist (`CabGateIsm`). Wartungstreppe im Tunnel: Handlauf an
   der Wand, Gleisseite offen (Notausstieg wie im Original).
-- Schnellreise zu Fuß: 1 = Bahnsteig Tal, 2 = Bahnsteig Berg, 3 = Ausgangsstollen. Sitzhöhe im Fahrstand: Bild auf/ab.
+- Schnellreise zu Fuß: 1 = Bahnsteig Tal, 2 = Bahnsteig Berg, 3 = Ausgangsstollen, 4 = Parkplatz Tal,
+  5 = Maschinenraum Berg, 6 = Leitstand Tal. Sitzhöhe im Fahrstand: Bild auf/ab.
 - Grafik: Raytracing-Schatten an, alle Leuchten werfen Schatten, Lumen-Qualität 4, Hit Lighting, Reflexionen
   volle Auflösung, sg.*=4. Flächenmaterialien hängen an `M_SurfaceHQ2` (Anti-Kachelung). ARM-Texturen sind als
   Masks komprimiert -> Sampler-Typ Masks verwenden, sonst „Failed to compile Material“ (Gitter-Ersatzmaterial).
@@ -136,6 +137,29 @@ Ziel und Vorbild: siehe `PROJEKT-BRIEFING.md`. Realistischer Standseilbahn-Simul
   nicht abweisbar, F701 Startsperre bis bearbeitet und quittiert, Fahrt läuft weiter. Bedienung: Sprechstelle rechts
   im 3D-Pult (RUF BERG/RUF TAL/ANNEHMEN/ENDE, Lampe NOTRUF, Display) und Abschnitt GEGENSPRECHANLAGE im Steuerpult.
   Sprechtexte `SW_Sprech_*` (schmalbandiger Sprechstellenklang). Im Spiel getestet.
+
+## Umbau 2026-11-28 (Feedback 1–30)
+- Türseiten (`DoorSide`, bergwärts gesehen; Rechts = Unreal −Y = alte Bahnsteigseite): Ausstieg Tal links, Berg rechts,
+  Einstieg jeweils Gegenseite (`ExitSide`/`EntrySide`). Fahrgastwechsel `Exchange` Keiner -> Aussteigen -> Einsteigen
+  -> Fertig, schrittweise (`AlightRate`, `BoardRate`, `AlightMinTime`); Automatik mit Phase `Seitenwechsel`.
+  Unreal: Türblätter `SM_TrainDoor{R|L}{K}` (Index (Zug·2+Seite)·8+K), Sperren/LEDs je Station·2+Seite.
+- Bahnsteige beidseitig (`build_platform`): je Tür ein Podest auf Schwellenhöhe `train_floor(k)`, dazwischen Treppen
+  nach `best_flight` (Stufe ≤ 19 cm, Auftritt ≥ 28 cm, 2s+a ≈ 63 cm); End-Fahrgasttüren 0,92 m versetzt. Querungen
+  über dem Gleisende (`build_crossing`). Entwurf: `Docs/Umbau-Bahnsteige.md`.
+- Fahrhebel entfernt, Langsamfahrschalter N/L1/L2 (`CabSwitch::Langsamfahrt`, `VSlowL1` 6 / `VSlowL2` 2,5 m/s,
+  Tasten W/S); Bahnsteigzone 35 m mit 1,5 m/s (Plan- und Überwachungskurve).
+- Gleisenden: Seilgrube Tal mit Spannscheibe (u −17,3), Umlenkscheibe Berg (u L+17,6), Prellböcke, 4 Seilstränge.
+  Maschinenraum Berg ab Kavernen-Stirnwand +26 m (`build_machine_room_berg`, Treibscheibe, Getriebe, Motoren).
+- Scheinwerfer: führendes Ende weiß nach Schalter (aus/Abblend/Fern), hinteres Ende rot (`HeadlampMids`).
+- Fahrgastanzeigen (`Game/GEInfoDisplay.*`, Zustand `FunicularSim::GetInfoScreen`): Willkommen, Fahrt (Höhe, Restzeit),
+  Ankunft, Aussteigen (Skitag/Heimreise), Betriebshalt, Notruf, Sonderfahrt. Je Zug ein Render-Target, 2 Hz.
+- Lackierung (EXPRESS/Steinbock) flach in eigenem Builder, an Türkanten geschnitten; Türstücke fahren mit der Tür.
+- Leitstand Talstation (`build_leitstand` in der Maschinenhalle, Unreal `BuildLeitstand`): fünftes Pult
+  (`CabControls[4]`, nur dort Tunnellicht/Stationslicht, `FDef::bLeitstandOnly`), zu Fuß per Mausklick bedienbar
+  (`ControlsIndexOf` sucht das Pult des getroffenen Bauteils). Monitorwand 2 x 3 Kameras (`CameraView` 0 Front,
+  1 Tal, 2 Berg, 3 Fahrgastraum, 4 Ausweiche, 5 Maschinenraum), nur aufgenommen, solange der Betrachter im Raum ist.
+  Kameraknopf im Fahrstand: 5 Quellen. Rundgang 60/61.
+- „Fehlende Projekteinstellungen“: `DefaultEngine.ini` (VirtualTextures, 16-Bit-Knochen, unbegrenzte Einflüsse, Skin Cache).
 
 ## Prüflauf (2026-11-28)
 - `Scripts\check.ps1 [-Shots N]` startet das Spiel mit `-GECheck` (`Game/GECheck.cpp`, `TickCheck`): macht alle Teile für

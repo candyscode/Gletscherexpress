@@ -22,6 +22,7 @@ struct FDef
 	float Scale = 1.0f;   // Baugröße (Gegensprechstelle kleiner)
 	float LegendDX = -2.7f; // Lage des Beschriftungsschilds relativ zum Element [cm]
 	float LegendDY = 0.0f;
+	bool bLeitstandOnly = false;  // nur am Pult im Leitstand der Talstation (Anlagenschalter)
 };
 
 constexpr float IntercomZ = 1.55f; // knapp über allen Teilen der Gegensprechstelle (build_cab.py), kein Z-Fighting
@@ -70,6 +71,8 @@ const FDef Defs[] = {
 	{TEXT("NOTHALT"), 28, 57.5f, EGECabKind::Mushroom, Red, TEXT("NOT-HALT")},
 	// Langsamfahrschalter (Doppelmayr-Art): N normal, L1 langsam, L2 sehr langsam - ersetzt den Fahrhebel
 	{TEXT("SW_LANGSAM"), 17, 49.0f, EGECabKind::Knob, White, TEXT("N  L1  L2")},
+	{TEXT("SW_TUNNEL"), 25, 49.0f, EGECabKind::Knob, White, TEXT("TUNNELLICHT"), 0.0f, 1.0f, -2.7f, 0.0f, true},
+	{TEXT("SW_STATION"), 33, 49.0f, EGECabKind::Knob, White, TEXT("STATIONSLICHT"), 0.0f, 1.0f, -2.7f, 0.0f, true},
 	// Gegensprechstelle (Gehäuse X 10..38, Y 61,5..76,5 aus build_cab.py): Funktionstasten zwischen Tastenfeld und Display
 	{TEXT("SPR_BERG"), 20.6f, 63.6f, EGECabKind::Push, White, TEXT("RUF BERG"), IntercomZ, IntercomS, 1.9f},
 	{TEXT("SPR_TAL"), 20.6f, 67.2f, EGECabKind::Push, White, TEXT("RUF TAL"), IntercomZ, IntercomS, 1.9f},
@@ -90,6 +93,8 @@ int32 SwitchFromId(const FString& Id)
 	if (Id == TEXT("SW_LAUTSPR")) return static_cast<int32>(gex::CabSwitch::Lautsprecher);
 	if (Id == TEXT("SW_LADEN")) return static_cast<int32>(gex::CabSwitch::Ladeschiene);
 	if (Id == TEXT("SW_LANGSAM")) return static_cast<int32>(gex::CabSwitch::Langsamfahrt);
+	if (Id == TEXT("SW_TUNNEL")) return static_cast<int32>(gex::CabSwitch::Tunnellicht);
+	if (Id == TEXT("SW_STATION")) return static_cast<int32>(gex::CabSwitch::Stationslicht);
 	return -1;
 }
 
@@ -144,7 +149,7 @@ FGECabControl* FGECabControls::Find(FName Id)
 }
 
 void FGECabControls::Build(AActor* Owner, USceneComponent* Console, const FGECabAssets& A, int32 CameraSourceCount,
-	TArray<TObjectPtr<UMaterialInstanceDynamic>>& KeepAlive)
+	TArray<TObjectPtr<UMaterialInstanceDynamic>>& KeepAlive, bool bLeitstand)
 {
 	using namespace GECab;
 	CameraSources = FMath::Max(1, CameraSourceCount);
@@ -183,6 +188,10 @@ void FGECabControls::Build(AActor* Owner, USceneComponent* Console, const FGECab
 
 	for (const FDef& D : Defs)
 	{
+		if (D.bLeitstandOnly && !bLeitstand)
+		{
+			continue;
+		}
 		FGECabControl C;
 		C.Id = FName(D.Id);
 		C.Kind = D.Kind;
