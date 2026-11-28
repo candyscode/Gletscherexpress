@@ -363,9 +363,10 @@ void AGEPlayerController::PlayerTick(float DeltaTime)
 void AGEPlayerController::TickWalk(float DeltaTime, float LookDx, float LookDy, bool bLook)
 {
 	// Schnellreise: 1 = Bahnsteig Tal, 2 = Bahnsteig Berg, 3 = Ausgangsstollen der Bergstation
-	for (int32 Station = 0; Station < 4; ++Station)
+	static const FKey Keys[] = {EKeys::One, EKeys::Two, EKeys::Three, EKeys::Four, EKeys::Five};   // 5 = Maschinenraum Berg
+	for (int32 Station = 0; Station < 5; ++Station)
 	{
-		const FKey Key = Station == 0 ? EKeys::One : (Station == 1 ? EKeys::Two : (Station == 2 ? EKeys::Three : EKeys::Four));
+		const FKey Key = Keys[Station];
 		if (WasInputKeyJustPressed(Key) && Railway.IsValid() && Walker.IsValid())
 		{
 			const FTransform Start = Railway->GetWalkStart(Station);

@@ -76,9 +76,9 @@ def ring(u, floor_abs=None):
 def door_center(k):
     c = -HALF + (k + 0.5) * CL
     if k == 0:
-        c += 1.10   # Abstand zur Fahrertür (Sperrensockel darf nicht vor der Fahrertür stehen)
+        c += 0.92   # zur Kanzel hin (Bahnsteigtreppe zum Nachbarpodest sonst zu steil), Türzarge vor der Trennwand
     elif k == N - 1:
-        c -= 1.10
+        c -= 0.92
     return c
 
 

@@ -49,7 +49,7 @@ PARK = (TAL_XE - 48.6, TAL_XE, -30.0, 40.0)
 TAL_PATCH_C, TAL_PATCH_HALF = TAL_XE - 10.0, 350.0
 MH_U1 = 40.0                              # Tunnelportal am Ende der Maschinenhalle (build_world.py)
 TAL_PORTAL_X = TAL_X + MH_U1 * CA
-HALL_Y = (-4.75, 9.15)                    # Talhalle/Maschinenhalle samt Außenhülle (Blender-Y)
+HALL_Y = (-6.15, 9.15)                    # Talhalle/Maschinenhalle samt Außenhülle (Blender-Y)
 
 
 def load_dem():

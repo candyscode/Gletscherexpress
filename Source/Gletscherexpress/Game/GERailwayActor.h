@@ -251,8 +251,6 @@ private:
 	UPROPERTY()
 	TObjectPtr<UInstancedStaticMeshComponent> StairIsm;
 	UPROPERTY()
-	TObjectPtr<UInstancedStaticMeshComponent> FlightIsm;
-	UPROPERTY()
 	TObjectPtr<UInstancedStaticMeshComponent> GatePedestalIsm;
 	UPROPERTY()
 	TArray<TObjectPtr<UInstancedStaticMeshComponent>> GateLedIsm;
@@ -296,6 +294,12 @@ private:
 	TObjectPtr<UStaticMeshComponent> BergCavern;
 	UPROPERTY()
 	TObjectPtr<UStaticMeshComponent> BergExit;   // Ausgangsstollen mit Glastüren
+	UPROPERTY()
+	TObjectPtr<UStaticMeshComponent> TrackEndTal;      // Prellbock, Seilgrube mit Spannscheibe
+	UPROPERTY()
+	TObjectPtr<UStaticMeshComponent> TrackEndBerg;     // Prellbock, Umlenkscheibe
+	UPROPERTY()
+	TObjectPtr<UStaticMeshComponent> MachineRoomBerg;  // Maschinenraum mit Treibscheibe, Getrieben, Motoren
 
 	// Züge und Kommandostände
 	UPROPERTY()

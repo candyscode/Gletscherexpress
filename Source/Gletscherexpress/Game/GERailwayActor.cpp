@@ -53,6 +53,10 @@ constexpr double TalEntrY1 = 14.0;       // Blender-Y der Kassenwand (rechts)  /
 constexpr double BergCavernStart = 36.0; // m vor dem Haltepunkt Berg
 constexpr double LoopMargin = 15.0;      // m Felskaverne über die Weichen hinaus
 constexpr double RopeHeight = 0.085;     // m über Schienenoberkante (auf den Seilrollen)
+constexpr double BergSheaveU = 17.6;     // Umlenkscheibe Berg: Seil verlässt hier das Gleis (build_world.py)
+constexpr double TalSheaveU = -17.3;     // Spannscheibe Tal (Seilgrube)
+constexpr double TrackStartU = -15.8;    // Gleisbeginn an der Seilgrube Tal (build_world.py TRACK_START_U)
+constexpr double MachineRoomU0 = 26.0;   // Maschinenraum Berg ab Kavernen-Stirnwand
 constexpr double PlatformEdge = 1.30;    // m von Gleismitte
 constexpr double FenceLine = 1.42;       // m von Gleismitte (Bahnsteigseite = Unreal -Y)
 constexpr double StepAboveRail = 1.28;   // m, mittlere Stufenhöhe über der Schienenlinie (= Abteilboden an den Türen)
@@ -85,11 +89,11 @@ double DoorCenter(int32 K, int32 Count, double CompartmentLength)
 	double C = -TrainHalf + (K + 0.5) * CompartmentLength;
 	if (K == 0)
 	{
-		C += 1.10;   // wie build_train.py door_center: Sperrensockel nicht vor der Fahrertür
+		C += 0.92;   // wie build_train.py door_center (zur Kanzel hin, Bahnsteigtreppe flach genug)
 	}
 	else if (K == Count - 1)
 	{
-		C -= 1.10;
+		C -= 0.92;
 	}
 	return C;
 }
@@ -137,10 +141,12 @@ AGERailwayActor::AGERailwayActor()
 	LoopPortalIsm = CreateIsm(TEXT("LoopPortal"), TEXT("/Game/Art/Meshes/SM_LoopPortal.SM_LoopPortal"));
 	TrackIsm = CreateIsm(TEXT("Track"), TEXT("/Game/Art/Meshes/SM_TrackSingle.SM_TrackSingle"));
 	StairIsm = CreateIsm(TEXT("Stairs"), TEXT("/Game/Art/Meshes/SM_StairRun.SM_StairRun"));
-	FlightIsm = CreateIsm(TEXT("PlatformFlights"), TEXT("/Game/Art/Meshes/SM_PlatformFlight.SM_PlatformFlight"));
 	GatePedestalIsm = CreateIsm(TEXT("GatePedestals"), TEXT("/Game/Art/Meshes/SM_GatePedestal.SM_GatePedestal"));
-	GateLedIsm.Add(CreateIsm(TEXT("GateLedTal"), TEXT("/Game/Art/Meshes/SM_GateLed.SM_GateLed"), false, false));
-	GateLedIsm.Add(CreateIsm(TEXT("GateLedBerg"), TEXT("/Game/Art/Meshes/SM_GateLed.SM_GateLed"), false, false));
+	// LED-Köpfe je Station und Bahnsteigseite (Index Station*2 + Seite, Seite 0 = rechts/Bahnsteigseite)
+	GateLedIsm.Add(CreateIsm(TEXT("GateLedTalR"), TEXT("/Game/Art/Meshes/SM_GateLed.SM_GateLed"), false, false));
+	GateLedIsm.Add(CreateIsm(TEXT("GateLedTalL"), TEXT("/Game/Art/Meshes/SM_GateLed.SM_GateLed"), false, false));
+	GateLedIsm.Add(CreateIsm(TEXT("GateLedBergR"), TEXT("/Game/Art/Meshes/SM_GateLed.SM_GateLed"), false, false));
+	GateLedIsm.Add(CreateIsm(TEXT("GateLedBergL"), TEXT("/Game/Art/Meshes/SM_GateLed.SM_GateLed"), false, false));
 	GateBoomIsm = CreateIsm(TEXT("GateBooms"), TEXT("/Game/Art/Meshes/SM_GateBoom.SM_GateBoom"));
 	GatePicketIsm = CreateIsm(TEXT("GatePickets"), TEXT("/Game/Art/Meshes/SM_GatePicket.SM_GatePicket"));
 	GateLowerIsm = CreateIsm(TEXT("GateLowerBars"), TEXT("/Game/Art/Meshes/SM_GatePicket.SM_GatePicket"));
@@ -157,8 +163,13 @@ AGERailwayActor::AGERailwayActor()
 
 	TalHall = CreateMeshComponent(TEXT("TalHall"), TEXT("/Game/Art/Meshes/SM_TalHall.SM_TalHall"));
 	MachineHall = CreateMeshComponent(TEXT("MachineHall"), TEXT("/Game/Art/Meshes/SM_MachineHall.SM_MachineHall"));
+	// Bahnsteige: [Station*2 + Seite] (Seite 0 = rechts/Bahnsteigseite, 1 = links), dahinter die Querungen Tal/Berg
 	Platforms.Add(CreateMeshComponent(TEXT("PlatformTal"), TEXT("/Game/Art/Meshes/SM_PlatformTal.SM_PlatformTal")));
+	Platforms.Add(CreateMeshComponent(TEXT("PlatformTalL"), TEXT("/Game/Art/Meshes/SM_PlatformTalL.SM_PlatformTalL")));
 	Platforms.Add(CreateMeshComponent(TEXT("PlatformBerg"), TEXT("/Game/Art/Meshes/SM_PlatformBerg.SM_PlatformBerg")));
+	Platforms.Add(CreateMeshComponent(TEXT("PlatformBergL"), TEXT("/Game/Art/Meshes/SM_PlatformBergL.SM_PlatformBergL")));
+	Platforms.Add(CreateMeshComponent(TEXT("CrossingTal"), TEXT("/Game/Art/Meshes/SM_CrossingTal.SM_CrossingTal")));
+	Platforms.Add(CreateMeshComponent(TEXT("CrossingBerg"), TEXT("/Game/Art/Meshes/SM_CrossingBerg.SM_CrossingBerg")));
 	for (int32 Station = 0; Station < 2; ++Station)
 	{
 		CabGateIsm.Add(CreateIsm(Station == 0 ? FName(TEXT("CabGatesTal")) : FName(TEXT("CabGatesBerg")),
@@ -166,6 +177,9 @@ AGERailwayActor::AGERailwayActor()
 	}
 	BergCavern = CreateMeshComponent(TEXT("BergCavern"), TEXT("/Game/Art/Meshes/SM_BergCavern.SM_BergCavern"));
 	BergExit = CreateMeshComponent(TEXT("BergExit"), TEXT("/Game/Art/Meshes/SM_BergExit.SM_BergExit"));
+	TrackEndTal = CreateMeshComponent(TEXT("TrackEndTal"), TEXT("/Game/Art/Meshes/SM_TrackEndTal.SM_TrackEndTal"));
+	TrackEndBerg = CreateMeshComponent(TEXT("TrackEndBerg"), TEXT("/Game/Art/Meshes/SM_TrackEndBerg.SM_TrackEndBerg"));
+	MachineRoomBerg = CreateMeshComponent(TEXT("MachineRoomBerg"), TEXT("/Game/Art/Meshes/SM_MachineRoomBerg.SM_MachineRoomBerg"));
 	for (int32 Train = 0; Train < 2; ++Train)
 	{
 		TrainBodies.Add(CreateMeshComponent(*FString::Printf(TEXT("TrainBody%d"), Train + 1),
@@ -477,7 +491,9 @@ void AGERailwayActor::BuildTrackAndTunnel()
 	double LoopMax = TNumericLimits<double>::Lowest();
 	int32 Index = 0;
 
-	for (double X0 = -30.0; X0 < L + 30.0; X0 += SegmentLength, ++Index)
+	// Gleis: 10-m-Module von der Seilgrube Tal bis kurz vor die Bergstation; das Reststück bis zum Prellbock steckt in
+	// SM_TrackEndBerg (build_world.py track_end_berg_u). Eigenes Raster, unabhängig von den Tunnelmodulen.
+	for (double X0 = TrackStartU; X0 + SegmentLength <= L + 16.05 + 1e-3; X0 += SegmentLength)
 	{
 		const double Xc = X0 + 0.5 * SegmentLength;
 		const bool bLoopTrack = LoopOffset(X0) > 0.01 || LoopOffset(X0 + SegmentLength) > 0.01;
@@ -492,6 +508,11 @@ void AGERailwayActor::BuildTrackAndTunnel()
 		{
 			AddModule(TrackIsm, Xc, 0.0, 0.0);
 		}
+	}
+	for (double X0 = -30.0; X0 < L + 30.0; X0 += SegmentLength, ++Index)
+	{
+		const double Xc = X0 + 0.5 * SegmentLength;
+		const bool bLoopTrack = LoopOffset(X0) > 0.01 || LoopOffset(X0 + SegmentLength) > 0.01;   // Wartungstreppen
 
 		if (X0 >= TalHallEnd - 0.01 && X0 < MachineHallEnd - 0.01)
 		{
@@ -639,7 +660,7 @@ FVector AGERailwayActor::TrainSlotLocal(int32 Slot) const
 	const int32 J = Slot % 4;
 	// Endabteile: Kommandostand belegt einen Teil -> enger zur Abteilmitte
 	const bool bEnd = K == 0 || K == P.Compartments - 1;
-	double Uc = -TrainHalf + (K + 0.5) * Cl + (K == 0 ? 1.10 : (K == P.Compartments - 1 ? -1.10 : 0.0));
+	double Uc = -TrainHalf + (K + 0.5) * Cl + (K == 0 ? 0.92 : (K == P.Compartments - 1 ? -0.92 : 0.0));
 	Uc += (J % 2 == 0 ? -1.0 : 1.0) * (bEnd ? 0.32 : 0.62);
 	const double Y = J < 2 ? 0.42 : -0.30;
 	return FVector(Uc * F.X, Y, FloorOf(K, Cl, SinA)) * CmPerM;
@@ -1122,6 +1143,27 @@ void AGERailwayActor::BuildStations()
 		}
 	}
 	BergCavern->SetWorldLocationAndRotation(TrackPoint(L, 0.0, 0.0), FRotator::ZeroRotator);
+	// Gleisenden (Prellböcke, Seilscheiben) und Maschinenraum hinter der Kavernen-Stirnwand (build_world.py)
+	TrackEndTal->SetWorldLocationAndRotation(TrackPoint(0.0, 0.0, 0.0), FRotator::ZeroRotator);
+	TrackEndBerg->SetWorldLocationAndRotation(TrackPoint(L, 0.0, 0.0), FRotator::ZeroRotator);
+	MachineRoomBerg->SetWorldLocationAndRotation(TrackPoint(L, 0.0, 0.0), FRotator::ZeroRotator);
+	{
+		const double SinA = P.HeightDiff / P.TrackLength;
+		const double CosA = FMath::Sqrt(1.0 - SinA * SinA);
+		const double Zf = ExitU * SinA + StepAboveRail;
+		const FVector O = TrackPoint(L, 0.0, 0.0);
+		for (const double Xr : {MachineRoomU0 + 3.0, MachineRoomU0 + 8.0, MachineRoomU0 + 13.0})
+		{
+			for (const double Yb : {-2.0, 4.0})
+			{
+				AddPointLight(nullptr, O + FVector(Xr * CosA, -Yb, Zf + 6.4) * CmPerM, 2400.0f, 12.0f,
+					FLinearColor(1.0f, 0.96f, 0.9f), Yb < 0.0, 40.0f);
+			}
+		}
+		// Grubenlicht (die Antriebstechnik steht unter Flur)
+		AddPointLight(nullptr, O + FVector((MachineRoomU0 + 6.0) * CosA, 0.0, Zf - 1.0) * CmPerM, 1500.0f, 8.0f,
+			FLinearColor(1.0f, 0.95f, 0.88f), true, 40.0f);
+	}
 	BuildTalEntrance();
 	// Ausgang: Stollen mit Licht, Tageslicht hinter den Milchglastüren
 	{
@@ -1172,37 +1214,45 @@ void AGERailwayActor::BuildStations()
 	for (int32 Station = 0; Station < 2; ++Station)
 	{
 		const double Us = Station == 0 ? 0.0 : L;
-		// Bahnsteigseite: eigene Treppe mit ebenen Podesten vor jeder Tür (build_world.py build_platform);
-		// Gegenseite: schmale gleichmäßige Treppe
-		if (Platforms.IsValidIndex(Station) && Platforms[Station])
+		// Bahnsteige auf beiden Seiten (build_world.py build_platform), Querung über dem Gleisende
+		for (int32 Side = 0; Side < 2; ++Side)
 		{
-			Platforms[Station]->SetWorldLocationAndRotation(TrackPoint(Us, -PlatformEdge, 0.0), FRotator::ZeroRotator);
-		}
-		for (const double M : {-25.0, -15.0, -5.0, 5.0, 15.0, 25.0, 31.0})
-		{
-			if (Station == 0 && M + 5.0 > TalHallEnd + 0.01)
+			const int32 Idx = Station * 2 + Side;
+			if (Platforms.IsValidIndex(Idx) && Platforms[Idx])
 			{
-				continue;
+				Platforms[Idx]->SetWorldLocationAndRotation(TrackPoint(Us, Side == 0 ? -PlatformEdge : PlatformEdge, 0.0),
+					FRotator::ZeroRotator);
 			}
-			AddModule(FlightIsm, Us + M, PlatformEdge, 0.0, FVector(1.0, -0.333, 1.0));
 		}
-		// Bahnsteigsperren (Schranke je Fahrgasttür) und feste Zaunfelder dazwischen
+		if (Platforms.IsValidIndex(4 + Station) && Platforms[4 + Station])
+		{
+			Platforms[4 + Station]->SetWorldLocationAndRotation(TrackPoint(Us, 0.0, 0.0), FRotator::ZeroRotator);
+		}
+		// Bahnsteigsperren (Schranke je Fahrgasttür) auf beiden Seiten; Zaunfelder sind Teil von SM_Platform*
 		TArray<TPair<double, double>> Gaps;
-		for (int32 K = 0; K < P.Compartments; ++K)
+		for (int32 Side = 0; Side < 2; ++Side)
 		{
-			const double C = Us + DoorCenter(K, P.Compartments, Cl);
-			const double Up = C - 0.62;
-			// Sockel steht auf dem Tür-Podest (Höhe = Abteilboden), nicht auf der mittleren Treppenlinie
-			const double PodZ = FloorOf(K, Cl, TrackForward().Z) - (Up - Us) * TrackForward().Z - 0.09;
-			AddModule(GatePedestalIsm, Up, -FenceLine, 0.0, FVector::OneVector, PodZ);
-			AddModule(GateLedIsm[Station], Up, -FenceLine, 0.0, FVector::OneVector, PodZ);
-			GateBoomIsm->AddInstance(FTransform(FRotator::ZeroRotator, GetActorLocation(), HiddenScale), true);
-			for (int32 I = 0; I < PicketsPerGate; ++I)
+			const double Lat = Side == 0 ? -FenceLine : FenceLine;
+			const FVector Mirror(1.0, Side == 0 ? 1.0 : -1.0, 1.0);
+			for (int32 K = 0; K < P.Compartments; ++K)
 			{
-				GatePicketIsm->AddInstance(FTransform(FRotator::ZeroRotator, GetActorLocation(), HiddenScale), true);
+				const double C = Us + DoorCenter(K, P.Compartments, Cl);
+				const double Up = C - 0.62;
+				// Sockel steht auf dem Tür-Podest (Höhe = Abteilboden)
+				const double PodZ = FloorOf(K, Cl, TrackForward().Z) - (Up - Us) * TrackForward().Z - 0.09;
+				AddModule(GatePedestalIsm, Up, Lat, 0.0, Mirror, PodZ);
+				AddModule(GateLedIsm[Station * 2 + Side], Up, Lat, 0.0, Mirror, PodZ);
+				GateBoomIsm->AddInstance(FTransform(FRotator::ZeroRotator, GetActorLocation(), HiddenScale), true);
+				for (int32 I = 0; I < PicketsPerGate; ++I)
+				{
+					GatePicketIsm->AddInstance(FTransform(FRotator::ZeroRotator, GetActorLocation(), HiddenScale), true);
+				}
+				GateLowerIsm->AddInstance(FTransform(FRotator::ZeroRotator, GetActorLocation(), HiddenScale), true);
+				if (Side == 0)
+				{
+					Gaps.Add(TPair<double, double>(C - 0.74, C + 0.72));
+				}
 			}
-			GateLowerIsm->AddInstance(FTransform(FRotator::ZeroRotator, GetActorLocation(), HiddenScale), true);
-			Gaps.Add(TPair<double, double>(C - 0.74, C + 0.72));
 		}
 		// Zugang zu den Fahrertüren (Kommandostand) an beiden Zugenden
 		Gaps.Add(TPair<double, double>(Us + TrainHalf - 2.15, Us + TrainHalf - 1.30));
@@ -1218,10 +1268,14 @@ void AGERailwayActor::BuildStations()
 				AddModule(CabGateIsm[Station], Us + Uc, -FenceLine, 0.0, FVector::OneVector, Zl - Uc * TrackForward().Z);
 			}
 		}
-		// LED-Köpfe der Sperren: eigene Materialinstanz je Station (rot geschlossen, grün offen)
-		UMaterialInstanceDynamic* Mid = UMaterialInstanceDynamic::Create(GateLedIsm[Station]->GetMaterial(0), this);
-		GateLedIsm[Station]->SetMaterial(0, Mid);
-		GateLedMid.Add(Mid);
+		// LED-Köpfe der Sperren: eigene Materialinstanz je Station und Seite (rot geschlossen, grün offen)
+		for (int32 Side = 0; Side < 2; ++Side)
+		{
+			UInstancedStaticMeshComponent* Led = GateLedIsm[Station * 2 + Side];
+			UMaterialInstanceDynamic* Mid = UMaterialInstanceDynamic::Create(Led->GetMaterial(0), this);
+			Led->SetMaterial(0, Mid);
+			GateLedMid.Add(Mid);
+		}
 	}
 
 	for (const double Lat : {1.6, -2.8, -5.8})
@@ -1268,7 +1322,7 @@ void AGERailwayActor::BuildTrains()
 		}
 	}
 	RopeSegments = FMath::CeilToInt((P.TrackLength + 2.0 * BergCavernStart) / SegmentLength);
-	for (int32 I = 0; I < 2 * RopeSegments; ++I)
+	for (int32 I = 0; I < 4 * RopeSegments; ++I)
 	{
 		RopeIsm->AddInstance(FTransform(FRotator::ZeroRotator, GetActorLocation(), HiddenScale), true);
 	}
@@ -1760,7 +1814,9 @@ void AGERailwayActor::BuildCrowd()
 			const int32 N = bEnd ? 1 : 2 + (Rng.FRand() < 0.4f ? 1 : 0);
 			for (const FVector2D& Pt : Scatter(N, U0, U1, -0.5, 0.5, 0.7))
 			{
-				Spawn(TrainBodies[Train], FVector(Pt.X * F.X, Pt.Y, Floor) * CmPerM, Rng.FRandRange(-180.0, 180.0), false);
+				// nicht an der Mittelstange (y = 0) stehen
+				const double Yp = FMath::Abs(Pt.Y) < 0.3 ? (Pt.Y < 0.0 ? -0.38 : 0.38) : Pt.Y;
+				Spawn(TrainBodies[Train], FVector(Pt.X * F.X, Yp, Floor) * CmPerM, Rng.FRandRange(-180.0, 180.0), false);
 			}
 		}
 	}
@@ -2175,30 +2231,37 @@ void AGERailwayActor::UpdateDynamic(float DeltaSeconds)
 	for (int32 Station = 0; Station < 2; ++Station)
 	{
 		const double Us = Station == 0 ? 0.0 : P.TrackLength;
-		const double Progress = Sim->GetStation(Station).DoorProgress;
-		const double Pitch = SlopeDeg + 62.0 * Progress;
-		const FVector BoomDir = FRotator(Pitch, 0.0, 0.0).Vector();
-		for (int32 K = 0; K < P.Compartments; ++K)
+		const gex::StationState& St = Sim->GetStation(Station);
+		for (int32 Side = 0; Side < 2; ++Side)
 		{
-			const double Up = Us + DoorCenter(K, P.Compartments, Cl) - 0.62;
-			const double PodZ = FloorOf(K, Cl, F.Z) - (Up - Us) * F.Z - 0.09;
-			const FVector Pivot = TrackPoint(Up, -FenceLine + 0.18, 0.0) + FVector(0.0, 0.0, (PodZ + 0.95) * CmPerM);
-			Booms.Add(FTransform(FRotator(Pitch, 0.0, 0.0), Pivot));
-			for (int32 I = 0; I < PicketsPerGate; ++I)
+			const bool bActive = (Side == 0) == (St.Side == gex::DoorSide::Rechts);
+			const double Progress = bActive ? St.DoorProgress : 0.0;
+			const double Pitch = SlopeDeg + 62.0 * Progress;
+			const FVector BoomDir = FRotator(Pitch, 0.0, 0.0).Vector();
+			const double Lat = Side == 0 ? -FenceLine + 0.18 : FenceLine - 0.18;
+			for (int32 K = 0; K < P.Compartments; ++K)
 			{
-				Pickets.Add(FTransform(FRotator::ZeroRotator, Pivot + BoomDir * (18.0 + I * 17.0)));
+				const double Up = Us + DoorCenter(K, P.Compartments, Cl) - 0.62;
+				const double PodZ = FloorOf(K, Cl, F.Z) - (Up - Us) * F.Z - 0.09;
+				const FVector Pivot = TrackPoint(Up, Lat, 0.0) + FVector(0.0, 0.0, (PodZ + 0.95) * CmPerM);
+				Booms.Add(FTransform(FRotator(Pitch, 0.0, 0.0), Pivot));
+				for (int32 I = 0; I < PicketsPerGate; ++I)
+				{
+					Pickets.Add(FTransform(FRotator::ZeroRotator, Pivot + BoomDir * (18.0 + I * 17.0)));
+				}
+				// Untere Stange (Parallelogramm): hält die Lamellen unten, Drehpunkt 80 cm unter dem Schrankenbaum
+				const double Len = 18.0 + (PicketsPerGate - 1) * 17.0 + 4.0;
+				Lower.Add(FTransform(FRotationMatrix::MakeFromZ(-BoomDir).Rotator(), Pivot + FVector(0.0, 0.0, -80.0),
+					FVector(1.6, 1.6, Len / 80.0)));
 			}
-			// Untere Stange (Parallelogramm): hält die Lamellen unten, Drehpunkt 80 cm unter dem Schrankenbaum
-			const double Len = 18.0 + (PicketsPerGate - 1) * 17.0 + 4.0;
-			Lower.Add(FTransform(FRotationMatrix::MakeFromZ(-BoomDir).Rotator(), Pivot + FVector(0.0, 0.0, -80.0),
-				FVector(1.6, 1.6, Len / 80.0)));
-		}
-		if (GateLedMid.IsValidIndex(Station))
-		{
-			const bool bOpen = Progress > 0.05;
-			const FLinearColor Col = bOpen ? FLinearColor(0.1f, 1.0f, 0.35f) : FLinearColor(1.0f, 0.06f, 0.04f);
-			GateLedMid[Station]->SetVectorParameterValue(TEXT("Color"), Col);
-			GateLedMid[Station]->SetVectorParameterValue(TEXT("EmissiveColor"), Col);
+			const int32 MidIdx = Station * 2 + Side;
+			if (GateLedMid.IsValidIndex(MidIdx))
+			{
+				const bool bOpen = Progress > 0.05;
+				const FLinearColor Col = bOpen ? FLinearColor(0.1f, 1.0f, 0.35f) : FLinearColor(1.0f, 0.06f, 0.04f);
+				GateLedMid[MidIdx]->SetVectorParameterValue(TEXT("Color"), Col);
+				GateLedMid[MidIdx]->SetVectorParameterValue(TEXT("EmissiveColor"), Col);
+			}
 		}
 	}
 	GateBoomIsm->BatchUpdateInstancesTransforms(0, Booms, true, true, true);
@@ -2210,11 +2273,14 @@ void AGERailwayActor::UpdateDynamic(float DeltaSeconds)
 
 	// Seile
 	TArray<FTransform> Rope;
-	Rope.Reserve(2 * RopeSegments);
-	const double RopeEnd = P.TrackLength + BergCavernStart - 12.0;
-	for (int32 Train = 0; Train < 2; ++Train)
+	Rope.Reserve(4 * RopeSegments);
+	// Oberes Seil: Zugende bergseitig bis zur Umlenkscheibe Berg; unteres Seil: Spannscheibe Tal bis Zugende talseitig
+	for (int32 Strand = 0; Strand < 4; ++Strand)
 	{
-		const double RopeStart = Sim->GetTrainPosition(Train) + TrainHalf + 0.5;
+		const int32 Train = Strand % 2;
+		const bool bUpper = Strand < 2;
+		const double RopeStart = bUpper ? Sim->GetTrainPosition(Train) + TrainHalf + 0.5 : TalSheaveU;
+		const double RopeEnd = bUpper ? P.TrackLength + BergSheaveU : Sim->GetTrainPosition(Train) - TrainHalf - 0.5;
 		const double Shift = Train == 0 ? -0.05 : 0.05;
 		for (int32 J = 0; J < RopeSegments; ++J)
 		{
@@ -2588,6 +2654,17 @@ bool AGERailwayActor::GetTourShot(int32 Index, FString& OutName, FTransform& Out
 	case 47: OutName = TEXT("zaun_podest_unten"); OutView = At(TrackPoint(-8.5, -4.6, StepAboveRail + 1.4), TrackForward().Rotation().Yaw + 200.0, -16.0); return true;
 	case 48: OutName = TEXT("berg_unteres_bahnsteigende"); OutView = At(TrackPoint(L - 24.0, -5.0, StepAboveRail + 1.8), TrackForward().Rotation().Yaw + 180.0, -18.0); return true;
 	case 49: OutName = TEXT("gegenseite_zaun"); OutView = At(TrackPoint(0.0, 3.6, StepAboveRail + 1.8), TrackForward().Rotation().Yaw - 60.0, -18.0); return true;
+	case 53: OutName = TEXT("tal_seilgrube"); OutView = At(TrackPoint(-21.0, 0.0, 2.1), TrackForward().Rotation().Yaw, -32.0); return true;
+	case 54: OutName = TEXT("berg_umlenkscheibe"); OutView = At(TrackPoint(L + 20.0, -0.6, 1.9), TrackForward().Rotation().Yaw + 180.0, -28.0); return true;
+	case 55:
+	{
+		const FTransform W = GetWalkStart(4);
+		OutName = TEXT("maschinenraum");
+		OutView = FTransform(FRotator(-28.0, 25.0, 0.0), W.GetLocation() + FVector(0.0, 0.0, 70.0));
+		return true;
+	}
+	case 56: OutName = TEXT("tal_bahnsteig_links"); OutView = At(TrackPoint(-9.0, 4.4, 3.6), TrackForward().Rotation().Yaw + 15.0, -14.0); return true;
+	case 57: OutName = TEXT("berg_querung_oben"); OutView = At(TrackPoint(L + 10.0, -4.5, 3.4), TrackForward().Rotation().Yaw + 20.0, -6.0); return true;
 	case 52:
 	{
 		// Prüfaufbau -GECrowdTest im Warteraum
@@ -2818,6 +2895,15 @@ FTransform AGERailwayActor::GetWalkStart(int32 Station) const
 		const double Zb = GERailway::TalHallU0 * TrackForward().Z + GERailway::StepAboveRail;
 		const FVector Pos = TrackPoint(0.0, 0.0, 0.0) + FVector(X0 - GERailway::TalEntrD - 9.0, -6.2, Zb - 0.15 + 0.95) * GERailway::CmPerM;
 		return FTransform(FRotator(0.0, 0.0, 0.0), Pos);
+	}
+	if (Station == 4)
+	{
+		// Maschinenraum Berg (hinter der Kavernen-Stirnwand), Blick auf die Maschinengrube
+		const double SinA = P.HeightDiff / P.TrackLength;
+		const double CosA = FMath::Sqrt(1.0 - SinA * SinA);
+		const FVector Pos = TrackPoint(P.TrackLength, 0.0, 0.0) +
+			FVector((GERailway::MachineRoomU0 + 1.2) * CosA, -5.6, GERailway::ExitU * SinA + GERailway::StepAboveRail + 1.0) * GERailway::CmPerM;
+		return FTransform(FRotator(0.0, 30.0, 0.0), Pos);
 	}
 	if (Station == 2)
 	{

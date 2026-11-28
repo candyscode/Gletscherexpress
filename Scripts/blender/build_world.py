@@ -242,61 +242,119 @@ def train_floor(k):
     return (-TRAIN_HALF + (k + 1) * TRAIN_CL) * SA + TRAIN_FLOOR_OFF
 
 
+DOOR_END_OFF = 0.92          # Endtüren zur Kanzel hin versetzt (build_train.py door_center, GERailwayActor DoorCenter)
+
+
 def train_door(k):
     c = -TRAIN_HALF + (k + 0.5) * TRAIN_CL
-    return c + 1.10 if k == 0 else (c - 1.10 if k == TRAIN_N - 1 else c)
+    return c + DOOR_END_OFF if k == 0 else (c - DOOR_END_OFF if k == TRAIN_N - 1 else c)
 
 
 def platform_landings():
-    """Podeste (u0, u1, Höhe) vor den Türen; unten Fahrertür + Tür 1, oben Tür 8 + Fahrertür gemeinsam."""
-    out = [(-13.40, -10.95, train_floor(0))]
+    """Ebene Podeste (u0, u1, Höhe) vor den Türen über die ganze Bahnsteigbreite; Endabteil und Fahrertür teilen
+    sich ein Podest. Höhe = Türschwelle (Abteilboden)."""
+    lo = train_door(0) + 0.45 + 0.07
+    hi = train_door(TRAIN_N - 1) - 0.45 - 0.07
+    out = [(-13.30, lo, train_floor(0))]
     for k in range(1, TRAIN_N - 1):
         c = train_door(k)
-        out.append((c - 0.75, c + 0.75, train_floor(k)))
-    out.append((10.95, 13.40, train_floor(TRAIN_N - 1)))
+        out.append((c - 0.54, c + 0.54, train_floor(k)))
+    out.append((hi, 13.30, train_floor(TRAIN_N - 1)))
     return out
 
 
-def platform_profile(u_start, u_end):
-    """Stufen der Gehtreppe und Kantenstreifen mit Podesten (x waagrecht, z Oberkante) im Stationssystem."""
-    going_u = SEG / 17
-    n = int(round((u_end - u_start) / going_u))
-    steps = []
-    for i in range(n):
-        ua = u_start + i * going_u
-        steps.append((ua * CA, (ua + going_u) * CA, (ua + going_u / 2) * SA + STEP_ABOVE_RAIL))
-    strip = list(steps)
-    for (la, lb, zl) in platform_landings():
-        xa, xb = la * CA, lb * CA
-        if xb < steps[0][0] or xa > steps[-1][1]:
+def best_flight(length, dz):
+    """Stufenzahl (Steigungen) für einen Lauf zwischen zwei ebenen Flächen: Steigung <= 0,19 m, Auftritt >= 0,28 m,
+    Schrittmaß 2s + a möglichst nahe 0,63 m. Rückgabe (n, Steigung, Auftritt)."""
+    best = None
+    for n in range(1, 60):
+        r = abs(dz) / n
+        g = length / (n - 1) if n > 1 else 9.9
+        if r > 0.19 or g < 0.28:
             continue
-        new = []
-        for (sa_, sb_, z) in strip:
-            if sb_ <= xa or sa_ >= xb:
-                new.append((sa_, sb_, z))
-                continue
-            if sa_ < xa:
-                new.append((sa_, xa, z))
-            if sb_ > xb:
-                new.append((xb, sb_, z))
-        new.append((xa, xb, zl))
-        strip = sorted(new)
-    final = [list(seg) for seg in strip]
-    for i in range(len(final) - 1):
-        a_, c_ = final[i], final[i + 1]
-        dz = c_[2] - a_[2]
-        if abs(dz) > 0.22:
-            if (a_[1] - a_[0]) > (c_[1] - c_[0]):
-                cut = min(0.38, (a_[1] - a_[0]) * 0.5)
-                mid = [a_[1] - cut, a_[1], a_[2] + dz / 2]
-                a_[1] -= cut
-            else:
-                cut = min(0.38, (c_[1] - c_[0]) * 0.5)
-                mid = [c_[0], c_[0] + cut, a_[2] + dz / 2]
-                c_[0] += cut
-            final.append(mid)
-    final.sort()
-    return steps, [tuple(f) for f in final]
+        score = abs(2 * r + g - 0.63)
+        if best is None or score < best[0]:
+            best = (score, n, r, g)
+    if best is None:                       # zu steil: so flach wie möglich
+        n = max(1, int(length / 0.28) + 1)
+        return n, abs(dz) / n, length / max(1, n - 1)
+    return best[1], best[2], best[3]
+
+
+def platform_profile(u_start, u_end, z_bottom=None, z_top=None):
+    """Bahnsteigprofil als Liste (xa, xb, z) ebener Flächen (Podeste und Auftritte) über die ganze Breite.
+    z_bottom/z_top: Anschlusshöhe am unteren/oberen Ende (eigenes Podest bis zum Ende); None = Treppe läuft mit
+    Regelstufen (0,165/0,32 m) bis zum Ende weiter."""
+    lands = [(la * CA, lb * CA, z) for (la, lb, z) in platform_landings()]
+    x_s, x_e = u_start * CA, u_end * CA
+    segs = []
+
+    def run_between(xa, za, xb, zb):
+        n, r, g = best_flight(xb - xa, zb - za)
+        sgn = 1 if zb > za else -1
+        for i in range(1, n):                       # n Steigungen -> n-1 Auftritte zwischen den Flächen
+            segs.append((xa + (i - 1) * g, xa + i * g, za + sgn * i * r))
+
+    # unteres Ende
+    x0, z0 = lands[0][0], lands[0][2]
+    if z_bottom is not None:
+        n = max(1, int(round((z0 - z_bottom) / 0.165)))
+        r = (z0 - z_bottom) / n
+        xb = x0 - (n - 1) * 0.32
+        segs.append((x_s, xb, z_bottom))
+        for i in range(1, n):
+            segs.append((xb + (i - 1) * 0.32, xb + i * 0.32, z_bottom + i * r))
+    else:
+        x, z = x0, z0
+        while x - 0.32 > x_s + 1e-6:
+            z -= 0.165
+            segs.append((max(x_s, x - 0.32), x, z))
+            x -= 0.32
+        if x > x_s + 0.01:
+            segs.append((x_s, x, z - 0.165))
+    # Podeste und Läufe dazwischen
+    for i, (la, lb, z) in enumerate(lands):
+        segs.append((la, lb, z))
+        if i + 1 < len(lands):
+            run_between(lb, z, lands[i + 1][0], lands[i + 1][2])
+    # oberes Ende
+    x1, z1 = lands[-1][1], lands[-1][2]
+    if z_top is not None:
+        n = max(1, int(round((z_top - z1) / 0.165)))
+        r = (z_top - z1) / n
+        for i in range(1, n):
+            segs.append((x1 + (i - 1) * 0.32, x1 + i * 0.32, z1 + i * r))
+        segs.append((x1 + (n - 1) * 0.32, x_e, z_top))
+    else:
+        x, z = x1, z1
+        while x + 0.32 < x_e - 1e-6:
+            z += 0.165
+            segs.append((x, min(x_e, x + 0.32), z))
+            x += 0.32
+        if x < x_e - 0.01:
+            segs.append((x, x_e, z + 0.165))
+    segs.sort()
+    return segs
+
+
+def level_areas(segs):
+    """Flächen, die länger als ein Auftritt sind (Podeste, Endpodeste) - Stützpunkte der Handlauflinie."""
+    return [sg for sg in segs if sg[1] - sg[0] > 0.6]
+
+
+def handrail_ref(segs):
+    """Bezugslinie für Geländer/Handläufe: auf Podesten waagrecht, auf Läufen linear zwischen den Podestkanten."""
+    lv = level_areas(segs)
+
+    def ref(x):
+        for (xa, xb, z) in lv:
+            if xa - 1e-6 <= x <= xb + 1e-6:
+                return z
+        for (a0, a1, za), (b0, b1, zb) in zip(lv, lv[1:]):
+            if a1 < x < b0:
+                return za + (zb - za) * (x - a1) / (b0 - a1)
+        return seg_z(segs, x)
+    return ref, [x for (xa, xb, _) in lv for x in (xa, xb)]
 
 
 def seg_z(segs, x):
@@ -342,75 +400,361 @@ def platform_gaps():
     return sorted(gaps)
 
 
-def build_platform(name, u_start, u_end, end_rail=False):
-    """Bahnsteigtreppe einer Station (Ursprung Haltepunkt, y = 0 an der Bahnsteigkante, Breite FLIGHT_W).
-    Gehtreppe mit gleichmäßigen Stufen (Auftritt 0,56 m, Steigung 0,17 m - gut mit Skischuhen); an der Kante ein
-    1,3 m tiefer Streifen mit ebenen Podesten genau auf Höhe der Tür- bzw. Fahrstandsböden; wo der Sprung zur
-    nächsten Stufe zu hoch wäre, eine Zwischenstufe. Dazu die Geländer an der Bahnsteigkante (Lücken für Sperren und
-    Fahrertür-Felder) und auf der Gegenseite, gebaut nach der tatsächlichen Bodenhöhe."""
+def build_platform(name, u_start, u_end, width, side=1, z_bottom=None, z_top=None, end_rail=False,
+                   cab_gaps=True, wall=True, edge_u0=None, edge_u1=None):
+    """Bahnsteig einer Station und Seite (Ursprung Haltepunkt, y = 0 an der Bahnsteigkante, Breite width; side = +1
+    Bahnsteigseite (Blender +Y), -1 Gegenseite). Profil über die ganze Breite: Tür-Podeste auf Schwellenhöhe,
+    dazwischen gleichmäßige Läufe (platform_profile). Geländer nur an der Gleiskante (Lücken für Sperren und
+    Fahrertür-Felder), außen Handlauf an der Wand bzw. Geländer zur Kaverne; keine Geländer in der Mitte."""
     b = gx.Builder(name)
-    steps, final = platform_profile(u_start, u_end)
+    segs = platform_profile(u_start, u_end, z_bottom, z_top)
+    Y = lambda y: side * y                                            # noqa: E731
+    lands = [(la * CA, lb * CA) for (la, lb, _) in platform_landings()]
 
-    def put(seg, y0, y1, mark):
-        xa, xb, z = seg
-        b.box(((xa + xb) / 2, (y0 + y1) / 2, z - 1.6), (xb - xa + 0.002, y1 - y0, 3.2), "MI_ConcreteSteps")
-        if mark:
-            b.box((xa + 0.05, min(y1, 0.4) / 2, z + 0.004), (0.10, min(y1, 0.4), 0.012), "MI_YellowMark")
+    def on_landing(x):
+        return any(xa - 1e-6 <= x <= xb + 1e-6 for (xa, xb) in lands)
 
-    for seg in steps:
-        put(seg, STRIP, FLIGHT_W, False)
-    prev_z = None
-    for seg in final:
-        put(seg, 0.0, STRIP, prev_z is None or seg[2] > prev_z + 0.01)
-        prev_z = seg[2]
-    for (la, lb, zl) in platform_landings():
-        if lb * CA < steps[0][0] or la * CA > steps[-1][1]:
-            continue
-        b.box(((la + lb) / 2 * CA, 0.06, zl + 0.004), ((lb - la) * CA, 0.12, 0.012), "MI_YellowMark")
+    prev = None
+    for (xa, xb, z) in segs:
+        b.box(((xa + xb) / 2, Y(width / 2), z - 1.6), (xb - xa + 0.002, width, 3.2), "MI_ConcreteSteps")
+        if prev is not None and abs(z - prev) > 0.01:
+            up = z > prev
+            xn = xa if up else xa                                    # Vorderkante liegt an der unteren Fläche
+            if up:
+                # Stufenkante (Nase) der höheren Fläche: gelbe Markierung an der Gleiskante und an der Außenkante
+                for (ya, yb) in ((0.0, 0.45), (width - 0.45, width)):
+                    b.box((xn + 0.04, Y((ya + yb) / 2), z + 0.004), (0.08, yb - ya, 0.012), "MI_YellowMark")
+            else:
+                for (ya, yb) in ((0.0, 0.45), (width - 0.45, width)):
+                    b.box((xa - 0.04, Y((ya + yb) / 2), prev + 0.004), (0.08, yb - ya, 0.012), "MI_YellowMark")
+        prev = z
+    # gelbe Sicherheitslinie an der Bahnsteigkante (Podeste und Stufen)
+    for (xa, xb, z) in segs:
+        b.box(((xa + xb) / 2, Y(0.06), z + 0.004), (xb - xa, 0.12, 0.012), "MI_YellowMark")
 
-    x_s, x_e = steps[0][0], steps[-1][1]
-    line = lambda x: x / CA * SA + STEP_ABOVE_RAIL                   # noqa: E731 (Stufenlinie Mitte Auftritt)
-
-    def ref_edge(x):
-        for (la, lb, zl) in platform_landings():
-            if la * CA - 1e-6 <= x <= lb * CA + 1e-6:
-                return zl
-        return line(x)
-    # Bahnsteigkante: Läufe zwischen den Lücken, Stützpunkte an den Podestenden
-    breaks = [x for (la, lb, _) in platform_landings() for x in (la * CA, lb * CA)]
-    runs, cur = [], x_s + 0.05
-    for (ga, gb) in platform_gaps():
+    ref, breaks = handrail_ref(segs)
+    floor = lambda x: seg_z(segs, x)                                 # noqa: E731
+    x_s, x_e = segs[0][0], segs[-1][1]
+    # Gleiskante: Läufe zwischen den Lücken (Sperren vor jeder Fahrgasttür, Fahrertür-Felder nur Bahnsteigseite)
+    gaps = [(train_door(k) - 0.74, train_door(k) + 0.72) for k in range(TRAIN_N)]
+    if cab_gaps:
+        gaps += [(TRAIN_HALF - 2.15, TRAIN_HALF - 1.30), (-TRAIN_HALF + 1.30, -TRAIN_HALF + 2.15)]
+    # Kantengeländer endet an der Querung über dem Gleisende (edge_u0/edge_u1), dort ist die Kante offen
+    ex0 = x_s + 0.05 if edge_u0 is None else edge_u0 * CA + 0.03
+    ex1 = x_e - 0.05 if edge_u1 is None else edge_u1 * CA - 0.03
+    runs, cur = [], ex0
+    for (ga, gb) in sorted(gaps):
         xa, xb = ga * CA, gb * CA
-        if xb < x_s or xa > x_e:
+        if xb < ex0 or xa > ex1:
             continue
         runs.append((cur, xa, breaks))
         cur = xb
-    runs.append((cur, x_e - 0.05, breaks))
+    runs.append((cur, ex1, breaks))
     yf = FENCE_LINE - PLATFORM_EDGE
-    railing(b, yf, runs, lambda x: seg_z(final, x), ref_edge)
-    # Gegenseite (schmale Treppe, gleiche Stufenlinie), Zaun an der Gleiskante
-    railing(b, -(FENCE_LINE + PLATFORM_EDGE), [(x_s + 0.05, x_e - 0.05, [])], lambda x: seg_z(steps, x), line)
-    # Handlauf in Bahnsteigmitte mit Endpfosten und Bögen
-    ya = 3.6
-    xa, xb = x_s + 0.4, x_e - 0.4
-    za, zb = line(xa) + 1.0, line(xb) + 1.0
-    b.cylinder((xa, ya, za), (xb, ya, zb), 0.025, "MI_Stainless", segs=10, caps=False)
-    n_post = max(2, int((xb - xa) / 2.2))
-    for i in range(n_post + 1):
-        x = xa + (xb - xa) * i / n_post
-        b.cylinder((x, ya, seg_z(steps, x) - 0.02), (x, ya, line(x) + 1.0), 0.022, "MI_Stainless", segs=8)
+    railing(b, Y(yf), runs, floor, ref)
+    if wall:
+        # Wandhandlauf: Rohr auf Konsolen an der Hallenwand, folgt der Bezugslinie
+        yw = Y(width - 0.07)
+        xs = [x_s + 0.3 + i * 1.5 for i in range(int((x_e - x_s - 0.6) / 1.5) + 1)]
+        for xa, xb in zip(xs, xs[1:]):
+            b.cylinder((xa, yw, ref(xa) + 0.9), (xb, yw, ref(xb) + 0.9), 0.022, "MI_Stainless", segs=10, caps=False)
+        for x in xs:
+            b.cylinder((x, yw, ref(x) + 0.9), (x, Y(width), ref(x) + 0.9), 0.012, "MI_Stainless", segs=8)
+            b.box((x, Y(width - 0.005), ref(x) + 0.9), (0.06, 0.01, 0.08), "MI_Stainless")
+    else:
+        railing(b, Y(width - 0.05), [(x_s + 0.05, x_e - 0.05, breaks)], floor, ref)
     if end_rail:
-        # offenes unteres Ende (Bergstation): Quergeländer über die ganze Treppenbreite
+        # geschlossenes unteres Ende (Bergstation): Quergeländer über die ganze Breite
         x0 = x_s + 0.05
-        zf = seg_z(steps, x0)
-        for yy in (yf, FLIGHT_W - 0.05):
-            b.cylinder((x0, yy, zf - 0.02), (x0, yy, zf + 1.05), 0.024, "MI_Stainless", segs=10)
+        zf = floor(x0)
+        for yy in (yf, width - 0.05):
+            b.cylinder((x0, Y(yy), zf - 0.02), (x0, Y(yy), zf + 1.05), 0.024, "MI_Stainless", segs=10)
         for dz in (1.05, 0.55, 0.12):
-            b.cylinder((x0, yf, zf + dz), (x0, FLIGHT_W - 0.05, zf + dz), 0.02, "MI_Stainless", segs=8, caps=False)
+            b.cylinder((x0, Y(yf), zf + dz), (x0, Y(width - 0.05), zf + dz), 0.02, "MI_Stainless", segs=8, caps=False)
         yy = yf + 0.125
-        while yy < FLIGHT_W - 0.05:
-            b.cylinder((x0, yy, zf + 0.12), (x0, yy, zf + 1.05), 0.008, "MI_Stainless", segs=6, caps=False)
+        while yy < width - 0.05:
+            b.cylinder((x0, Y(yy), zf + 0.12), (x0, Y(yy), zf + 1.05), 0.008, "MI_Stainless", segs=6, caps=False)
             yy += 0.125
+    return b.finish()
+
+
+def tal_cross_u():
+    segs = platform_profile(TAL_U0, TAL_U1, TAL_Z0, MH_U0 * SA + STEP_ABOVE_RAIL)
+    return segs[0][1] / CA
+
+
+def sheave_xz(b, c, r, y0, y1, mat="MI_GalvSteel", spokes=6, n=40, groove_mat="MI_RopeSteel"):
+    """Seilscheibe in der lotrechten Ebene durch das Gleis (Achse entlang Y): Kranz mit zwei Rillen, Speichen, Nabe.
+    c = Mittelpunkt (Welt, Stationssystem)."""
+    cx, cz = c[0], c[2]
+    rin = r - 0.12
+
+    def pt(a, rr, y):
+        return Vector((cx + rr * math.cos(a), y, cz + rr * math.sin(a)))
+    for i in range(n):
+        a0, a1 = 2 * math.pi * i / n, 2 * math.pi * (i + 1) / n
+        b.face([pt(a0, r, y0), pt(a1, r, y0), pt(a1, r, y1), pt(a0, r, y1)], mat)            # Lauffläche
+        b.face([pt(a0, rin, y1), pt(a1, rin, y1), pt(a1, rin, y0), pt(a0, rin, y0)], mat)    # Innenseite Kranz
+        for y, rev in ((y0, True), (y1, False)):
+            q = [pt(a0, rin, y), pt(a1, rin, y), pt(a1, r + 0.04, y), pt(a0, r + 0.04, y)]  # Bordscheiben
+            b.face(list(reversed(q)) if rev else q, mat)
+    for yg in (y0 + (y1 - y0) * 0.3, y0 + (y1 - y0) * 0.7):                                   # Seil in den Rillen
+        for i in range(n):
+            a0, a1 = 2 * math.pi * i / n, 2 * math.pi * (i + 1) / n
+            b.cylinder(pt(a0, r + 0.005, yg), pt(a1, r + 0.005, yg), 0.024, groove_mat, segs=6, caps=False)
+    for k in range(spokes):
+        a = 2 * math.pi * k / spokes + 0.3
+        b.cylinder(pt(a, 0.16, (y0 + y1) / 2), pt(a, rin, (y0 + y1) / 2), 0.05, mat, segs=8)
+    b.cylinder((cx, y0 - 0.05, cz), (cx, y1 + 0.05, cz), 0.2, mat, segs=20)                  # Nabe
+    b.cylinder((cx, y0 - 0.35, cz), (cx, y1 + 0.35, cz), 0.09, "MI_Chrome", segs=16)          # Achse
+
+
+def rope_line(b, p0, p1):
+    b.cylinder(p0, p1, 0.026, "MI_RopeSteel", segs=8, caps=False)
+
+
+def buffer_stop(b, u_face, sgn):
+    """Prellbock: zwei hydraulische Puffer auf Betonsockeln links/rechts der Seilgasse (Mitte frei für das Seil),
+    gelb-schwarze Warnmarkierung. sgn = Richtung vom Zug weg (+1 Berg, -1 Tal)."""
+    for ys in (-1, 1):
+        ya, yb = ys * 0.22, ys * 0.95
+        y0, y1 = min(ya, yb), max(ya, yb)
+        b.track_box(u_face + sgn * 0.45, u_face + sgn * 1.05, y0, y1, -0.45, 0.55, "MI_Concrete")
+        for i in range(5):                                                       # Warnstreifen auf der Stirnfläche
+            yy0 = y0 + (y1 - y0) * i / 5
+            b.track_box(u_face + sgn * 0.445, u_face + sgn * 0.45, yy0, yy0 + (y1 - y0) / 10, 0.05, 0.50,
+                        "MI_YellowMark")
+        yc = ys * 0.58
+        p_end = T(u_face, yc, 0.30)
+        p_mid = T(u_face + sgn * 0.25, yc, 0.30)
+        p_base = T(u_face + sgn * 0.45, yc, 0.30)
+        b.cylinder(p_base, p_mid, 0.11, "MI_GalvSteel", segs=18)                 # Zylinder
+        b.cylinder(p_mid, p_end, 0.07, "MI_Chrome", segs=16)                     # Kolben
+        b.cylinder(p_end, T(u_face - sgn * 0.03, yc, 0.30), 0.17, "MI_KnobBlack", segs=20)   # Pufferteller
+
+
+def build_track_end_tal():
+    """Gleisende Tal: Prellbock, offene Seilgrube mit Spannscheibe auf Spannwagen (Hydraulikzylinder) und
+    Spanngewicht im Schacht. Stationssystem (Ursprung Haltepunkt Tal)."""
+    b = gx.Builder("SM_TrackEndTal")
+    buffer_stop(b, -15.0, -1)
+    u_a, u_b = -15.8, tal_cross_u()
+    b.track_box(u_b, u_a, -1.25, 1.25, -3.3, -3.1, "MI_Concrete")                               # Grubensohle
+    for (ya, yb) in ((-1.45, -1.25), (1.25, 1.45)):
+        b.track_box(u_b, u_a, ya, yb, -3.3, -0.4, "MI_Concrete")                                # Seitenwände
+    b.track_box(u_a, u_a + 0.2, -1.25, 1.25, -3.3, -0.65, "MI_Concrete")                       # Stirnwand bergseitig
+    # Spannscheibe auf Spannwagen (Wagen läuft auf zwei Schienen in der Grube, Zylinder zieht talwärts)
+    c = T(TAL_SHEAVE_U, 0.0, ROPE_H - TAL_SHEAVE_R)
+    sheave_xz(b, c, TAL_SHEAVE_R, -0.16, 0.16)
+    for ys in (-0.42, 0.42):
+        b.track_box(TAL_SHEAVE_U - 0.5, TAL_SHEAVE_U + 0.5, ys - 0.03, ys + 0.03, -2.4, -0.7, "MI_RedPaint")  # Wagenwangen
+        b.track_box(TAL_SHEAVE_U - 0.9, u_a, ys - 0.04, ys + 0.04, -3.1, -3.0, "MI_RustySteel")             # Laufschienen
+    b.track_box(TAL_SHEAVE_U - 0.5, TAL_SHEAVE_U + 0.5, -0.45, 0.45, -2.55, -2.4, "MI_RedPaint")
+    p_cyl0 = T(TAL_SHEAVE_U - 0.55, 0.0, -2.1)
+    p_cyl1 = T(u_b + 0.15, 0.0, -2.1)
+    b.cylinder(p_cyl0, p_cyl0.lerp(p_cyl1, 0.55), 0.06, "MI_Chrome", segs=14)                  # Kolbenstange
+    b.cylinder(p_cyl0.lerp(p_cyl1, 0.5), p_cyl1, 0.14, "MI_RedPaint", segs=18)                 # Hydraulikzylinder
+    # Seil: über den Scheibenscheitel nach hinten, senkrecht hinab zum Spanngewicht
+    for yy in (-0.06, 0.06):
+        top = T(TAL_SHEAVE_U, yy, ROPE_H)
+        rope_line(b, T(-15.0, yy, ROPE_H), top)
+        prev = top
+        for i in range(1, 9):
+            a = math.pi / 2 + (math.pi / 2) * i / 8
+            q = Vector((c.x + TAL_SHEAVE_R * math.cos(a), yy, c.z + TAL_SHEAVE_R * math.sin(a)))
+            rope_line(b, prev, q)
+            prev = q
+        rope_line(b, prev, Vector((prev.x, yy, prev.z - 2.6)))
+    w = Vector((c.x - TAL_SHEAVE_R, 0.0, c.z - 3.6))
+    b.box((w.x, 0.0, w.z), (0.9, 0.9, 1.2), "MI_Concrete")                                       # Spanngewicht
+    b.box((w.x, 0.0, w.z + 0.65), (0.3, 0.3, 0.1), "MI_GalvSteel")
+    return b.finish()
+
+
+TRACK_START_U = -15.8           # Gleis beginnt an der Seilgrube Tal (GERailwayActor TrackStartU)
+
+
+def track_end_berg_u():
+    """Ende der 10-m-Gleismodule unterhalb der Bergstation (Rest bis zum Prellbock im Gleisende-Modell)."""
+    n = int((3786.0 + 16.05 - TRACK_START_U) // SEG)
+    return TRACK_START_U + n * SEG - 3786.0
+
+
+def add_track_piece(b, u0, u1):
+    """Gleisstück wie SM_TrackSingle (Schienen, Längsträger, Querträger, Gitterrost) im Stationssystem."""
+    for yr in (-0.6, 0.6):
+        b.track_box(u0, u1, yr - 0.036, yr + 0.036, -0.045, 0.0, "MI_GalvSteel")
+        b.track_box(u0, u1, yr - 0.009, yr + 0.009, -0.13, -0.045, "MI_RustySteel")
+        b.track_box(u0, u1, yr - 0.07, yr + 0.07, -0.145, -0.13, "MI_RustySteel")
+        b.track_box(u0, u1, yr - 0.13, yr + 0.13, -0.40, -0.145, "MI_RustySteel")
+    u = u0 + 0.625
+    while u < u1:
+        b.track_box(u - 0.06, u + 0.06, -0.78, 0.78, -0.46, -0.36, "MI_RustySteel")
+        u += 1.25
+    b.track_box(u0, u1, -0.47, 0.47, -0.35, -0.32, "MI_Grating")
+
+
+def build_track_end_berg():
+    """Gleisende Berg: Prellbock mit Seilgasse, darunter in einer Grube die Umlenkscheibe: das Seil kommt mit der
+    Steigung an, läuft über den Scheibenscheitel und waagrecht unter der Querung durch die Stirnwand in die
+    Maschinengrube (Treibscheibe)."""
+    b = gx.Builder("SM_TrackEndBerg")
+    add_track_piece(b, track_end_berg_u(), 16.05)              # Reststück nach dem letzten 10-m-Modul
+    buffer_stop(b, 15.0, 1)
+    u_a, u_b = 16.1, BERG_SHEAVE_U + BERG_SHEAVE_R + 0.3
+    b.track_box(u_a, u_b, -1.25, 1.25, -3.6, -3.4, "MI_Concrete")
+    for (ya, yb) in ((-1.45, -1.25), (1.25, 1.45)):
+        b.track_box(u_a, u_b, ya, yb, -3.6, -0.4, "MI_Concrete")
+    b.track_box(u_a - 0.2, u_a, -1.25, 1.25, -3.6, -0.65, "MI_Concrete")
+    c = T(BERG_SHEAVE_U, 0.0, ROPE_H - BERG_SHEAVE_R)
+    sheave_xz(b, c, BERG_SHEAVE_R, -0.18, 0.18)
+    for ys in (-1, 1):                                                       # Lagerböcke auf der Grubensohle
+        y0, y1 = sorted((ys * 0.3, ys * 0.62))
+        top = c.z
+        bot = T(BERG_SHEAVE_U, 0, -3.4).z
+        b.box((c.x, (y0 + y1) / 2, (top + bot) / 2), (0.7, y1 - y0, top - bot), "MI_RedPaint")
+        b.cylinder((c.x, ys * 0.18, c.z), (c.x, ys * 0.62, c.z), 0.13, "MI_GalvSteel", segs=16)
+    rope_z = rope_z_berg()
+    for yy in (-0.06, 0.06):
+        top = T(BERG_SHEAVE_U, yy, ROPE_H)
+        rope_line(b, T(15.0, yy, ROPE_H), top)
+        rope_line(b, top, Vector((MR_U0 * CA + 0.4, yy, rope_z)))
+    return b.finish()
+
+
+def rope_z_berg():
+    """Höhe des waagrechten Seils von der Umlenkscheibe zur Treibscheibe (Scheibenscheitel)."""
+    return T(BERG_SHEAVE_U, 0.0, ROPE_H).z
+
+
+def build_machine_room_berg():
+    """Maschinenraum hinter der Stirnwand der Bergkaverne, Boden auf Höhe der oberen Querung. Die Antriebstechnik
+    steht in einer Maschinengrube (das Seil kommt unter Flurhöhe an): Treibscheibe Ø 4 m mit Gegenscheibe, zwei
+    Getriebe mit je zwei Motoren (4 Motoren / 2 Getriebe wie beim Gletscherexpress), Betriebsbremsen an den
+    Motorwellen, Sicherheitsbremse am Scheibenkranz. Dazu Schaltschränke, Kranbahn, Geländer um die Grube.
+    Stationssystem (Ursprung Haltepunkt Berg), Stirnwand mit Tür auf der Ausstiegsseite und Seildurchführung."""
+    b = gx.Builder("SM_MachineRoomBerg")
+    zf = exit_floor()[0]
+    x0, x1 = MR_U0 * CA, MR_U1 * CA
+    ya, yb = -5.5, 9.5
+    zt = zf + 7.0
+
+    def bx(xa, xb, y0, y1, za, zb, mat):
+        b.box(((xa + xb) / 2, (y0 + y1) / 2, (za + zb) / 2), (xb - xa, y1 - y0, zb - za), mat)
+    rope_z = rope_z_berg()
+    cx, cz, R = x0 + 4.2, rope_z - 2.0, 2.0
+    gx0, gx1, gy = cx - 2.8, cx + 7.4, 4.6                 # Grube
+    gs = cz - R - 0.6                                       # Grubensohle
+    # Boden rund um die Grube, Grube mit Wänden und Sohle
+    bx(x0, gx0, ya, yb, zf - 0.4, zf, "MI_TreadPlate")
+    bx(gx1, x1, ya, yb, zf - 0.4, zf, "MI_TreadPlate")
+    bx(gx0, gx1, ya, -gy, zf - 0.4, zf, "MI_TreadPlate")
+    bx(gx0, gx1, gy, yb, zf - 0.4, zf, "MI_TreadPlate")
+    bx(gx0, gx1, -gy, gy, gs - 0.3, gs, "MI_Concrete")
+    for (y0, y1) in ((-gy - 0.3, -gy), (gy, gy + 0.3)):
+        bx(gx0, gx1, y0, y1, gs - 0.3, zf - 0.4, "MI_Concrete")
+    bx(gx1, gx1 + 0.3, -gy, gy, gs - 0.3, zf - 0.4, "MI_Concrete")
+    bx(gx0 - 0.3, gx0, -gy, gy, gs - 0.3, rope_z - 0.3, "MI_Concrete")
+    bx(gx0 - 0.3, gx0, -gy, gy, rope_z + 0.3, zf - 0.4, "MI_Concrete")
+    bx(gx0 - 0.3, gx0, -gy, -0.3, rope_z - 0.3, rope_z + 0.3, "MI_Concrete")
+    bx(gx0 - 0.3, gx0, 0.3, gy, rope_z - 0.3, rope_z + 0.3, "MI_Concrete")
+    # Hülle (Spritzbeton)
+    bx(x0, x1, ya - 0.3, ya, gs - 0.3, zt, "MI_Shotcrete")
+    bx(x0, x1, yb, yb + 0.3, gs - 0.3, zt, "MI_Shotcrete")
+    bx(x1, x1 + 0.3, ya - 0.3, yb + 0.3, gs - 0.3, zt, "MI_Shotcrete")
+    bx(x0, x1 + 0.3, ya - 0.3, yb + 0.3, zt, zt + 0.3, "MI_Shotcrete")
+    # Stirnwand zur Kaverne (deckt den Kavernenquerschnitt ab): Tür auf der Ausstiegsseite, Seilöffnung
+    door_y0, door_y1 = 4.2, 5.4
+    zlo, zhi = zf - 7.0, zt + 3.0
+    bx(x0 - 0.3, x0, -9.0, -0.3, zlo, zhi, "MI_Concrete")
+    bx(x0 - 0.3, x0, 0.3, door_y0, zlo, zhi, "MI_Concrete")
+    bx(x0 - 0.3, x0, door_y1, 13.0, zlo, zhi, "MI_Concrete")
+    bx(x0 - 0.3, x0, -0.3, 0.3, zlo, rope_z - 0.25, "MI_Concrete")
+    bx(x0 - 0.3, x0, -0.3, 0.3, rope_z + 0.25, zhi, "MI_Concrete")
+    bx(x0 - 0.3, x0, door_y0, door_y1, zf + 2.15, zhi, "MI_Concrete")
+    bx(x0 - 0.3, x0, door_y0, door_y1, zlo, zf, "MI_Concrete")
+    for (y0, y1) in ((door_y0 - 0.06, door_y0), (door_y1, door_y1 + 0.06)):                # Türzarge
+        bx(x0 - 0.33, x0 + 0.02, y0, y1, zf, zf + 2.21, "MI_FrameBlack")
+    bx(x0 - 0.33, x0 + 0.02, door_y0 - 0.06, door_y1 + 0.06, zf + 2.15, zf + 2.21, "MI_FrameBlack")
+    bx(x0 + 0.02, x0 + 1.15, door_y1 - 0.06, door_y1 - 0.01, zf + 0.01, zf + 2.12, "MI_GalvSteel")   # Türblatt offen
+    bx(x0 - 0.345, x0 - 0.335, door_y0, door_y1, zf + 2.35, zf + 2.6, "MI_YellowMark")         # Schild
+    # Treibscheibe und Gegenscheibe, Seilverlauf
+    sheave_xz(b, (cx, 0, cz), R, -0.22, 0.22, mat="MI_RedPaint", spokes=8)
+    sheave_xz(b, (cx + 4.6, 0, cz - 0.2), 1.5, -0.2, 0.2, mat="MI_RedPaint", spokes=6)
+    for yy in (-0.06, 0.06):
+        rope_line(b, (x0 - 0.4, yy, rope_z), (cx, yy, rope_z))
+        rope_line(b, (cx, yy, cz - R), (cx + 4.6, yy, cz - 0.2 - 1.5))
+        rope_line(b, (cx + 0.3, yy, rope_z - 0.02), (cx + 4.6, yy, cz - 0.2 + 1.5))
+    # Antriebswellen, 2 Getriebe, 4 Motoren mit Betriebsbremsen (auf der Grubensohle), Sicherheitsbremse am Kranz
+    for ys in (-1, 1):
+        b.cylinder((cx, ys * 0.22, cz), (cx, ys * 1.4, cz), 0.16, "MI_Chrome", segs=16)
+        g0, g1 = sorted((ys * 1.4, ys * 2.4))
+        bx(cx - 0.9, cx + 0.9, g0, g1, gs, cz + 0.8, "MI_RedPaint")                          # Getriebe
+        for dx in (-0.5, 0.5):
+            ym0, ym1 = ys * 2.45, ys * 4.0
+            zm = gs + 0.75
+            b.cylinder((cx + dx, ym0, zm), (cx + dx, ym1, zm), 0.36, "MI_GatePedestal", segs=24)          # Motor
+            b.cylinder((cx + dx, ym0 + ys * 0.05, zm), (cx + dx, ym0 + ys * 0.22, zm), 0.46, "MI_GalvSteel", segs=28)  # Bremsscheibe
+            by0, by1 = sorted((ym0 + ys * 0.08, ym0 + ys * 0.2))
+            bx(cx + dx - 0.12, cx + dx + 0.12, by0, by1, zm + 0.38, zm + 0.62, "MI_YellowMark")          # Bremssattel
+            b.cylinder((cx + dx, ym1, zm), (cx + dx, ym1 + ys * 0.2, zm), 0.26, "MI_KnobBlack", segs=20)  # Lüfter
+            sy0, sy1 = sorted((ym0, ym1))
+            bx(cx + dx - 0.32, cx + dx + 0.32, sy0, sy1, gs, zm - 0.36, "MI_RustySteel")                # Sockel
+    for sgn in (-1, 1):
+        xa = cx + sgn * (R + 0.1)
+        bx(min(xa, xa + sgn * 0.5), max(xa, xa + sgn * 0.5), -0.45, 0.45, cz - 0.35, cz + 0.35, "MI_YellowMark")  # Sicherheitsbremse
+        bx(min(xa, xa + sgn * 0.5), max(xa, xa + sgn * 0.5), -0.45, 0.45, gs, cz - 0.35, "MI_RustySteel")
+    # Geländer um die Grube (gelb), Leiter hinab
+    for yy in (-gy + 0.05, gy - 0.05):
+        b.cylinder((gx0 + 0.05, yy, zf + 1.05), (gx1 - 0.05, yy, zf + 1.05), 0.025, "MI_YellowMark", segs=8)
+        b.cylinder((gx0 + 0.05, yy, zf + 0.55), (gx1 - 0.05, yy, zf + 0.55), 0.02, "MI_YellowMark", segs=8)
+        xx = gx0 + 0.05
+        while xx <= gx1:
+            b.cylinder((xx, yy, zf), (xx, yy, zf + 1.05), 0.025, "MI_YellowMark", segs=8)
+            xx += 1.7
+    b.cylinder((gx1 - 0.05, -gy, zf + 1.05), (gx1 - 0.05, gy, zf + 1.05), 0.025, "MI_YellowMark", segs=8)
+    b.cylinder((gx0 + 0.05, -gy, zf + 1.05), (gx0 + 0.05, gy, zf + 1.05), 0.025, "MI_YellowMark", segs=8)
+    for yy in (3.2, 3.6):
+        b.cylinder((gx1 - 0.15, yy, gs), (gx1 - 0.15, yy, zf + 1.0), 0.02, "MI_GalvSteel", segs=8)
+    zz = gs + 0.3
+    while zz < zf:
+        b.cylinder((gx1 - 0.15, 3.2, zz), (gx1 - 0.15, 3.6, zz), 0.015, "MI_GalvSteel", segs=6)
+        zz += 0.3
+    # Schaltschränke (FREY) an der Seitenwand, Kranbahn mit Laufkatze, Leuchten
+    for i in range(8):
+        xs = x0 + 1.2 + i * 0.82
+        bx(xs, xs + 0.8, yb - 0.6, yb - 0.02, zf, zf + 2.1, "MI_WhitePaint")
+        bx(xs + 0.05, xs + 0.75, yb - 0.611, yb - 0.6, zf + 1.4, zf + 1.9, "MI_PanelDark")
+        bx(xs + 0.66, xs + 0.7, yb - 0.66, yb - 0.611, zf + 0.9, zf + 1.1, "MI_Chrome")
+    for yy in (-3.0, 3.0):
+        bx(x0 + 0.5, x1 - 0.5, yy - 0.15, yy + 0.15, zt - 0.6, zt - 0.3, "MI_YellowMark")
+    bx(cx - 0.2, cx + 0.2, -3.0, 3.0, zt - 0.9, zt - 0.6, "MI_YellowMark")
+    for xx in (x0 + 3, x0 + 8, x0 + 13):
+        for yy in (-2.0, 4.0):
+            bx(xx - 0.6, xx + 0.6, yy - 0.1, yy + 0.1, zt - 0.25, zt - 0.2, "MI_LedPanel")
+    return b.finish()
+
+
+def build_crossing(name, u0, u1, z, z_low, rail_u=None):
+    """Querung zwischen beiden Bahnsteigen über dem Gleisende (Betonplatte über die Gleislücke |y| < Kante) mit
+    Geländer zur offenen Gleisseite bei rail_u."""
+    b = gx.Builder(name)
+    x0, x1 = u0 * CA, u1 * CA
+    e = PLATFORM_EDGE
+    b.box(((x0 + x1) / 2, 0.0, (z + z_low) / 2), (x1 - x0, 2 * e + 0.02, z - z_low), "MI_ConcreteSteps")
+    b.box(((x0 + x1) / 2, 0.0, z + 0.004), (x1 - x0, 2 * e, 0.006), "MI_ConcreteSteps")
+    if rail_u is not None:
+        xr = rail_u * CA
+        xr += -0.06 if rail_u > u0 + 0.01 and rail_u >= u1 - 0.01 else 0.06
+        for yy in (-e + 0.05, e - 0.05):
+            b.cylinder((xr, yy, z - 0.02), (xr, yy, z + 1.05), 0.024, "MI_Stainless", segs=10)
+        for dz in (1.05, 0.55, 0.12):
+            b.cylinder((xr, -e + 0.05, z + dz), (xr, e - 0.05, z + dz), 0.02, "MI_Stainless", segs=8, caps=False)
+        yy = -e + 0.175
+        while yy < e - 0.05:
+            b.cylinder((xr, yy, z + 0.12), (xr, yy, z + 1.05), 0.008, "MI_Stainless", segs=6, caps=False)
+            yy += 0.125
+        b.box((xr, 0.0, z + 0.004), (0.12, 2 * e, 0.012), "MI_YellowMark")
     return b.finish()
 
 
@@ -537,7 +881,13 @@ def circle(n, scale=1.0):
 
 
 TAL_U0, TAL_U1 = -24.0, 20.0        # Talhalle endet kurz über dem Zug (Zug ±14,5 m), dann Maschinenhalle
-HALL_L, HALL_R = -3.6, 8.2
+HALL_L, HALL_R = -5.0, 8.2           # links breiter: zweiter Bahnsteig (Ausstieg Tal)
+TAL_Z0 = TAL_U0 * SA + STEP_ABOVE_RAIL                # Boden Eingangsgebäude / unteres Endpodest
+BERG_CROSS_U = 18.6                                   # Bergstation: Querung oben hinter Prellbock und Umlenkscheibe
+ROPE_H = 0.085                                        # Seil über Schienenoberkante (GERailwayActor RopeHeight)
+TAL_SHEAVE_U, TAL_SHEAVE_R = -17.3, 1.0               # Spannscheibe in der Seilgrube Tal
+BERG_SHEAVE_U, BERG_SHEAVE_R = 17.6, 1.4              # Umlenkscheibe in der Grube hinter dem Prellbock Berg
+MR_U0, MR_U1 = 26.0, 42.0                             # Maschinenraum Berg hinter der Kavernen-Stirnwand
 HALL_H = 6.6
 
 
@@ -548,7 +898,7 @@ def build_tal_hall():
     sheared(b, u0, u1, HALL_R, HALL_R + 0.3, -3.5, HALL_H + 0.4, "MI_Plaster")
     sheared(b, u0, u1, HALL_L - 0.3, HALL_R + 0.3, HALL_H + 0.1, HALL_H + 0.4, "MI_Plaster")
     sheared(b, u0, u1, HALL_L, HALL_R, HALL_H - 0.02, HALL_H + 0.1, "MI_Wood")
-    sheared(b, u0, u1, -1.25, 1.25, -1.0, -0.65, "MI_TrackBed")
+    sheared(b, -15.8, u1, -1.25, 1.25, -1.0, -0.65, "MI_TrackBed")      # darunter talseitig die Seilgrube
     # Holzraster-Decke: Querlatten
     u = u0 + 0.4
     while u < u1:
@@ -738,9 +1088,7 @@ def build_berg_cavern():
     end = rows[-1]
     centre = T(u1, CAV_C[0], CAV_C[1])
     # Stirnwand als eine ebene Fläche (gleiche Texturprojektion überall, kein Sternmuster), beidseitig sichtbar
-    end_pts = [Vector(v) for v in end]
-    b.face(end_pts, "MI_Concrete")
-    b.face(list(reversed(end_pts)), "MI_Concrete")
+    _ = end                              # Stirnwand mit Tür/Seildurchführung: build_machine_room_berg()
     _ = centre
     start = rows[0]
     inner = [T(u0, *p) for p in circle(segs)]
@@ -1176,8 +1524,22 @@ def main():
         "track": build_track(),
         "stair": build_stair(),
         "flight": build_platform_flight(),
-        "platal": build_platform("SM_PlatformTal", TAL_U0, TAL_U1),
-        "plaberg": build_platform("SM_PlatformBerg", -30.0, 26.0, end_rail=True),
+        # Bahnsteige beidseitig (rechts = Bahnsteigseite +Y: Tal Einstieg / Berg Ausstieg; links = Gegenseite)
+        "platal": build_platform("SM_PlatformTal", TAL_U0, TAL_U1, HALL_R - PLATFORM_EDGE, 1, z_bottom=TAL_Z0,
+                                 z_top=MH_U0 * SA + STEP_ABOVE_RAIL, edge_u0=tal_cross_u()),
+        "platalL": build_platform("SM_PlatformTalL", TAL_U0, TAL_U1, -HALL_L - PLATFORM_EDGE, -1, z_bottom=TAL_Z0,
+                                  z_top=MH_U0 * SA + STEP_ABOVE_RAIL, cab_gaps=False, edge_u0=tal_cross_u()),
+        "plaberg": build_platform("SM_PlatformBerg", -30.0, 26.0, EXIT_Y0 - PLATFORM_EDGE, 1, z_top=exit_floor()[0],
+                                  end_rail=True, wall=False, edge_u1=BERG_CROSS_U),
+        "plabergL": build_platform("SM_PlatformBergL", -30.0, 26.0, 3.6, -1, z_top=exit_floor()[0], end_rail=True,
+                                   cab_gaps=False, wall=False, edge_u1=BERG_CROSS_U),
+        # Querungen über dem Gleisende: Tal unten (zum Ausgang), Berg oben (vom Ausgangsstollen zum Einstieg)
+        "crosstal": build_crossing("SM_CrossingTal", TAL_U0, tal_cross_u(), TAL_Z0, TAL_Z0 - 1.0, rail_u=tal_cross_u()),
+        "trackendtal": build_track_end_tal(),
+        "trackendberg": build_track_end_berg(),
+        "machineberg": build_machine_room_berg(),
+        "crossberg": build_crossing("SM_CrossingBerg", BERG_CROSS_U, 26.0, exit_floor()[0], rope_z_berg() + 0.25,
+                                    rail_u=BERG_CROSS_U),
         "cabgate": build_cab_gate_panel(),
         "sgate": build_service_gate(),
         "gate": build_gate(),
