@@ -69,7 +69,16 @@ public:
 	void PressHalt();
 	void ToggleNotHalt();
 	void Acknowledge();
+	/** Taste TÜR AUF: öffnet die Ausstiegsseite, solange jemand aussteigen muss, sonst die Einstiegsseite. */
 	void DoorsOpen();
+	/** Türen beider Züge und Bahnsteige der Ausstiegsseite (Tal links, Berg rechts) öffnen; ist die andere Seite
+	 *  offen, schließt sie zuerst (Seitenwechsel). */
+	void OpenExitSide();
+	/** Wie OpenExitSide für die Einstiegsseite (Tal rechts, Berg links). */
+	void OpenEntrySide();
+	/** Taste FAHRGASTWECHSEL: ganzer Ablauf automatisch (Ausstieg, Seitenwechsel, Einstieg), Türen bleiben danach
+	 *  offen. In der Automatik läuft er ohnehin bei jedem Halt. */
+	void StartExchange();
 	void DoorsClose();
 	void ToggleDirection();
 	void SetPassengers(int train, int count);
@@ -128,8 +137,16 @@ public:
 	bool IsTrainingFaultActive(TrainingFault fault) const { return TrainingFaults[static_cast<int>(fault)]; }
 	int GetSwitch(CabSwitch which) const { return Switches[static_cast<int>(which)]; }
 	/** Fahrgäste, die in der Station (0 = Tal, 1 = Berg) auf den nächsten Zug warten. */
-	int GetWaitingPassengers(int station) const { return NextLoad[station == 0 ? 0 : 1]; }
+	int GetWaitingPassengers(int station) const;
 	Exchange GetExchange() const { return ExchangeStep; }
+	/** Fahrgäste, die beim aktuellen Halt noch aussteigen müssen (beim Halt in der Station gesetzt). */
+	int GetToAlight(int train) const { return ToAlight[train == 0 ? 0 : 1]; }
+	/** Beim aktuellen Halt bereits eingestiegene Fahrgäste. */
+	int GetBoarded(int train) const { return Boarded[train == 0 ? 0 : 1]; }
+	/** Ablauf der Taste FAHRGASTWECHSEL läuft (außerhalb der Automatik). */
+	bool IsExchangeRunning() const { return SeqActive; }
+	/** Türseite (links/rechts), die gerade offen ist oder öffnet; false wenn alle Fahrgasttüren zu sind. */
+	bool GetOpenSide(DoorSide& side) const;
 	static DoorSide ExitSide(int station) { return station == 0 ? DoorSide::Links : DoorSide::Rechts; }
 	static DoorSide EntrySide(int station) { return station == 0 ? DoorSide::Rechts : DoorSide::Links; }
 	/** Zählt die Fahrgastwechsel eines Zuges (alle aus, Wartende ein) – zum Erkennen in der Darstellung. */
@@ -187,6 +204,11 @@ private:
 	void UpdateIntercom(double h);
 	void UpdateBrakeTest(double h);
 	void UpdatePassengerExchange(double h);
+	bool CanOpenDoors();
+	void OpenSide(bool exitSide);
+	void OpenSideNow(bool exitSide);
+	void CloseAllDoors();
+	bool DoorCommandAllowed();
 	int RandomLoad();
 
 	void React(int code);
@@ -243,6 +265,10 @@ private:
 	std::array<double, 2> ExchangeAcc{{0.0, 0.0}};   // Bruchteile beim schrittweisen Aus-/Einsteigen
 	std::array<bool, 2> Exchanged{{false, false}};
 	std::array<int, 2> ExchangeCount{{0, 0}};
+	std::array<int, 2> ToAlight{{0, 0}};
+	std::array<int, 2> Boarded{{0, 0}};
+	int PendingSide = -1;    // Seitenwechsel: 0 = Ausstieg, 1 = Einstieg öffnen, sobald alle Türen zu sind
+	bool SeqActive = false;  // Taste FAHRGASTWECHSEL
 
 	IntercomState Intercom = IntercomState::Ruhe;
 	IntercomPartner IntercomWith = IntercomPartner::Keiner;

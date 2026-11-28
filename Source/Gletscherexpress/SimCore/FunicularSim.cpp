@@ -126,6 +126,10 @@ void FunicularSim::Reset()
 	NextLoad = {{RandomLoad(), RandomLoad()}};
 	Exchanged = {{false, false}};
 	ExchangeCount = {{0, 0}};
+	Boarded = {{0, 0}};
+	PendingSide = -1;
+	SeqActive = false;
+	ExchangeStep = Exchange::Keiner;
 
 	ServiceBrake = Brake{true, 1.0};
 	SafetyBrake = Brake{};
@@ -135,6 +139,7 @@ void FunicularSim::Reset()
 	}
 	Trains[0].Passengers = 60;
 	Trains[1].Passengers = 20;
+	ToAlight = {{60, 20}};   // Züge stehen zu Beginn in den Stationen, ihre Fahrgäste steigen dort aus
 	for (StationState& station : Stations)
 	{
 		station = StationState{};
@@ -330,6 +335,7 @@ void FunicularSim::SetMode(Mode mode)
 	}
 	CurrentMode = mode;
 	AutoRunning = false;
+	SeqActive = false;
 	Phase = AutoPhase::Aus;
 	Info(std::string("Betriebsart ") + ToText(mode));
 }
@@ -350,7 +356,7 @@ void FunicularSim::PressStart()
 		}
 		if (!AllDoorsLocked())
 		{
-			DoorsClose();
+			CloseAllDoors();
 			Phase = AutoPhase::TuerenSchliessen;
 		}
 		else
@@ -436,51 +442,157 @@ void FunicularSim::Acknowledge()
 	}
 }
 
+bool FunicularSim::DoorCommandAllowed()
+{
+	if (CurrentMode == Mode::Automatik && AutoRunning)
+	{
+		SetHint("Türen werden von der Automatik gesteuert (HALT beendet die Automatik)");
+		return false;
+	}
+	if (SeqActive)
+	{
+		SeqActive = false;      // Eingriff von Hand beendet den Ablauf FAHRGASTWECHSEL
+		Phase = AutoPhase::Aus;
+		Info("Fahrgastwechsel von Hand übernommen");
+	}
+	return true;
+}
+
 void FunicularSim::DoorsOpen()
+{
+	if (!DoorCommandAllowed())
+	{
+		return;
+	}
+	bool anyToAlight = false;
+	for (int t = 0; t < 2; ++t)
+	{
+		anyToAlight = anyToAlight || (StationOfTrain(t) >= 0 && ToAlight[t] > 0);
+	}
+	OpenSide(anyToAlight);
+}
+
+void FunicularSim::OpenExitSide()
+{
+	if (DoorCommandAllowed())
+	{
+		OpenSide(true);
+	}
+}
+
+void FunicularSim::OpenEntrySide()
+{
+	if (DoorCommandAllowed())
+	{
+		OpenSide(false);
+	}
+}
+
+void FunicularSim::StartExchange()
+{
+	if (CurrentMode == Mode::Automatik)
+	{
+		SetHint("In der Automatik läuft der Fahrgastwechsel bei jedem Halt selbst");
+		return;
+	}
+	if (CurrentMode == Mode::Revision)
+	{
+		SetHint("Revision: kein Fahrgastbetrieb");
+		return;
+	}
+	if (!CanOpenDoors())
+	{
+		return;
+	}
+	SeqActive = true;
+	Phase = AutoPhase::Ankunft;
+	PhaseTimer = 0.0;
+	Info("Fahrgastwechsel gestartet");
+}
+
+bool FunicularSim::GetOpenSide(DoorSide& side) const
+{
+	for (const TrainState& train : Trains)
+	{
+		if (train.Door != DoorState::Zu)
+		{
+			side = train.Side;
+			return true;
+		}
+	}
+	return false;
+}
+
+int FunicularSim::GetWaitingPassengers(int station) const
+{
+	const int st = station == 0 ? 0 : 1;
+	for (int t = 0; t < 2; ++t)
+	{
+		if (StationOfTrain(t) == st && !Exchanged[t])
+		{
+			return std::max(0, NextLoad[st] - Boarded[t]);   // Einstieg läuft: die schon Eingestiegenen warten nicht mehr
+		}
+	}
+	return NextLoad[st];
+}
+
+bool FunicularSim::CanOpenDoors()
 {
 	if (State != OpState::Stillstand || std::fabs(V) >= StandstillSpeed)
 	{
 		SetHint("Türen öffnen nur im Stillstand");
-		return;
+		return false;
 	}
 	if (!IsAtStation())
 	{
 		SetHint("Türen öffnen nur in der Station");
-		return;
+		return false;
 	}
 	if (GetSwitch(CabSwitch::Tuerfreigabe) == 0)
 	{
 		SetHint("Türfreigabe gesperrt (Schlüsselschalter TÜRFREIGABE)");
+		return false;
+	}
+	return true;
+}
+
+void FunicularSim::OpenSide(bool exitSide)
+{
+	if (!CanOpenDoors())
+	{
 		return;
 	}
-	// Getrennte Fahrgastströme: zuerst die Ausstiegsseite, nach dem Aussteigen die Einstiegsseite
-	bool anyAboard = false;
-	for (int t = 0; t < 2; ++t)
+	const Exchange want = exitSide ? Exchange::Aussteigen : Exchange::Einsteigen;
+	bool anyNotClosed = false;
+	for (const TrainState& train : Trains)
 	{
-		anyAboard = anyAboard || (StationOfTrain(t) >= 0 && Trains[t].Passengers > 0);
+		anyNotClosed = anyNotClosed || train.Door != DoorState::Zu;
 	}
-	Exchange next = ExchangeStep;
-	if (ExchangeStep == Exchange::Keiner)
+	for (const StationState& station : Stations)
 	{
-		next = anyAboard ? Exchange::Aussteigen : Exchange::Einsteigen;
+		anyNotClosed = anyNotClosed || station.PlatformDoor != DoorState::Zu;
 	}
-	else if (ExchangeStep == Exchange::Aussteigen && !anyAboard)
+	if (anyNotClosed && ExchangeStep == want && PendingSide < 0 &&
+		(Trains[0].Door == DoorState::Offen || Trains[0].Door == DoorState::Oeffnet))
 	{
-		next = Exchange::Einsteigen;
+		return;                                     // diese Seite ist schon offen
 	}
-	if (next != ExchangeStep)
+	if (anyNotClosed)
 	{
-		for (const TrainState& train : Trains)
-		{
-			if (train.Door != DoorState::Zu)
-			{
-				SetHint("Erst die Türen der Ausstiegsseite schließen");
-				return;
-			}
-		}
+		// Seitenwechsel: erst alles schließen, dann die gewünschte Seite öffnen (getrennte Fahrgastströme)
+		CloseAllDoors();
+		PendingSide = exitSide ? 0 : 1;
+		Info(exitSide ? "Seitenwechsel: Einstiegsseite schließt, dann öffnet die Ausstiegsseite"
+					  : "Seitenwechsel: Ausstiegsseite schließt, dann öffnet die Einstiegsseite");
+		return;
 	}
-	ExchangeStep = next;
-	const bool exitSide = ExchangeStep == Exchange::Aussteigen;
+	OpenSideNow(exitSide);
+}
+
+void FunicularSim::OpenSideNow(bool exitSide)
+{
+	PendingSide = -1;
+	ExchangeStep = exitSide ? Exchange::Aussteigen : Exchange::Einsteigen;
 	for (int t = 0; t < 2; ++t)
 	{
 		const int station = std::max(0, StationOfTrain(t));
@@ -492,12 +604,35 @@ void FunicularSim::DoorsOpen()
 		Stations[st].Side = exitSide ? ExitSide(st) : EntrySide(st);
 		CommandOpen(Stations[st].PlatformDoor);
 	}
-	Info(exitSide ? "Türen Ausstiegsseite öffnen" : "Türen Einstiegsseite öffnen");
+	char buffer[120];
+	std::snprintf(buffer, sizeof(buffer), "Türen %s öffnen (Tal %s, Berg %s)", exitSide ? "Ausstiegsseite" : "Einstiegsseite",
+		ToText(exitSide ? ExitSide(0) : EntrySide(0)), ToText(exitSide ? ExitSide(1) : EntrySide(1)));
+	Info(buffer);
 	Events.push_back(SimEvent::TuerenOeffnen);
 }
 
 void FunicularSim::DoorsClose()
 {
+	if (CurrentMode == Mode::Automatik && AutoRunning)
+	{
+		SetHint("Türen werden von der Automatik gesteuert (HALT beendet die Automatik)");
+		return;
+	}
+	if (SeqActive)
+	{
+		SeqActive = false;
+		Info("Fahrgastwechsel abgebrochen");
+	}
+	if (Phase == AutoPhase::Bereit)
+	{
+		Phase = AutoPhase::Aus;
+	}
+	CloseAllDoors();
+}
+
+void FunicularSim::CloseAllDoors()
+{
+	PendingSide = -1;
 	bool any = false;
 	for (TrainState& train : Trains)
 	{
@@ -544,6 +679,7 @@ void FunicularSim::SetPassengers(int train, int count)
 		return;
 	}
 	Trains[train].Passengers = std::max(0, std::min(P.MaxPassengers, count));
+	ToAlight[train] = Trains[train].Passengers;
 }
 
 void FunicularSim::SetTrainingFault(TrainingFault fault, bool active)
@@ -890,8 +1026,7 @@ InfoScreen FunicularSim::GetInfoScreen(int train) const
 	if (here >= 0)
 	{
 		// Halt in der Station: Ausstieg läuft (oder steht noch bevor) -> Abschied; sonst Einstieg -> Willkommen
-		const bool alighting = ExchangeStep == Exchange::Aussteigen ||
-			(ExchangeStep == Exchange::Keiner && Trains[train == 0 ? 0 : 1].Passengers > 0);
+		const bool alighting = ToAlight[train == 0 ? 0 : 1] > 0;
 		return alighting ? InfoScreen::Aussteigen : InfoScreen::Willkommen;
 	}
 	if (!IsMovingState())
@@ -921,7 +1056,13 @@ int FunicularSim::StationOfTrain(int train) const
 
 void FunicularSim::UpdatePassengerExchange(double h)
 {
-	// Ausstiegsseite offen: alle steigen nach und nach aus. Einstiegsseite offen: die Wartenden steigen ein.
+	// Seitenwechsel abschließen, sobald alle Türen zu sind
+	if (PendingSide >= 0 && AllDoorsLocked() && State == OpState::Stillstand)
+	{
+		OpenSideNow(PendingSide == 0);
+	}
+	// Nach der tatsächlich offenen Seite: Ausstiegsseite -> die Angekommenen steigen aus (wer hier eingestiegen ist,
+	// bleibt drin), Einstiegsseite -> die Wartenden steigen ein (auch wenn noch jemand drin ist, bis der Zug voll ist)
 	for (int t = 0; t < 2; ++t)
 	{
 		const int station = StationOfTrain(t);
@@ -930,30 +1071,35 @@ void FunicularSim::UpdatePassengerExchange(double h)
 		{
 			continue;
 		}
-		if (ExchangeStep == Exchange::Aussteigen && train.Passengers > 0)
+		const bool exitOpen = train.Side == ExitSide(station);
+		if (exitOpen && ToAlight[t] > 0)
 		{
 			ExchangeAcc[t] += P.AlightRate * h;
-			const int n = std::min(train.Passengers, static_cast<int>(ExchangeAcc[t]));
-			train.Passengers -= n;
+			const int n = std::min(ToAlight[t], static_cast<int>(ExchangeAcc[t]));
+			ToAlight[t] -= n;
+			train.Passengers = std::max(0, train.Passengers - n);
 			ExchangeAcc[t] -= n;
-			if (train.Passengers == 0)
+			if (ToAlight[t] == 0)
 			{
 				char buffer[100];
 				std::snprintf(buffer, sizeof(buffer), "Zug %d in Station %s: alle ausgestiegen", t + 1, station == 0 ? "Tal" : "Berg");
 				Info(buffer);
 			}
 		}
-		else if (ExchangeStep == Exchange::Einsteigen && !Exchanged[t])
+		else if (!exitOpen && !Exchanged[t])
 		{
 			ExchangeAcc[t] += P.BoardRate * h;
 			const int want = NextLoad[station];
-			const int n = std::min(want - train.Passengers, static_cast<int>(ExchangeAcc[t]));
-			train.Passengers += std::max(n, 0);
-			ExchangeAcc[t] -= std::max(n, 0);
-			if (train.Passengers >= want)
+			const int room = P.MaxPassengers - train.Passengers;
+			const int n = std::max(0, std::min({want - Boarded[t], room, static_cast<int>(ExchangeAcc[t])}));
+			train.Passengers += n;
+			Boarded[t] += n;
+			ExchangeAcc[t] -= n;
+			if (Boarded[t] >= want || train.Passengers >= P.MaxPassengers)
 			{
 				Exchanged[t] = true;
-				NextLoad[station] = RandomLoad();
+				// wer nicht mehr hineinpasst, wartet auf den nächsten Zug (dazu kommen die Neuen)
+				NextLoad[station] = std::min(P.MaxPassengers, want - Boarded[t] + RandomLoad());
 				++ExchangeCount[t];
 				char buffer[120];
 				std::snprintf(buffer, sizeof(buffer), "Fahrgastwechsel Zug %d in Station %s: %d Fahrgäste", t + 1,
@@ -981,6 +1127,9 @@ void FunicularSim::BeginTrip()
 	Exchanged = {{false, false}};
 	ExchangeStep = Exchange::Keiner;
 	ExchangeAcc = {{0.0, 0.0}};
+	Boarded = {{0, 0}};
+	PendingSide = -1;
+	SeqActive = false;
 	Integrator = 0.0;
 	VSet = 0.0;
 	VSetAbs = 0.0;
@@ -1021,6 +1170,13 @@ void FunicularSim::FinishStop()
 		Info(buffer);
 		Events.push_back(Dir == Direction::Berg ? SimEvent::AnkunftBerg : SimEvent::AnkunftTal);
 		Dir = Opposite(Dir);
+		for (int t = 0; t < 2; ++t)
+		{
+			ToAlight[t] = Trains[t].Passengers;   // alle Angekommenen steigen hier aus
+			Boarded[t] = 0;
+			Exchanged[t] = false;
+		}
+		ExchangeStep = Exchange::Keiner;
 		if (CurrentMode == Mode::Automatik && AutoRunning)
 		{
 			Phase = AutoPhase::Ankunft;
@@ -1185,7 +1341,8 @@ void FunicularSim::UpdateSupervision(double h)
 
 void FunicularSim::UpdateAutomatic(double h)
 {
-	if (CurrentMode != Mode::Automatik || !AutoRunning)
+	const bool automatic = CurrentMode == Mode::Automatik && AutoRunning;
+	if (!automatic && !SeqActive)
 	{
 		return;
 	}
@@ -1197,8 +1354,13 @@ void FunicularSim::UpdateAutomatic(double h)
 		{
 			if (GetSwitch(CabSwitch::Tuerfreigabe) == 1)
 			{
-				DoorsOpen();
-				Phase = AutoPhase::TuerenOeffnen;
+				bool anyToAlight = false;
+				for (int t = 0; t < 2; ++t)
+				{
+					anyToAlight = anyToAlight || (StationOfTrain(t) >= 0 && ToAlight[t] > 0);
+				}
+				OpenSide(anyToAlight);
+				Phase = anyToAlight ? AutoPhase::TuerenOeffnen : AutoPhase::Seitenwechsel;
 			}
 			else if (Hint.empty() || Time - HintTime > 10.0)
 			{
@@ -1234,20 +1396,38 @@ void FunicularSim::UpdateAutomatic(double h)
 			{
 				continue;
 			}
-			done = done && (ExchangeStep == Exchange::Aussteigen ? Trains[t].Passengers == 0 : Exchanged[t]);
+			done = done && (ExchangeStep == Exchange::Aussteigen ? ToAlight[t] == 0 : Exchanged[t]);
 		}
 		if (done)
 		{
-			DoorsClose();
-			Phase = ExchangeStep == Exchange::Aussteigen ? AutoPhase::Seitenwechsel : AutoPhase::TuerenSchliessen;
+			if (ExchangeStep == Exchange::Aussteigen)
+			{
+				OpenSide(false);                    // schließt die Ausstiegsseite und öffnet dann die Einstiegsseite
+				Phase = AutoPhase::Seitenwechsel;
+			}
+			else if (automatic)
+			{
+				CloseAllDoors();
+				Phase = AutoPhase::TuerenSchliessen;
+			}
+			else
+			{
+				SeqActive = false;
+				Phase = AutoPhase::Bereit;
+				Info("Fahrgastwechsel beendet: TÜREN ZU, dann START");
+			}
 		}
 		break;
 	}
 	case AutoPhase::Seitenwechsel:
-		if (AllDoorsLocked())
+		// wartet, bis die Einstiegsseite tatsächlich öffnet (OpenSide schließt vorher die Ausstiegsseite)
+		if (PendingSide < 0 && ExchangeStep == Exchange::Einsteigen && Trains[0].Door != DoorState::Zu)
 		{
-			DoorsOpen();
 			Phase = AutoPhase::TuerenOeffnen;
+		}
+		else if (PendingSide < 0 && AllDoorsLocked())
+		{
+			OpenSide(false);
 		}
 		break;
 	case AutoPhase::TuerenSchliessen:
@@ -1280,6 +1460,7 @@ void FunicularSim::UpdateAutomatic(double h)
 		break;
 	case AutoPhase::Aus:
 	case AutoPhase::Fahrt:
+	case AutoPhase::Bereit:
 		break;
 	}
 }

@@ -601,6 +601,90 @@ void TestPassengerExchange()
 	Expect(sim.StationOfTrain(1) == 0, "Zug 2 steht jetzt im Tal");
 }
 
+void TestDoorSides()
+{
+	std::printf("Test: Türseiten von Hand (AUSSTIEG/EINSTIEG), Seitenwechsel, Taste FAHRGASTWECHSEL\n");
+	{
+		// Halbautomatik: erst Einstieg (falsche Reihenfolge) - die Angekommenen bleiben drin, Wartende steigen zu
+		FunicularSim sim;
+		sim.SetPassengers(0, 30);
+		const int waiting = sim.GetWaitingPassengers(0);
+		sim.OpenEntrySide();
+		Run(sim, 6.0);
+		DoorSide side;
+		Expect(sim.GetOpenSide(side) && side == DoorSide::Rechts, "Tal: Einstiegsseite = rechts");
+		Expect(sim.GetStation(0).Side == DoorSide::Rechts && sim.GetStation(0).PlatformDoor == DoorState::Offen,
+			"Tal: Sperren rechts offen");
+		RunUntil(sim, [&] { return sim.GetExchangeCount(0) == 1; }, 120.0);
+		Expect(sim.GetToAlight(0) == 30, "Einstieg offen: niemand steigt aus");
+		Expect(sim.GetTrain(0).Passengers == std::min(sim.GetParams().MaxPassengers, 30 + waiting),
+			Fmt("Wartende steigen zu (%.0f)", sim.GetTrain(0).Passengers));
+		// Ausstieg: schließt erst rechts, öffnet dann links; nur die Angekommenen steigen aus
+		sim.OpenExitSide();
+		Run(sim, 1.0);
+		Expect(sim.GetTrain(0).Door == DoorState::Schliesst, "Seitenwechsel: Einstiegsseite schließt zuerst");
+		Run(sim, 10.0);
+		Expect(sim.GetOpenSide(side) && side == DoorSide::Links, "danach Ausstiegsseite links offen");
+		RunUntil(sim, [&] { return sim.GetToAlight(0) == 0; }, 120.0);
+		Run(sim, 2.0);
+		Expect(sim.GetTrain(0).Passengers == sim.GetBoarded(0), "die Eingestiegenen bleiben im Zug");
+		sim.DoorsClose();
+		Run(sim, 6.0);
+		Expect(sim.AllDoorsLocked(), "TÜREN ZU");
+	}
+	{
+		// FAHRGASTWECHSEL: ganzer Ablauf mit einer Taste, Türen bleiben offen, danach Start nach TÜREN ZU
+		FunicularSim sim;
+		const int waitingTal = sim.GetWaitingPassengers(0);
+		sim.StartExchange();
+		Expect(sim.IsExchangeRunning(), "Ablauf läuft");
+		RunUntil(sim, [&] { return sim.GetAutoPhase() == AutoPhase::Bereit; }, 300.0);
+		Expect(sim.GetAutoPhase() == AutoPhase::Bereit, "Fahrgastwechsel beendet");
+		Expect(sim.GetToAlight(0) == 0 && sim.GetToAlight(1) == 0, "alle ausgestiegen");
+		Expect(sim.GetTrain(0).Passengers == waitingTal, "Wartende im Tal eingestiegen");
+		DoorSide side;
+		Expect(sim.GetOpenSide(side) && side == DoorSide::Rechts && sim.GetTrain(0).Door == DoorState::Offen,
+			"Einstiegsseite bleibt offen");
+		sim.PressStart();
+		Expect(InStillstand(sim), "Start mit offenen Türen gesperrt");
+		sim.DoorsClose();
+		Run(sim, 6.0);
+		sim.PressStart();
+		Expect(sim.GetState() == OpState::Anfahren, "nach TÜREN ZU startet die Fahrt");
+	}
+	{
+		// Hand: Eingriff von Hand beendet den Ablauf; Automatik nimmt keine Türbefehle an; Revision kein Fahrgastbetrieb
+		FunicularSim sim;
+		sim.SetMode(Mode::Hand);
+		sim.StartExchange();
+		Run(sim, 4.0);
+		sim.DoorsClose();
+		Expect(!sim.IsExchangeRunning(), "TÜREN ZU bricht den Fahrgastwechsel ab");
+		Run(sim, 6.0);
+		Expect(sim.AllDoorsLocked(), "Türen zu");
+		sim.SetMode(Mode::Automatik);
+		sim.PressStart();
+		Run(sim, 1.0);
+		sim.OpenExitSide();
+		Expect(sim.GetHint().find("Automatik") != std::string::npos, "Automatik: Türtasten gesperrt");
+		sim.PressHalt();
+		FunicularSim rev;
+		rev.SetMode(Mode::Revision);
+		rev.StartExchange();
+		Expect(!rev.IsExchangeRunning(), "Revision: kein Fahrgastwechsel");
+	}
+	{
+		// Berg: Ausstieg rechts, Einstieg links
+		FunicularSim sim;
+		DoorSide side;
+		sim.OpenExitSide();
+		Run(sim, 6.0);
+		Expect(sim.GetOpenSide(side) && sim.GetTrain(1).Side == DoorSide::Rechts && sim.GetStation(1).Side == DoorSide::Rechts,
+			"Berg: Ausstieg rechts");
+		Expect(sim.GetTrain(0).Side == DoorSide::Links, "zugleich Tal: Ausstieg links");
+	}
+}
+
 void TestInfoScreens()
 {
 	std::printf("Test: Fahrgastanzeige (Zustandsautomat)\n");
@@ -703,6 +787,7 @@ int main()
 	TestInfoScreens();
 	TestPlantSwitches();
 	TestCabDoors();
+	TestDoorSides();
 
 	std::printf("\n%d Prüfungen, %d Fehler\n", Checks, Failures);
 	return Failures == 0 ? 0 : 1;

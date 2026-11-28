@@ -37,21 +37,29 @@ const FLinearColor Red(1.0f, 0.08f, 0.05f);
 
 // Anordnung nach dem Foto des Kommandostands: links Leuchttaster, Mitte HMI (FREY-Panel), rechts Schlüssel-/Wahlschalter
 const FDef Defs[] = {
-	{TEXT("START"), 18, -58, EGECabKind::Push, Green, TEXT("START")},
-	{TEXT("HALT"), 18, -50, EGECabKind::Push, Yellow, TEXT("HALT")},
-	{TEXT("QUITT"), 18, -42, EGECabKind::Push, Blue, TEXT("QUITT")},
-	{TEXT("TUER_AUF"), 18, -34, EGECabKind::Push, White, TEXT("TÜR AUF")},
-	{TEXT("TUER_ZU"), 18, -26, EGECabKind::Push, White, TEXT("TÜR ZU")},
-	{TEXT("RICHTUNG"), 26, -58, EGECabKind::Push, White, TEXT("RICHTUNG")},
-	{TEXT("DS_TUER"), 26, -50, EGECabKind::Push, White, TEXT("DS TÜR")},
-	{TEXT("DS_STOER"), 26, -42, EGECabKind::Push, White, TEXT("DS STÖR")},
-	{TEXT("LAMPTEST"), 26, -34, EGECabKind::Push, White, TEXT("L-TEST")},
-	{TEXT("HUPE"), 26, -26, EGECabKind::Push, Yellow, TEXT("SIGNAL")},
-	{TEXT("L_AUTO"), 34, -58, EGECabKind::Lamp, Green, TEXT("AUTO")},
-	{TEXT("L_HALB"), 34, -50, EGECabKind::Lamp, Green, TEXT("HALB")},
-	{TEXT("L_HAND"), 34, -42, EGECabKind::Lamp, Green, TEXT("HAND")},
-	{TEXT("L_REV"), 34, -34, EGECabKind::Lamp, Green, TEXT("REV")},
-	{TEXT("L_STOER"), 34, -26, EGECabKind::Lamp, Red, TEXT("STÖRUNG")},
+	// Reihe 1: Fahrt
+	{TEXT("START"), 16, -58, EGECabKind::Push, Green, TEXT("START")},
+	{TEXT("HALT"), 16, -50, EGECabKind::Push, Yellow, TEXT("HALT")},
+	{TEXT("QUITT"), 16, -42, EGECabKind::Push, Blue, TEXT("QUITT")},
+	{TEXT("RICHTUNG"), 16, -34, EGECabKind::Push, White, TEXT("RICHTUNG")},
+	{TEXT("HUPE"), 16, -26, EGECabKind::Push, Yellow, TEXT("SIGNAL")},
+	// Reihe 2: Fahrgasttüren (Ausstieg Tal links / Berg rechts, Einstieg Gegenseite; Seitenwechsel schließt erst)
+	{TEXT("FG_WECHSEL"), 23, -58, EGECabKind::Push, Green, TEXT("FG-WECHSEL")},
+	{TEXT("AUSSTIEG"), 23, -50, EGECabKind::Push, White, TEXT("AUSSTIEG")},
+	{TEXT("EINSTIEG"), 23, -42, EGECabKind::Push, White, TEXT("EINSTIEG")},
+	{TEXT("TUER_ZU"), 23, -34, EGECabKind::Push, White, TEXT("TÜREN ZU")},
+	{TEXT("DS_TUER"), 23, -26, EGECabKind::Push, White, TEXT("DS TÜR")},
+	// Reihe 3: Durchsagen, Lampentest, offene Türseite (in Fahrtrichtung bergwärts)
+	{TEXT("DS_STOER"), 30, -58, EGECabKind::Push, White, TEXT("DS STÖR")},
+	{TEXT("LAMPTEST"), 30, -50, EGECabKind::Push, White, TEXT("L-TEST")},
+	{TEXT("L_TUER_L"), 30, -42, EGECabKind::Lamp, Yellow, TEXT("OFFEN LI")},
+	{TEXT("L_TUER_R"), 30, -34, EGECabKind::Lamp, Yellow, TEXT("OFFEN RE")},
+	// Reihe 4: Betriebsart, Störung
+	{TEXT("L_AUTO"), 37, -58, EGECabKind::Lamp, Green, TEXT("AUTO")},
+	{TEXT("L_HALB"), 37, -50, EGECabKind::Lamp, Green, TEXT("HALB")},
+	{TEXT("L_HAND"), 37, -42, EGECabKind::Lamp, Green, TEXT("HAND")},
+	{TEXT("L_REV"), 37, -34, EGECabKind::Lamp, Green, TEXT("REV")},
+	{TEXT("L_STOER"), 37, -26, EGECabKind::Lamp, Red, TEXT("STÖRUNG")},
 	// Rechte Schaltergruppe (wie im Foto 3 Reihen x 5): Schlüssel-/Wahlschalter, Bremsprobe, Leuchtmelder
 	{TEXT("KEY_MODE"), 17, 18.0f, EGECabKind::Key, White, TEXT("BETRIEBSART")},
 	{TEXT("SW_ANTRIEB"), 17, 24.2f, EGECabKind::Knob, White, TEXT("ANTRIEB")},
@@ -325,7 +333,19 @@ void FGECabControls::Update(const gex::FunicularSim& Sim, float DeltaSeconds, do
 			(Sim.GetAutoPhase() == gex::AutoPhase::Abfahrtssignal && bBlink);
 		else if (Id == TEXT("HALT")) bLit = State == gex::OpState::Anhalten;
 		else if (Id == TEXT("QUITT")) bLit = Sim.GetFaults().AnyPending() && bBlink;
-		else if (Id == TEXT("TUER_AUF")) bLit = bAnyDoorOpen;
+		else if (Id == TEXT("FG_WECHSEL")) bLit = Sim.IsExchangeRunning() ? bBlink : Sim.GetAutoPhase() == gex::AutoPhase::Bereit;
+		else if (Id == TEXT("AUSSTIEG") || Id == TEXT("EINSTIEG"))
+		{
+			// leuchtet, wenn diese Seite offen ist; blinkt beim Öffnen/Schließen
+			const gex::Exchange Want = Id == TEXT("AUSSTIEG") ? gex::Exchange::Aussteigen : gex::Exchange::Einsteigen;
+			const gex::DoorState D = Sim.GetTrain(0).Door;
+			bLit = bAnyDoorOpen && Sim.GetExchange() == Want && (D == gex::DoorState::Offen || bBlink);
+		}
+		else if (Id == TEXT("L_TUER_L") || Id == TEXT("L_TUER_R"))
+		{
+			gex::DoorSide Side;
+			bLit = Sim.GetOpenSide(Side) && (Side == gex::DoorSide::Links) == (Id == TEXT("L_TUER_L"));
+		}
 		else if (Id == TEXT("TUER_ZU")) bLit = Sim.AllDoorsLocked();
 		else if (Id == TEXT("RICHTUNG")) bLit = Mode == gex::Mode::Hand || Mode == gex::Mode::Revision;
 		else if (Id == TEXT("L_AUTO")) bLit = Mode == gex::Mode::Automatik;

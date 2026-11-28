@@ -1,4 +1,4 @@
-// Fahrgäste aus "City Sample Crowds" (Fab, Epic): Figuren werden aus Einzelteilen zusammengesetzt
+﻿// Fahrgäste aus "City Sample Crowds" (Fab, Epic): Figuren werden aus Einzelteilen zusammengesetzt
 // (Basisskelett mit Idle-Animation als Führung, Körper/Kleidung/MetaHuman-Gesicht per Leader-Pose, Haar- und
 // Bart-Karten sowie Rucksack als statische Meshes am Kopf- bzw. Wirbelsäulenknochen).
 // Inhalte liegen in /Game/CitySampleCrowd (nicht im Git). Fehlen sie, wird nichts erzeugt.
@@ -10,13 +10,17 @@
 class AActor;
 class USceneComponent;
 class USkeletalMeshComponent;
+class UAnimSequence;
 
 namespace GECrowd
 {
 	/** Erzeugt eine Figur am Elternteil (relativ), gibt die Wurzel-Komponente zurück (nullptr, wenn Inhalte fehlen).
 	 *  Alle Komponenten werden in OutComponents eingetragen (UPROPERTY-Liste des Besitzers, gegen GC). */
 	USceneComponent* SpawnPerson(AActor* Owner, USceneComponent* Parent, const FTransform& Relative, FRandomStream& Rng,
-		TArray<TObjectPtr<USceneComponent>>& OutComponents);
+		TArray<TObjectPtr<USceneComponent>>& OutComponents, UAnimSequence** OutIdle = nullptr, UAnimSequence** OutWalk = nullptr);
+
+	/** Führungsskelett (Wurzel aus SpawnPerson) auf eine Animation umschalten (Gehen/Stehen), Abspielrate z. B. Zeitraffer. */
+	void SetAnimation(USceneComponent* Root, UAnimSequence* Anim, float PlayRate);
 
 	/** Prüfaufbau: jede neue Figur bekommt einen Rucksack. */
 	extern bool bForceBackpack;

@@ -534,6 +534,10 @@ void AGEPlayerController::TickTour(float DeltaTime)
 			}
 			SetControlRotation(View.Rotator());
 		}
+		if (Action == 3)
+		{
+			Rail->GetSim().StartExchange();   // Fahrgastwechsel für die folgenden Ansichten
+		}
 		if (Action == 1)
 		{
 			FCollisionQueryParams Params(TEXT("GETourClick"), true);

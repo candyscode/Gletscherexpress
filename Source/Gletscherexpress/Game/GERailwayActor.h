@@ -33,6 +33,7 @@ class UPointLightComponent;
 class UPostProcessComponent;
 class USpotLightComponent;
 class USceneCaptureComponent2D;
+class UAnimSequence;
 class USoundAttenuation;
 class USoundBase;
 class UStaticMesh;
@@ -63,6 +64,42 @@ struct FGEFigure
 	float Delay = 0.0f;
 	float Phase = 0.0f;
 	float Yaw = 0.0f;
+};
+
+/** Fahrgastfluss (City-Sample-Figuren, GEFlow.cpp): fahren mit, steigen aus, gehen zum Ausgang, warten, steigen ein. */
+enum class EGEFlowState : uint8
+{
+	Riding,   // im Abteil (am Wagenkasten befestigt)
+	Waiting,  // steht am Warteplatz einer Station
+	Walking,  // unterwegs auf einem Weg (Ziel: Goal)
+	Pooled    // verborgen, wird als neuer Fahrgast wieder eingesetzt
+};
+
+enum class EGEFlowGoal : uint8
+{
+	None,
+	Leave,    // aussteigen und die Station verlassen
+	Board,    // einsteigen in Zug Train
+	Wait      // zum Warteplatz
+};
+
+struct FGEFlowPerson
+{
+	USceneComponent* Root = nullptr;      // Führungsskelett (gehalten über CrowdComps)
+	UAnimSequence* Idle = nullptr;        // gehalten über FlowAnims
+	UAnimSequence* Walk = nullptr;
+	EGEFlowState State = EGEFlowState::Pooled;
+	EGEFlowGoal Goal = EGEFlowGoal::None;
+	int32 Train = -1;
+	int32 Station = -1;
+	int32 Spot = -1;
+	bool bNew = false;                    // beim aktuellen Halt eingestiegen: steigt hier nicht wieder aus
+	FVector SlotLocal = FVector::ZeroVector;   // Platz im Abteil (Zugkoordinaten, cm)
+	TArray<FVector> Path;                 // Weltpunkte (Füße)
+	double Along = 0.0;                   // zurückgelegter Weg [cm]
+	double DoorAlong = 0.0;               // Weg bis zur Zugtür [cm]
+	float Speed = 125.0f;                 // cm/s
+	float Yaw = 0.0f;                     // Blickrichtung (Grad)
 };
 
 UCLASS()
@@ -421,6 +458,31 @@ private:
 	void BuildCrowd();
 	UPROPERTY()
 	TArray<TObjectPtr<USceneComponent>> CrowdComps;
+	// Fahrgastfluss (GEFlow.cpp)
+	TArray<FGEFlowPerson> Flow;
+	UPROPERTY()
+	TArray<TObjectPtr<UAnimSequence>> FlowAnims;
+	TArray<FVector> FlowSpots[2];          // Warteplätze je Station (Weltpunkte)
+	TArray<FVector> FlowWalkers;           // aktuelle Positionen aller Gehenden (für Schiebetüren)
+	int32 FlowStop[2] = {-1, -1};          // Station, an der der Zug gerade hält (-1 = fährt)
+	int32 FlowAlightBase[2] = {0, 0};      // Aussteigende beim Halt (Steuerungskern)
+	int32 FlowRiderBase[2] = {0, 0};       // Figuren im Zug beim Halt
+	int32 FlowWaitBase[2] = {0, 0};        // Wartende Figuren bei Einstiegsbeginn je Station
+	int32 FlowSeenExchange[2] = {0, 0};
+	float FlowReleaseTimer[2] = {0.0f, 0.0f};
+	float FlowSpawnTimer[2] = {0.0f, 0.0f};
+	int32 AddFlowPerson(USceneComponent* Root, UAnimSequence* Idle, UAnimSequence* Walk);
+	void UpdateFlow(float DeltaSeconds);
+	/** Fußbodenpunkt nahe (X, Y, ZGuess) in Stationskoordinaten [m] (Station 0: Haltepunkt Tal, 1: Haltepunkt Berg). */
+	FVector FlowPoint(int32 Station, double X, double Y, double ZGuess) const;
+	FVector FlowPointU(int32 Station, double U, double Y) const;
+	void FlowTrainPath(int32 Train, int32 Station, const FVector& SlotLocal, bool bExitSide, bool bOut, TArray<FVector>& Out, double& OutDoorAlong) const;
+	void FlowLeaveRoute(int32 Station, double DoorU, TArray<FVector>& Out) const;
+	void FlowEntryRoute(int32 Station, const FVector& From, double DoorU, TArray<FVector>& Out) const;
+	void FlowArriveRoute(int32 Station, const FVector& Spot, TArray<FVector>& Out) const;
+	FVector FlowNewSlot(int32 Train) const;
+	void FlowStartWalk(FGEFlowPerson& Person, EGEFlowGoal Goal);
+	void FlowStand(FGEFlowPerson& Person);
 	void UpdateTalEntrance(float DeltaSeconds, const FVector& Cam);
 	void UpdateOutside(float DeltaSeconds);
 	UPROPERTY()

@@ -443,19 +443,84 @@ TSharedRef<SWidget> SGEControlPanel::BuildCommands()
 			}))
 	];
 
+	// Fahrgasttüren: Ausstieg (Tal links, Berg rechts) und Einstieg (Gegenseite) getrennt; FG-WECHSEL macht beides
+	auto SideColor = [this](gex::Exchange Want)
+	{
+		return TAttribute<FSlateColor>::CreateLambda([this, Want]()
+		{
+			const gex::FunicularSim* Sim = GetSim();
+			gex::DoorSide Side;
+			return FSlateColor(Sim && Sim->GetOpenSide(Side) && Sim->GetExchange() == Want ? LampYellow : ButtonGray);
+		});
+	};
 	TSharedRef<SHorizontalBox> Row2 = SNew(SHorizontalBox);
+	Row2->AddSlot().FillWidth(1.2f).Padding(2.0f)
+	[
+		MakeButton(LOCTEXT("Exchange", "FAHRGASTWECHSEL"), SimCall([](gex::FunicularSim& Sim) { Sim.StartExchange(); }),
+			TAttribute<FSlateColor>::CreateLambda([this]()
+			{
+				const gex::FunicularSim* Sim = GetSim();
+				return FSlateColor(Sim && (Sim->IsExchangeRunning() || Sim->GetAutoPhase() == gex::AutoPhase::Bereit) ? LampGreen : ButtonGray);
+			}))
+	];
 	Row2->AddSlot().FillWidth(1.0f).Padding(2.0f)
 	[
-		MakeButton(LOCTEXT("DoorsOpen", "TÜREN AUF"), SimCall([](gex::FunicularSim& Sim) { Sim.DoorsOpen(); }), Fixed(ButtonGray))
+		MakeButton(LOCTEXT("ExitOpen", "AUSSTIEG AUF"), SimCall([](gex::FunicularSim& Sim) { Sim.OpenExitSide(); }),
+			SideColor(gex::Exchange::Aussteigen))
+	];
+	Row2->AddSlot().FillWidth(1.0f).Padding(2.0f)
+	[
+		MakeButton(LOCTEXT("EntryOpen", "EINSTIEG AUF"), SimCall([](gex::FunicularSim& Sim) { Sim.OpenEntrySide(); }),
+			SideColor(gex::Exchange::Einsteigen))
 	];
 	Row2->AddSlot().FillWidth(1.0f).Padding(2.0f)
 	[
 		MakeButton(LOCTEXT("DoorsClose", "TÜREN ZU"), SimCall([](gex::FunicularSim& Sim) { Sim.DoorsClose(); }), Fixed(ButtonGray))
 	];
-	Row2->AddSlot().FillWidth(1.0f).Padding(2.0f)
+	Row2->AddSlot().FillWidth(0.9f).Padding(2.0f)
 	[
 		MakeButton(LOCTEXT("Dir", "RICHTUNG"), SimCall([](gex::FunicularSim& Sim) { Sim.ToggleDirection(); }), Fixed(ButtonGray))
 	];
+	// Zustand der Türen und des Fahrgastwechsels je Station
+	TSharedRef<SWidget> DoorInfo = SNew(STextBlock)
+		.Font(Font(9, false))
+		.ColorAndOpacity(TextColor)
+		.AutoWrapText(true)
+		.Text_Lambda([this]()
+		{
+			const gex::FunicularSim* Sim = GetSim();
+			if (!Sim)
+			{
+				return FText::GetEmpty();
+			}
+			FString Out;
+			for (int32 St = 0; St < 2; ++St)
+			{
+				int32 Train = -1;
+				for (int32 T = 0; T < 2; ++T)
+				{
+					Train = Sim->StationOfTrain(T) == St ? T : Train;
+				}
+				const TCHAR* Name = St == 0 ? TEXT("Tal") : TEXT("Berg");
+				if (Train < 0)
+				{
+					Out += FString::Printf(TEXT("%s: kein Zug   "), Name);
+					continue;
+				}
+				const gex::TrainState& Ts = Sim->GetTrain(Train);
+				const bool bExit = Ts.Side == gex::FunicularSim::ExitSide(St);
+				FString Door = TEXT("Türen zu");
+				if (Ts.Door != gex::DoorState::Zu)
+				{
+					Door = FString::Printf(TEXT("%s %s %s"), bExit ? TEXT("Ausstieg") : TEXT("Einstieg"),
+						Ts.Side == gex::DoorSide::Links ? TEXT("links") : TEXT("rechts"),
+						Ts.Door == gex::DoorState::Offen ? TEXT("offen") : (Ts.Door == gex::DoorState::Oeffnet ? TEXT("öffnet") : TEXT("schließt")));
+				}
+				Out += FString::Printf(TEXT("%s (Zug %d): %s, %d steigen aus, %d warten\n"), Name, Train + 1, *Door,
+					Sim->GetToAlight(Train), Sim->GetWaitingPassengers(St));
+			}
+			return FText::FromString(Out.TrimEnd());
+		});
 
 	TSharedRef<SWidget> Hint = SNew(STextBlock)
 		.Font(Font(9, true))
@@ -477,6 +542,7 @@ TSharedRef<SWidget> SGEControlPanel::BuildCommands()
 		SNew(SVerticalBox)
 		+ SVerticalBox::Slot().AutoHeight()[Row1]
 		+ SVerticalBox::Slot().AutoHeight()[Row2]
+		+ SVerticalBox::Slot().AutoHeight().Padding(4.0f, 2.0f)[DoorInfo]
 		+ SVerticalBox::Slot().AutoHeight().Padding(2.0f, 4.0f, 2.0f, 0.0f)[Hint]);
 }
 

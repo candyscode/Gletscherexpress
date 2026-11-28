@@ -57,7 +57,8 @@ enum class AutoPhase
 	Seitenwechsel,  // Ausstiegsseite zu, dann Einstiegsseite öffnen
 	TuerenSchliessen,
 	Abfahrtssignal,
-	Fahrt
+	Fahrt,
+	Bereit   // Fahrgastwechsel (Taste FAHRGASTWECHSEL) beendet, Türen bleiben offen bis TÜREN ZU / START
 };
 
 // Türseite in Fahrtrichtung bergwärts: Rechts = Seite des ursprünglichen Bahnsteigs (Unreal -Y), Links = Gegenseite.
@@ -305,6 +306,7 @@ inline const char* ToText(AutoPhase value)
 	case AutoPhase::Aus: return "aus";
 	case AutoPhase::Ankunft: return "Ankunft";
 	case AutoPhase::Seitenwechsel: return "Seitenwechsel";
+	case AutoPhase::Bereit: return "Fahrgastwechsel beendet";
 	case AutoPhase::TuerenOeffnen: return "Türen öffnen";
 	case AutoPhase::Fahrgastwechsel: return "Fahrgastwechsel";
 	case AutoPhase::TuerenSchliessen: return "Türen schließen";

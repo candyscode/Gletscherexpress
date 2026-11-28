@@ -308,17 +308,27 @@ void SGEFreyPanel::PaintMain(FPainter& Pt, const gex::FunicularSim& Sim) const
 
 	// --- Türen ---
 	Pt.Box(200, 380, 450, 220, &FrameBrush, FLinearColor::White, 1);
-	Pt.Text(260, 392, TEXT("TÜREN GESCHLOSSEN"), 17, Dark);
+	Pt.Text(236, 392, Sim.AllDoorsLocked() ? TEXT("TÜREN GESCHLOSSEN") : TEXT("TÜREN OFFEN"), 17,
+		Sim.AllDoorsLocked() ? Dark : Red);
 	Pt.Text(440, 432, TEXT("LINKS"), 13, Dark);
 	Pt.Text(540, 432, TEXT("RECHTS"), 13, Dark);
 	for (int32 Train = 0; Train < 2; ++Train)
 	{
-		const float Y = 470.0f + Train * 62.0f;
-		Pt.Text(222, Y + 6, FString::Printf(TEXT("FAHRZEUG %d"), Train + 1), 14, Dark);
-		// Fahrgasttüren liegen rechts (Bahnsteigseite), links nur die Fahrertür
-		const bool bRight = Sim.IsDoorLocked(Train);
-		Pt.Box(452, Y, 34, 34, &LampBrush, Green, 2);
-		Pt.Box(562, Y, 34, 34, &LampBrush, bRight ? Green : Red, 2);
+		// Seiten in Fahrtrichtung bergwärts: Ausstieg Tal links / Berg rechts, Einstieg Gegenseite
+		const float Y = 460.0f + Train * 64.0f;
+		const gex::TrainState& Ts = Sim.GetTrain(Train);
+		const int32 St = Sim.StationOfTrain(Train);
+		Pt.Text(222, Y + 2, FString::Printf(TEXT("FAHRZEUG %d"), Train + 1), 14, Dark);
+		if (St >= 0)
+		{
+			Pt.Text(222, Y + 22, FString::Printf(TEXT("aus %d  /  ein %d"), Sim.GetToAlight(Train), Sim.GetBoarded(Train)), 11,
+				Dark, false);
+		}
+		const bool bOpen = Ts.Door != gex::DoorState::Zu;
+		const bool bLeft = Ts.Side == gex::DoorSide::Links;
+		const FLinearColor OpenCol = Ts.Door == gex::DoorState::Offen ? Red : Yellow;
+		Pt.Box(452, Y, 34, 34, &LampBrush, bOpen && bLeft ? OpenCol : Green, 2);
+		Pt.Box(562, Y, 34, 34, &LampBrush, bOpen && !bLeft ? OpenCol : Green, 2);
 	}
 
 	// --- Durchsagen ---

@@ -39,86 +39,7 @@
 
 // Hinweis Koordinaten: Blender (rechtshändig) +Y wird beim FBX-Import zu Unreal -Y.
 // Bahnsteig, Fahrzeugtüren und Wartungstreppe liegen daher auf der Unreal-(-Y)-Seite.
-namespace GERailway
-{
-constexpr double CmPerM = 100.0;
-constexpr double SegmentLength = 10.0;   // m, Länge der Tunnel-/Gleismodule
-constexpr double TalHallEnd = 20.0;      // m, bergseitiges Ende der Talstation (kurz über dem Zugende 14,5 m)
-constexpr double MachineHallEnd = 40.0;  // m, Tunnelportal am Ende der Maschinenhalle (build_world.py MH_U1)
-constexpr double TalHallU0 = -24.0;      // Stirnwand Talhalle (build_world.py TAL_U0)
-constexpr double TalEntrD = 26.0;        // Eingangsgebäude (build_world.py TAL_ENTR_D)
-constexpr double TalEntrY0 = -4.2;       // Blender-Y der Kassenwand (TAL_ENTR_Y)
-constexpr double TalGateX = 9.5;         // Schrankenlinie ab Stirnwand (TAL_GATE_X)
-constexpr double TalGateLanes[] = {5.6, 6.4, 7.2, 8.0, 8.8};   // build_world.py TAL_GATES_Y
-constexpr double TalEntrY1 = 14.0;       // Blender-Y der Kassenwand (rechts)  // m, Tunnelportal am Ende der Maschinenhalle (build_world.py MH_U1)
-constexpr double BergCavernStart = 36.0; // m vor dem Haltepunkt Berg
-constexpr double LoopMargin = 15.0;      // m Felskaverne über die Weichen hinaus
-constexpr double RopeHeight = 0.085;     // m über Schienenoberkante (auf den Seilrollen)
-constexpr double BergSheaveU = 17.6;     // Umlenkscheibe Berg: Seil verlässt hier das Gleis (build_world.py)
-constexpr double TalSheaveU = -17.3;     // Spannscheibe Tal (Seilgrube)
-constexpr double TrackStartU = -15.8;    // Gleisbeginn an der Seilgrube Tal (build_world.py TRACK_START_U)
-constexpr double MachineRoomU0 = 26.0;   // Maschinenraum Berg ab Kavernen-Stirnwand
-constexpr double PlatformEdge = 1.30;    // m von Gleismitte
-constexpr double FenceLine = 1.42;       // m von Gleismitte (Bahnsteigseite = Unreal -Y)
-constexpr double StepAboveRail = 1.28;   // m, mittlere Stufenhöhe über der Schienenlinie (= Abteilboden an den Türen)
-constexpr double TrainHalf = 14.5;       // m
-constexpr float MasterGain = 1.8f;       // Gesamtlautstärke aller Töne (+5 dB, per Tonaufnahme F10 abgestimmt)
-constexpr double FloorOff = 0.75;        // m, Abteilboden über Schienenlinie am bergseitigen Abteilende (build_train.py)
-constexpr double LeitstandX0 = 12.6;     // Leitstand Talstation ab Hallenanfang (build_world.py LS_X0/LS_X1)
-constexpr double LeitstandX1 = 18.4;
-constexpr double LeitstandY0 = 3.2;      // Blender-Y (= Unreal -Y): Glasfront .. Hallenwand
-constexpr double LeitstandY1 = 8.2;
-constexpr double LeitstandFloor = 0.12;  // Doppelboden über dem Hallenboden
-constexpr int32 CabCameraSources = 5;    // Drehknopf KAMERA: Front, Bahnsteig Tal, Bergkaverne, Fahrgastraum, Ausweiche
-constexpr double CabLen = 2.15;          // m, Länge des Kommandostands (build_train.py)
-constexpr double ConsoleU = 13.30;
-constexpr double CabDoorU0 = TrainHalf - 2.12;   // Fahrertür, Scharnierseite (build_train.py CAB_DOOR)
-constexpr double CabDoorU1 = TrainHalf - 1.36;
-constexpr double SeatU = ConsoleU - 0.55;        // Fahrersitz (build_cab.py: 0,55 m hinter der Pultkante)       // m, Pultvorderkante ab Zugmitte
-constexpr int32 PicketsPerGate = 7;
-constexpr bool bShowPassengers = false;  // Figuren aus (Optik passte nicht); Fahrgastwechsel läuft im Kern weiter
-constexpr double ExitU = 15.75;          // m, Ausgangsstollen Bergstation ab Haltepunkt (build_world.py EXIT_U)
-constexpr double ExitY1 = 27.0;          // m, Glastür am Stollenende (Unreal -Y)
-
-double SmoothStep(double T)
-{
-	const double C = FMath::Clamp(T, 0.0, 1.0);
-	return C * C * (3.0 - 2.0 * C);
-}
-
-bool IsCorrugated(double X, double L)
-{
-	return (X > 300.0 && X < 700.0) || (X > L - 700.0 && X < L - 300.0);
-}
-
-double DoorCenter(int32 K, int32 Count, double CompartmentLength)
-{
-	double C = -TrainHalf + (K + 0.5) * CompartmentLength;
-	if (K == 0)
-	{
-		C += 0.92;   // wie build_train.py door_center (zur Kanzel hin, Bahnsteigtreppe flach genug)
-	}
-	else if (K == Count - 1)
-	{
-		C -= 0.92;
-	}
-	return C;
-}
-
-double FloorOf(int32 K, double CompartmentLength, double SinA)
-{
-	return (-TrainHalf + (K + 1) * CompartmentLength) * SinA + FloorOff;
-}
-
-const FVector HiddenScale(0.0001, 0.0001, 0.0001);
-
-const TCHAR* SoundNames[] = {TEXT("Rolling"), TEXT("Hum"), TEXT("Chime"), TEXT("DoorMotor"), TEXT("GateBeep"), TEXT("Brake"),
-	TEXT("Alarm"), TEXT("Click"), TEXT("Horn"), TEXT("Ann_Abfahrt"), TEXT("Ann_Berg"), TEXT("Ann_Tal"), TEXT("Ann_Tueren"),
-	TEXT("Ann_Stoerung"), TEXT("AmbTunnel"), TEXT("AmbCabin"), TEXT("SprechRuf"), TEXT("SprechNotruf"), TEXT("Sprech_Leitstand"),
-	TEXT("Sprech_Tal"), TEXT("Sprech_Notruf"), TEXT("ClickKey"), TEXT("ClickKnob"), TEXT("DoorOpen"), TEXT("DoorClose"),
-	TEXT("CabDoorOpen"), TEXT("CabDoorClose"), TEXT("SlideDoor")};
-const FVector IntercomSpeaker(36.0, 73.0, 96.0); // Lautsprecher der Gegensprechstelle am Pult [cm]
-} // namespace GERailway
+#include "Game/GERailwayConst.h"   // Maße und Hilfen (namespace GERailway)
 
 AGERailwayActor::AGERailwayActor()
 {
@@ -1929,6 +1850,7 @@ void AGERailwayActor::Tick(float DeltaSeconds)
 		{
 			UpdatePassengers(DeltaSeconds);
 		}
+		UpdateFlow(DeltaSeconds);
 	}
 }
 
@@ -2039,10 +1961,16 @@ void AGERailwayActor::BuildCrowd()
 	const gex::Params& P = Sim->GetParams();
 	const FVector F = TrackForward();
 	// MetaHuman-Meshes blicken entlang +Y -> Blickrichtung Yaw D braucht Mesh-Yaw D - 90
+	UAnimSequence* LastIdle = nullptr;
+	UAnimSequence* LastWalk = nullptr;
+	USceneComponent* LastRoot = nullptr;
 	auto Spawn = [&](USceneComponent* Parent, const FVector& Pos, double Yaw, bool bSun)
 	{
 		const int32 First = CrowdComps.Num();
-		GECrowd::SpawnPerson(this, Parent, FTransform(FRotator(0.0, Yaw - 90.0, 0.0), Pos), Rng, CrowdComps);
+		LastIdle = nullptr;
+		LastWalk = nullptr;
+		LastRoot = GECrowd::SpawnPerson(this, Parent, FTransform(FRotator(0.0, Yaw - 90.0, 0.0), Pos), Rng, CrowdComps,
+			&LastIdle, &LastWalk);
 		if (bSun)
 		{
 			for (int32 I = First; I < CrowdComps.Num(); ++I)
@@ -2092,9 +2020,25 @@ void AGERailwayActor::BuildCrowd()
 			GECrowd::bForceBackpack = false;
 			return;
 		}
-		for (const FVector2D& Pt : Scatter(9, Xg + 0.9, X0 - 1.4, 4.8, 12.6, 0.85))
+		// Warteraum: Warteplätze für den Fahrgastfluss (GEFlow.cpp), die ersten 9 sind besetzt
+		const TArray<FVector2D> Spots = Scatter(10, Xg + 0.9, X0 - 1.4, 4.8, 12.6, 0.85);
+		for (int32 I = 0; I < Spots.Num(); ++I)
 		{
-			Spawn(SceneRoot, W(Pt.X, Pt.Y), Rng.FRandRange(-45.0, 45.0), false);
+			FlowSpots[0].Add(GetActorLocation() + W(Spots[I].X, Spots[I].Y));
+			if (I >= 9)
+			{
+				continue;
+			}
+			const double Yaw = Rng.FRandRange(-45.0, 45.0);
+			Spawn(SceneRoot, W(Spots[I].X, Spots[I].Y), Yaw, false);
+			const int32 Fi = AddFlowPerson(LastRoot, LastIdle, LastWalk);
+			if (Fi != INDEX_NONE)
+			{
+				Flow[Fi].State = EGEFlowState::Waiting;
+				Flow[Fi].Station = 0;
+				Flow[Fi].Spot = I;
+				Flow[Fi].Yaw = static_cast<float>(Yaw);
+			}
 		}
 		const double Ys = 4.1;
 		for (int32 K = 0; K < 5; ++K)
@@ -2128,7 +2072,36 @@ void AGERailwayActor::BuildCrowd()
 			{
 				// nicht an der Mittelstange (y = 0) stehen
 				const double Yp = FMath::Abs(Pt.Y) < 0.3 ? (Pt.Y < 0.0 ? -0.38 : 0.38) : Pt.Y;
-				Spawn(TrainBodies[Train], FVector(Pt.X * F.X, Yp, Floor) * CmPerM, Rng.FRandRange(-180.0, 180.0), false);
+				const FVector Local = FVector(Pt.X * F.X, Yp, Floor) * CmPerM;
+				Spawn(TrainBodies[Train], Local, Rng.FRandRange(-180.0, 180.0), false);
+				const int32 Fi = AddFlowPerson(LastRoot, LastIdle, LastWalk);
+				if (Fi != INDEX_NONE)
+				{
+					Flow[Fi].State = EGEFlowState::Riding;
+					Flow[Fi].Train = Train;
+					Flow[Fi].SlotLocal = Local;
+				}
+			}
+		}
+	}
+	// Bergstation: Warteplätze oben auf dem linken Bahnsteig (Einstieg Berg links), fünf davon besetzt
+	for (int32 I = 0; I < 8; ++I)
+	{
+		const double U = 16.4 - 1.05 * (I / 2);
+		const double Y = (I % 2) == 0 ? 2.6 : 3.9;
+		const FVector Spot = FlowPointU(1, U + Rng.FRandRange(-0.2, 0.2), Y + Rng.FRandRange(-0.15, 0.15));
+		FlowSpots[1].Add(Spot);
+		if (I < 5)
+		{
+			const double Yaw = -180.0 + Rng.FRandRange(-40.0, 40.0);   // Blick talwärts zum Zug
+			Spawn(SceneRoot, Spot - GetActorLocation(), Yaw, false);
+			const int32 Fi = AddFlowPerson(LastRoot, LastIdle, LastWalk);
+			if (Fi != INDEX_NONE)
+			{
+				Flow[Fi].State = EGEFlowState::Waiting;
+				Flow[Fi].Station = 1;
+				Flow[Fi].Spot = I;
+				Flow[Fi].Yaw = static_cast<float>(Yaw);
 			}
 		}
 	}
@@ -2163,7 +2136,11 @@ void AGERailwayActor::UpdateTalEntrance(float DeltaSeconds, const FVector& Cam)
 	LastTalTrainPos = Pos;
 	for (FSlideDoor& D : TalDoors)
 	{
-		const bool bWant = D.bByTrain ? bApproach : FVector::Dist(Cam, D.Center) < 320.0;
+		bool bWant = D.bByTrain ? bApproach : FVector::Dist(Cam, D.Center) < 320.0;
+		for (const FVector& Wk : FlowWalkers)
+		{
+			bWant = bWant || (FVector::Dist2D(Wk, D.Center) < 300.0 && FMath::Abs(Wk.Z - D.Center.Z) < 300.0);
+		}
 		if (bWant != D.bWanted)
 		{
 			D.bWanted = bWant;
@@ -2231,7 +2208,11 @@ void AGERailwayActor::UpdateOutside(float DeltaSeconds)
 	const FVector Cam = PC->PlayerCameraManager->GetCameraLocation();
 	UpdateTalEntrance(DeltaSeconds, Cam);
 	// Schiebetür: auf, wenn jemand näher als 3,5 m ist
-	const bool bNear = FVector::Dist(Cam, ExitDoorCenter) < 350.0;
+	bool bNear = FVector::Dist(Cam, ExitDoorCenter) < 350.0;
+	for (const FVector& Wk : FlowWalkers)
+	{
+		bNear = bNear || (FVector::Dist2D(Wk, ExitDoorCenter) < 330.0 && FMath::Abs(Wk.Z - ExitDoorCenter.Z) < 300.0);
+	}
 	if (bNear != bExitDoorWanted)
 	{
 		bExitDoorWanted = bNear;
@@ -3006,6 +2987,15 @@ bool AGERailwayActor::GetTourShot(int32 Index, FString& OutName, FTransform& Out
 		OutView = FTransform(FRotator(-6.0, -90.0, 0.0), O + FVector(Xg + 3.5, -4.9, TalHallU0 * F.Z + StepAboveRail + 1.45) * CmPerM);
 		return true;
 	}
+	// Fahrgastwechsel (Taste FAHRGASTWECHSEL in 62, dann Ansichten im Abstand von 4,2 s)
+	case 62: case 63: OutName = Index == 62 ? TEXT("fg_tal_aussteigen_a") : TEXT("fg_tal_aussteigen_b");
+		OutView = At(TrackPoint(-20.5, 1.6, 3.6), TrackForward().Rotation().Yaw + 14.0, -16.0); OutAction = Index == 62 ? 3 : 0; return true;
+	case 64: OutName = TEXT("fg_tal_querung"); OutView = At(TrackPoint(-16.0, 0.4, 3.4), 180.0 - 12.0, -14.0); return true;
+	case 65: OutName = TEXT("fg_berg_aussteigen"); OutView = At(TrackPoint(L + 3.0, -2.6, 3.6), TrackForward().Rotation().Yaw - 16.0, -12.0); return true;
+	case 66: OutName = TEXT("fg_tal_ausgang"); OutView = At(TrackPoint(-24.0, -1.0, 2.2) + FVector(-600.0, 0.0, 0.0), 180.0, -6.0); return true;
+	case 67: case 68: case 69: OutName = FString::Printf(TEXT("fg_tal_einsteigen_%d"), Index - 66);
+		OutView = At(TrackPoint(-21.5, -5.2, 3.6), TrackForward().Rotation().Yaw + 16.0, -14.0); return true;
+	case 70: OutName = TEXT("fg_berg_einsteigen"); OutView = At(TrackPoint(L + 19.5, 4.2, 3.8), 180.0 - 14.0, -16.0); return true;
 	case 60: case 61:
 	{
 		// Leitstand: Raum (60) und Monitorwand (61)
@@ -3149,6 +3139,9 @@ bool AGERailwayActor::HandleControlHit(const FHitResult& Hit)
 	else if (Name == TEXT("HALT")) S.PressHalt();
 	else if (Name == TEXT("QUITT")) S.Acknowledge();
 	else if (Name == TEXT("TUER_AUF")) S.DoorsOpen();
+	else if (Name == TEXT("FG_WECHSEL")) S.StartExchange();
+	else if (Name == TEXT("AUSSTIEG")) S.OpenExitSide();
+	else if (Name == TEXT("EINSTIEG")) S.OpenEntrySide();
 	else if (Name == TEXT("TUER_ZU")) S.DoorsClose();
 	else if (Name == TEXT("RICHTUNG")) S.ToggleDirection();
 	else if (Name == TEXT("DS_TUER")) S.Announce(gex::Announcement::Tueren);

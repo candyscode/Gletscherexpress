@@ -85,7 +85,7 @@ bool GECrowd::IsAvailable()
 }
 
 USceneComponent* GECrowd::SpawnPerson(AActor* Owner, USceneComponent* Parent, const FTransform& Relative, FRandomStream& Rng,
-	TArray<TObjectPtr<USceneComponent>>& OutComponents)
+	TArray<TObjectPtr<USceneComponent>>& OutComponents, UAnimSequence** OutIdle, UAnimSequence** OutWalk)
 {
 	const TArray<FHead>& List = Heads();
 	const int32 HeadIdx = Rng.RandRange(0, List.Num() - 1);
@@ -135,6 +135,26 @@ USceneComponent* GECrowd::SpawnPerson(AActor* Owner, USceneComponent* Parent, co
 		Base->PlayAnimation(Anim, true);
 		Base->SetPosition(Rng.FRandRange(0.0f, Anim->GetPlayLength()), false);
 		Base->SetPlayRate(Rng.FRandRange(0.9f, 1.08f));
+		if (OutIdle)
+		{
+			*OutIdle = Anim;
+		}
+	}
+	if (OutWalk)
+	{
+		// Gehen auf der Stelle: Wurzelknochen festhalten, die Figur bewegt der Fahrgastfluss (GEFlow.cpp)
+		const FString WalkName = bF ? FString::Printf(TEXT("Anims/Loco/%s_Set/%s_N_Walk_F"), SetTag, SetTag)
+			: FString::Printf(TEXT("Anims/Loco/%s_Set/%s_N_Walk_F_VarB"), SetTag, SetTag);
+		UAnimSequence* Walk = Load<UAnimSequence>(WalkName);
+		if (!Walk)
+		{
+			Walk = Load<UAnimSequence>(TEXT("Anims/Loco/MTN_N_Walk_InPlace"));
+		}
+		if (Walk)
+		{
+			Walk->bForceRootLock = true;
+		}
+		*OutWalk = Walk;
 	}
 
 	auto Follow = [&](USkeletalMesh* Mesh) -> USkeletalMeshComponent*
@@ -282,4 +302,16 @@ USceneComponent* GECrowd::SpawnPerson(AActor* Owner, USceneComponent* Parent, co
 		}
 	}
 	return Base;
+}
+
+void GECrowd::SetAnimation(USceneComponent* Person, UAnimSequence* Anim, float PlayRate)
+{
+	USkeletalMeshComponent* Base = Cast<USkeletalMeshComponent>(Person);
+	if (!Base || !Anim)
+	{
+		return;
+	}
+	Base->PlayAnimation(Anim, true);
+	Base->SetPosition(FMath::FRandRange(0.0f, Anim->GetPlayLength()), false);
+	Base->SetPlayRate(PlayRate);
 }

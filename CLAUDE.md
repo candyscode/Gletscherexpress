@@ -1,6 +1,37 @@
 # Gletscherexpress-Simulator – Arbeitsnotizen für Claude
 
 Ziel und Vorbild: siehe `PROJEKT-BRIEFING.md`. Realistischer Standseilbahn-Simulator (UE 5.8, C++).
+Neu im Projekt? Zuerst `Docs/Agent-Onboarding.md` (Einrichtung, Arbeitsweise), dann unten **Aktuelle Baustellen**.
+Repo: GitHub `candyscode/Gletscherexpress` (privat). Nicht im Git: Fab „City Sample Crowds“, Texturen, Gelände
+(per Skript bzw. Fab laden, siehe Onboarding).
+
+## Aktuelle Baustellen (Stand 2026-11-28, Reihenfolge = Priorität)
+1. **Türsteuerung neu – im Spiel noch nicht ausprobiert.** SimCore: `OpenExitSide`, `OpenEntrySide`, `StartExchange`
+   (Taste FG-WECHSEL, Ablauf über die Automatik-Phasen bis `AutoPhase::Bereit`), Seitenwechsel über `PendingSide`,
+   `ToAlight`/`Boarded` je Zug (Eingestiegene steigen beim selben Halt nicht wieder aus). Tests `TestDoorSides`
+   grün. 3D-Pult: linke Tastergruppe jetzt 4 Reihen (Reihe 2 FG-WECHSEL/AUSSTIEG/EINSTIEG/TÜREN ZU, Lampen
+   OFFEN LI/RE). Steuerpult: Abschnitt BEFEHLE mit Türzeile je Station. FREY: Türbild links/rechts je Fahrzeug.
+   Zu tun: im Spiel durchspielen (Halbautomatik, Hand, Automatik), Klickflächen der neu angeordneten Taster prüfen.
+2. **Fahrgastfluss (`Game/GEFlow.cpp`) – gebaut, noch nicht geprüft.** City-Sample-Figuren steigen wirklich aus
+   und ein (Gehanimation `*_N_Walk_F*`, Wurzel festgehalten); Wege mit Bodenstrahlen (nur Bahnsteige, Querungen,
+   Gebäude). Tal: Ausstieg links -> Querung -> Ausgangsgang -> Parkplatz; Einstieg Warteraum -> Glastür ->
+   rechter Bahnsteig. Berg: Ausstieg rechts -> Stollen -> Terrasse; Wartende oben am linken Bahnsteig.
+   Ausgestiegene werden verborgen und später als neue Wartende wieder eingesetzt. Prüfen mit
+   `Scripts\tour.ps1 -Extra "-GETourFrom=62 -GETourTo=70"` (62 löst FG-WECHSEL aus, Ansichten im 4,2-s-Takt).
+   Erwartete Nacharbeit: Wegpunkte in `FlowLeaveRoute`/`FlowEntryRoute`/`FlowArriveRoute` (geschätzt, z. B. die
+   Querung Tal bei u −22,8 und Berg bei u 21,5), Figuren durch Geländer, Fußhöhe auf Stufen, Rundgangkameras.
+   Danach `Scripts\check.ps1` (Fahrgastprüfung) laufen lassen.
+3. **Leitstand ausbauen:** Streckenbild als breite Wandanzeige über der Monitorwand (Slate wie `GEInfoDisplay`),
+   Störprotokoll auf einem Bildschirm am Seitentisch, Fernquittieren (QUITT am Leitstandpult geht schon).
+   Die Ausweichkamera (`CameraView` 4) zeigt noch kein klares Zwei-Gleis-Bild.
+4. **Bessere Durchsagestimme (kostenlos):** Ersatz für Windows-Hedda durch eine freie neuronale Stimme, z. B.
+   Piper (`pip install piper-tts`, deutsche Stimme `de_DE-thorsten-high`, CC0) → `SourceArt/Sounds/raw` →
+   `process_announcements.py` → `import_sounds.py`. Der Nutzer hat kostenlose Downloads freigegeben, aber keine Konten.
+5. **Signaltöne aus freier Bibliothek** (CC0, ohne Login, z. B. BigSoundBank/OpenGameArt): Türgong, Abfahrtssignal,
+   Sperren. Lizenz je Datei in `Docs/` vermerken.
+6. Weitere Liste des Nutzers (Priorität offen): 4K-Messung und Qualitätsstufen, Hauptmenü und Einstellungen,
+   Übungsszenarien mit Bewertung, zeitabhängige Fahrgastströme, Skigebiet und Wetter außen,
+   Seildehnung und Schwingungen, Lernmodus.
 
 ## Aufbau
 - `Source/Gletscherexpress/SimCore/` – **Steuerungskern, reines C++ ohne Unreal-Typen**
@@ -34,7 +65,7 @@ Ziel und Vorbild: siehe `PROJEKT-BRIEFING.md`. Realistischer Standseilbahn-Simul
 
 ## Stand (2026-11-25)
 - MVP spielbar: Berg-/Talfahrt, Ausweiche, 2 Züge am Seil, Steuerpult (Slate), Fahrstand + freie Kamera.
-- Steuerungskern: 209 Testprüfungen grün (Stand 2026-11-28). UE-Build per `Scripts\build.ps1` sauber (UE 5.8.4).
+- Steuerungskern: 230 Testprüfungen grün (Stand 2026-11-28). UE-Build per `Scripts\build.ps1` sauber (UE 5.8.4).
 - Im Spiel getestet: Start, Not-Halt, Quittieren, Zeitraffer, Kreuzung in der Ausweiche, Halt Bergstation.
 - Im Spiel getestet (2026-11-26): Automatik-Umlauf (x20), Übungsfehler Seillage (auslösen, beheben, quittieren).
 - Nicht im Spiel getestet: Umsehen mit rechter Maustaste (per Fernsteuerung nicht möglich).
