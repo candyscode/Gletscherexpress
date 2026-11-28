@@ -162,7 +162,7 @@ AGERailwayActor::AGERailwayActor()
 	for (int32 Station = 0; Station < 2; ++Station)
 	{
 		CabGateIsm.Add(CreateIsm(Station == 0 ? FName(TEXT("CabGatesTal")) : FName(TEXT("CabGatesBerg")),
-			TEXT("/Game/Art/Meshes/SM_Fence.SM_Fence")));
+			TEXT("/Game/Art/Meshes/SM_CabGatePanel.SM_CabGatePanel")));
 	}
 	BergCavern = CreateMeshComponent(TEXT("BergCavern"), TEXT("/Game/Art/Meshes/SM_BergCavern.SM_BergCavern"));
 	BergExit = CreateMeshComponent(TEXT("BergExit"), TEXT("/Game/Art/Meshes/SM_BergExit.SM_BergExit"));
@@ -1197,29 +1197,16 @@ void AGERailwayActor::BuildStations()
 		// Zugang zu den Fahrertüren (Kommandostand) an beiden Zugenden
 		Gaps.Add(TPair<double, double>(Us + TrainHalf - 2.15, Us + TrainHalf - 1.30));
 		Gaps.Add(TPair<double, double>(Us - TrainHalf + 1.30, Us - TrainHalf + 2.15));
-		// Zaun über die ganze Bahnsteiglänge (Treppen -30 … +36 m; Berg bis zur Kavernenwand), sonst Absturz ins Gleis
-		const double FenceEnd = Station == 0 ? TalHallEnd : 25.0;
-		for (double U = Us - 30.0; U < Us + FenceEnd; U += 1.0)
+		// Zäune sind Teil von SM_Platform* (Pfosten senkrecht, Handlauf folgt dem Boden). Hier nur die Zaunfelder vor
+		// den Fahrertüren: waagrecht auf dem Podest, sichtbar solange kein Zug steht (UpdateCabDoors)
+		if (CabGateIsm.IsValidIndex(Station))
 		{
-			const double Uc = U + 0.5;
-			bool bGap = false;
-			bool bCabGap = false;
-			for (int32 G = 0; G < Gaps.Num(); ++G)
+			for (int32 End = 0; End < 2; ++End)
 			{
-				const bool bIn = U + 1.0 > Gaps[G].Key && U < Gaps[G].Value;
-				bGap = bGap || bIn;
-				bCabGap = bCabGap || (bIn && G >= Gaps.Num() - 2);
+				const double Uc = End == 0 ? TrainHalf - 1.725 : -TrainHalf + 1.725;
+				const double Zl = FloorOf(End == 0 ? P.Compartments - 1 : 0, Cl, TrackForward().Z);
+				AddModule(CabGateIsm[Station], Us + Uc, -FenceLine, 0.0, FVector::OneVector, Zl - Uc * TrackForward().Z);
 			}
-			if (!bGap)
-			{
-				AddModule(FenceIsm, Uc, -FenceLine, 0.0, FVector::OneVector, StepAboveRail - 0.09);
-			}
-			else if (bCabGap && CabGateIsm.IsValidIndex(Station))
-			{
-				// vor der Fahrertür: Zaunfeld, das nur bei stehendem Zug geöffnet ist (UpdateCabDoors)
-				AddModule(CabGateIsm[Station], Uc, -FenceLine, 0.0, FVector::OneVector, StepAboveRail - 0.09);
-			}
-			AddModule(FenceIsm, Uc, FenceLine, 0.0, FVector::OneVector, StepAboveRail - 0.09);
 		}
 		// LED-Köpfe der Sperren: eigene Materialinstanz je Station (rot geschlossen, grün offen)
 		UMaterialInstanceDynamic* Mid = UMaterialInstanceDynamic::Create(GateLedIsm[Station]->GetMaterial(0), this);
@@ -2421,6 +2408,10 @@ bool AGERailwayActor::GetTourShot(int32 Index, FString& OutName, FTransform& Out
 		if (Index == 45) { OutName = TEXT("fahrertuer_innen_offen"); OutView = FTransform(FRotator(-15.0, Yaw - 75.0, 0.0), Pt(TrainHalf - 1.4, 0.5, 1.6)); OutAction = 1; }
 		return true;
 	}
+	case 46: OutName = TEXT("sperren_von_oben"); OutView = At(TrackPoint(3.0, -5.6, StepAboveRail + 2.6), TrackForward().Rotation().Yaw + 120.0, -24.0); return true;
+	case 47: OutName = TEXT("zaun_podest_unten"); OutView = At(TrackPoint(-8.5, -4.6, StepAboveRail + 1.4), TrackForward().Rotation().Yaw + 200.0, -16.0); return true;
+	case 48: OutName = TEXT("berg_unteres_bahnsteigende"); OutView = At(TrackPoint(L - 24.0, -5.0, StepAboveRail + 1.8), TrackForward().Rotation().Yaw + 180.0, -18.0); return true;
+	case 49: OutName = TEXT("gegenseite_zaun"); OutView = At(TrackPoint(0.0, 3.6, StepAboveRail + 1.8), TrackForward().Rotation().Yaw - 60.0, -18.0); return true;
 	case 27: case 28: case 29: case 30:
 	{
 		if (!TrainBodies.IsValidIndex(0))

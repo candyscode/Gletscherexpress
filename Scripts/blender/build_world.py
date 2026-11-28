@@ -235,6 +235,7 @@ def build_platform_flight():
 TRAIN_HALF, TRAIN_N, TRAIN_FLOOR_OFF = 14.5, 8, 0.75
 TRAIN_CL = 2 * TRAIN_HALF / TRAIN_N
 STRIP = 1.3                  # Podest-Streifen an der Bahnsteigkante (Rest der Breite = Gehtreppe)
+PLATFORM_EDGE, FENCE_LINE = 1.30, 1.42    # Bahnsteigkante / Zaunlinie ab Gleismitte (wie GERailwayActor.cpp)
 
 
 def train_floor(k):
@@ -256,29 +257,14 @@ def platform_landings():
     return out
 
 
-def build_platform(name, u_start, u_end):
-    """Bahnsteigtreppe einer Station (Ursprung Haltepunkt, y = 0 an der Bahnsteigkante, Breite FLIGHT_W).
-    Gehtreppe mit gleichmäßigen Stufen (Auftritt 0,56 m, Steigung 0,17 m - gut mit Skischuhen); an der Kante ein
-    1,3 m tiefer Streifen mit ebenen Podesten genau auf Höhe der Tür- bzw. Fahrstandsböden; wo der Sprung zur
-    nächsten Stufe zu hoch wäre, eine Zwischenstufe."""
-    b = gx.Builder(name)
+def platform_profile(u_start, u_end):
+    """Stufen der Gehtreppe und Kantenstreifen mit Podesten (x waagrecht, z Oberkante) im Stationssystem."""
     going_u = SEG / 17
     n = int(round((u_end - u_start) / going_u))
     steps = []
     for i in range(n):
         ua = u_start + i * going_u
         steps.append((ua * CA, (ua + going_u) * CA, (ua + going_u / 2) * SA + STEP_ABOVE_RAIL))
-
-    def put(seg, y0, y1, mark):
-        xa, xb, z = seg
-        b.box(((xa + xb) / 2, (y0 + y1) / 2, z - 1.6), (xb - xa + 0.002, y1 - y0, 3.2), "MI_ConcreteSteps")
-        if mark:
-            b.box((xa + 0.05, min(y1, 0.4) / 2, z + 0.004), (0.10, min(y1, 0.4), 0.012), "MI_YellowMark")
-
-    # Gehtreppe (Hauptbreite)
-    for seg in steps:
-        put(seg, STRIP, FLIGHT_W, False)
-    # Kantenstreifen: Stufen, durch Podeste ersetzt
     strip = list(steps)
     for (la, lb, zl) in platform_landings():
         xa, xb = la * CA, lb * CA
@@ -295,15 +281,11 @@ def build_platform(name, u_start, u_end):
                 new.append((xb, sb_, z))
         new.append((xa, xb, zl))
         strip = sorted(new)
-    # Zwischenstufen an den Podestenden, wo der Höhensprung > 0,22 m ist
-    final = []
-    for i, seg in enumerate(strip):
-        final.append(list(seg))
+    final = [list(seg) for seg in strip]
     for i in range(len(final) - 1):
         a_, c_ = final[i], final[i + 1]
         dz = c_[2] - a_[2]
         if abs(dz) > 0.22:
-            # kürzere Seite (Nicht-Podest) um 0,38 m kürzen und Zwischenstufe einfügen
             if (a_[1] - a_[0]) > (c_[1] - c_[0]):
                 cut = min(0.38, (a_[1] - a_[0]) * 0.5)
                 mid = [a_[1] - cut, a_[1], a_[2] + dz / 2]
@@ -314,23 +296,129 @@ def build_platform(name, u_start, u_end):
                 c_[0] += cut
             final.append(mid)
     final.sort()
+    return steps, [tuple(f) for f in final]
+
+
+def seg_z(segs, x):
+    for (xa, xb, z) in segs:
+        if xa - 1e-6 <= x <= xb + 1e-6:
+            return z
+    return segs[0][2] if x < segs[0][0] else segs[-1][2]
+
+
+def railing(b, y, runs, floor_fn, ref_fn, h=1.05):
+    """Geländer mit senkrechten Pfosten (≤ 1,25 m), Handlauf/Mittel-/Fußstab folgen der Bezugslinie (auf Podesten
+    waagrecht, auf Treppen in Stufenneigung), Füllstäbe alle 12,5 cm; an jedem Laufende ein Endpfosten.
+    runs = [(x0, x1, [Zwischenpunkte])]."""
+    for (x0, x1, extra) in runs:
+        if x1 - x0 < 0.15:
+            continue
+        pts = sorted(set([x0, x1] + [x for x in extra if x0 < x < x1]))
+        full = []
+        for xa, xb in zip(pts, pts[1:]):
+            k = max(1, int(math.ceil((xb - xa) / 1.25)))
+            full += [xa + (xb - xa) * i / k for i in range(k)]
+        full.append(pts[-1])
+        for x in full:
+            zf = floor_fn(x)
+            zr = ref_fn(x)
+            b.cylinder((x, y, zf - 0.02), (x, y, zr + h), 0.024, "MI_Stainless", segs=10)
+            b.box((x, y, zf + 0.005), (0.09, 0.09, 0.01), "MI_Stainless")
+        for xa, xb in zip(full, full[1:]):
+            za, zb = ref_fn(xa), ref_fn(xb)
+            for dz, r in ((h, 0.022), (0.55, 0.012), (0.12, 0.012)):
+                b.cylinder((xa, y, za + dz), (xb, y, zb + dz), r, "MI_Stainless", segs=8, caps=False)
+            m = max(1, int((xb - xa) / 0.125))
+            for i in range(1, m):
+                x = xa + (xb - xa) * i / m
+                z = za + (zb - za) * i / m
+                b.cylinder((x, y, z + 0.12), (x, y, z + h), 0.008, "MI_Stainless", segs=6, caps=False)
+
+
+def platform_gaps():
+    """Lücken im Bahnsteigzaun (Stationssystem u): Sperren vor den Fahrgasttüren und Fahrertür-Felder."""
+    gaps = [(train_door(k) - 0.74, train_door(k) + 0.72) for k in range(TRAIN_N)]
+    gaps += [(TRAIN_HALF - 2.15, TRAIN_HALF - 1.30), (-TRAIN_HALF + 1.30, -TRAIN_HALF + 2.15)]
+    return sorted(gaps)
+
+
+def build_platform(name, u_start, u_end, end_rail=False):
+    """Bahnsteigtreppe einer Station (Ursprung Haltepunkt, y = 0 an der Bahnsteigkante, Breite FLIGHT_W).
+    Gehtreppe mit gleichmäßigen Stufen (Auftritt 0,56 m, Steigung 0,17 m - gut mit Skischuhen); an der Kante ein
+    1,3 m tiefer Streifen mit ebenen Podesten genau auf Höhe der Tür- bzw. Fahrstandsböden; wo der Sprung zur
+    nächsten Stufe zu hoch wäre, eine Zwischenstufe. Dazu die Geländer an der Bahnsteigkante (Lücken für Sperren und
+    Fahrertür-Felder) und auf der Gegenseite, gebaut nach der tatsächlichen Bodenhöhe."""
+    b = gx.Builder(name)
+    steps, final = platform_profile(u_start, u_end)
+
+    def put(seg, y0, y1, mark):
+        xa, xb, z = seg
+        b.box(((xa + xb) / 2, (y0 + y1) / 2, z - 1.6), (xb - xa + 0.002, y1 - y0, 3.2), "MI_ConcreteSteps")
+        if mark:
+            b.box((xa + 0.05, min(y1, 0.4) / 2, z + 0.004), (0.10, min(y1, 0.4), 0.012), "MI_YellowMark")
+
+    for seg in steps:
+        put(seg, STRIP, FLIGHT_W, False)
     prev_z = None
     for seg in final:
-        put(tuple(seg), 0.0, STRIP, prev_z is None or seg[2] > prev_z + 0.01)
+        put(seg, 0.0, STRIP, prev_z is None or seg[2] > prev_z + 0.01)
         prev_z = seg[2]
-    # Gelbe Kantenlinie an der Bahnsteigkante entlang der Podeste
     for (la, lb, zl) in platform_landings():
         if lb * CA < steps[0][0] or la * CA > steps[-1][1]:
             continue
         b.box(((la + lb) / 2 * CA, 0.06, zl + 0.004), ((lb - la) * CA, 0.12, 0.012), "MI_YellowMark")
-    # Handlauf in Bahnsteigmitte
+
+    x_s, x_e = steps[0][0], steps[-1][1]
+    line = lambda x: x / CA * SA + STEP_ABOVE_RAIL                   # noqa: E731 (Stufenlinie Mitte Auftritt)
+
+    def ref_edge(x):
+        for (la, lb, zl) in platform_landings():
+            if la * CA - 1e-6 <= x <= lb * CA + 1e-6:
+                return zl
+        return line(x)
+    # Bahnsteigkante: Läufe zwischen den Lücken, Stützpunkte an den Podestenden
+    breaks = [x for (la, lb, _) in platform_landings() for x in (la * CA, lb * CA)]
+    runs, cur = [], x_s + 0.05
+    for (ga, gb) in platform_gaps():
+        xa, xb = ga * CA, gb * CA
+        if xb < x_s or xa > x_e:
+            continue
+        runs.append((cur, xa, breaks))
+        cur = xb
+    runs.append((cur, x_e - 0.05, breaks))
+    yf = FENCE_LINE - PLATFORM_EDGE
+    railing(b, yf, runs, lambda x: seg_z(final, x), ref_edge)
+    # Gegenseite (schmale Treppe, gleiche Stufenlinie), Zaun an der Gleiskante
+    railing(b, -(FENCE_LINE + PLATFORM_EDGE), [(x_s + 0.05, x_e - 0.05, [])], lambda x: seg_z(steps, x), line)
+    # Handlauf in Bahnsteigmitte mit Endpfosten und Bögen
     ya = 3.6
-    a = Vector((u_start * CA, ya, u_start * SA + STEP_ABOVE_RAIL + 1.0))
-    c = Vector((u_end * CA, ya, u_end * SA + STEP_ABOVE_RAIL + 1.0))
-    b.cylinder(a, c, 0.025, "MI_Stainless", segs=10, caps=False)
-    for i in range(0, n, 4):
-        xa, xb, z = steps[i]
-        b.cylinder(((xa + xb) / 2, ya, z), ((xa + xb) / 2, ya, z + 1.0), 0.022, "MI_Stainless", segs=8)
+    xa, xb = x_s + 0.4, x_e - 0.4
+    za, zb = line(xa) + 1.0, line(xb) + 1.0
+    b.cylinder((xa, ya, za), (xb, ya, zb), 0.025, "MI_Stainless", segs=10, caps=False)
+    n_post = max(2, int((xb - xa) / 2.2))
+    for i in range(n_post + 1):
+        x = xa + (xb - xa) * i / n_post
+        b.cylinder((x, ya, seg_z(steps, x) - 0.02), (x, ya, line(x) + 1.0), 0.022, "MI_Stainless", segs=8)
+    if end_rail:
+        # offenes unteres Ende (Bergstation): Quergeländer über die ganze Treppenbreite
+        x0 = x_s + 0.05
+        zf = seg_z(steps, x0)
+        for yy in (yf, FLIGHT_W - 0.05):
+            b.cylinder((x0, yy, zf - 0.02), (x0, yy, zf + 1.05), 0.024, "MI_Stainless", segs=10)
+        for dz in (1.05, 0.55, 0.12):
+            b.cylinder((x0, yf, zf + dz), (x0, FLIGHT_W - 0.05, zf + dz), 0.02, "MI_Stainless", segs=8, caps=False)
+        yy = yf + 0.125
+        while yy < FLIGHT_W - 0.05:
+            b.cylinder((x0, yy, zf + 0.12), (x0, yy, zf + 1.05), 0.008, "MI_Stainless", segs=6, caps=False)
+            yy += 0.125
+    return b.finish()
+
+
+def build_cab_gate_panel():
+    """Zaunfeld vor der Fahrertür (0,85 m, waagrecht): Unreal blendet es ein, solange kein Zug steht.
+    Ursprung = Mitte unten an der Zaunlinie."""
+    b = gx.Builder("SM_CabGatePanel")
+    railing(b, 0.0, [(-0.42, 0.42, [])], lambda x: 0.0, lambda x: 0.0)
     return b.finish()
 
 
@@ -662,7 +750,7 @@ def build_berg_cavern():
         normal = (quad[1] - quad[0]).cross(quad[2] - quad[0])
         if normal.dot(Vector((1, 0, 0))) < 0:
             quad.reverse()
-        b.face(quad, "MI_Rock")
+        b.face(quad, "MI_RockWhitewash")       # wie die Kaverne (sonst brauner Ring)
     _ = verts
     b.track_box(u0, u1, -5.0, 9.0, FLOOR_H - 0.3, FLOOR_H, "MI_Concrete")
     # Lüfter (Brandschutz) unter der Firste
@@ -1074,8 +1162,9 @@ def main():
         "track": build_track(),
         "stair": build_stair(),
         "flight": build_platform_flight(),
-        "platal": build_platform("SM_PlatformTal", -30.0, TAL_U1),
-        "plaberg": build_platform("SM_PlatformBerg", -30.0, 26.0),
+        "platal": build_platform("SM_PlatformTal", TAL_U0, TAL_U1),
+        "plaberg": build_platform("SM_PlatformBerg", -30.0, 26.0, end_rail=True),
+        "cabgate": build_cab_gate_panel(),
         "sgate": build_service_gate(),
         "gate": build_gate(),
         "gateled": build_gate_led(),

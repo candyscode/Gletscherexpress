@@ -7,6 +7,8 @@
 # Ursprung Teile: Mitte auf der Montagefläche (z = 0), Drehachse Z.
 # Positionen sind in UNREAL-Koordinaten angegeben (Y nach rechts); Blender-Y = -Unreal-Y (FBX-Spiegelung).
 import math
+
+import bpy
 import os
 import sys
 
@@ -137,7 +139,7 @@ def build_console():
     b.cylinder(V(0.52, -0.60, DESK_Z + 0.12), V(0.42, -0.60, DESK_Z + 0.20), 0.015, "MI_Chrome", segs=16)
     lathe(b, [(0.024, -0.012), (0.024, 0.012), (0.0004, 0.0125)], "MI_PanelDark", segs=20, center=tuple(V(0.52, -0.60, DESK_Z + 0.12)))
 
-    build_driver_seat(b, -0.55)
+    build_driver_seat(b, SEAT_X)
     return b.finish()
 
 
@@ -159,31 +161,82 @@ def build_driver_seat(b, xc):
     box(b, xc + 0.08, xc + 0.20, 0.215, 0.225, 0.37, 0.38, "MI_Stainless")                  # Höhenhebel
     chamfer_box(b, xc + 0.18, xc + 0.21, 0.215, 0.235, 0.36, 0.39, 0.004, shell)
     box(b, xc - 0.05, xc + 0.20, -0.225, -0.215, 0.37, 0.38, "MI_Stainless")                # Längsverstellung
-    # Sitzpolster mit Seitenwangen und Vorderkante
-    chamfer_box(b, xc - 0.24, xc + 0.22, -0.235, 0.235, 0.40, 0.44, 0.01, shell)              # Schale
-    chamfer_box(b, xc - 0.23, xc + 0.19, -0.17, 0.17, 0.44, 0.505, 0.03, fab)                # Sitzfläche
-    for y0, y1 in ((-0.235, -0.165), (0.165, 0.235)):
-        chamfer_box(b, xc - 0.23, xc + 0.19, y0, y1, 0.44, 0.535, 0.03, fab)                 # Wangen
-    b.cylinder(V(xc + 0.19, -0.225, 0.47), V(xc + 0.19, 0.225, 0.47), 0.035, fab, segs=20)  # Vorderkante gerollt
-    # Rückenlehne (12° geneigt): Schale, Polster, Wangen, Lordose, Kopfstütze mit Spalt
+    # Polster, Lehne, Kopfstütze, Armlehnen als weich gerundete Einzelteile (soft_part), siehe seat_soft_parts()
+
+
+SEAT_X = -0.55
+SOFT_PARTS = []
+
+
+def soft_part(mat, center, size, bevel, rot=None, segments=5):
+    """Gepolstertes Teil: Quader mit umlaufend runder Kante (Bevel, 5 Segmente) und weicher Schattierung.
+    center/size in Blender-Koordinaten (Pultsystem); rot = Rotationsmatrix um den Mittelpunkt."""
+    import bmesh
+    bm = bmesh.new()
+    bmesh.ops.create_cube(bm, size=1.0)
+    for v in bm.verts:
+        v.co = Vector((v.co.x * size[0], v.co.y * size[1], v.co.z * size[2]))
+    bmesh.ops.bevel(bm, geom=list(bm.edges), offset=bevel, segments=segments, profile=0.5, affect="EDGES")
+    for v in bm.verts:
+        co = v.co if rot is None else rot @ v.co
+        v.co = co + Vector(center)
+    bm.normal_update()
+    uv = bm.loops.layers.uv.verify()
+    for f in bm.faces:
+        f.smooth = True
+        n = f.normal
+        ax = max(range(3), key=lambda k: abs(n[k]))
+        for loop in f.loops:
+            co = loop.vert.co
+            loop[uv].uv = (co.y, co.z) if ax == 0 else ((co.x, co.z) if ax == 1 else (co.x, co.y))
+    mesh = bpy.data.meshes.new("soft")
+    bm.to_mesh(mesh)
+    bm.free()
+    mesh.materials.append(gx.get_material(mat))
+    obj = bpy.data.objects.new("soft", mesh)
+    bpy.context.scene.collection.objects.link(obj)
+    SOFT_PARTS.append(obj)
+    return obj
+
+
+def seat_soft_parts():
+    """Fahrersitz-Polster nach Bauart Isringhausen/Grammer: Sitzkissen mit Seitenwangen und Vorderrolle, Lehne mit
+    Lordosenwölbung und Seitenwangen, Rückenschale, Kopfstütze auf Chromstangen, gepolsterte Armlehnen auf Stützen."""
+    fab, shell = "MI_SeatLeather", "MI_KnobBlack"
+    xc = SEAT_X
+    tilt = Matrix.Rotation(math.radians(-3), 3, "Y")                 # Sitzfläche hinten 3° tiefer
+    soft_part(fab, V(xc - 0.01, 0.0, 0.465), (0.48, 0.44, 0.10), 0.035, tilt)
+    for yy in (-0.215, 0.215):                                        # Seitenwangen Sitz
+        soft_part(fab, V(xc - 0.03, yy, 0.49), (0.44, 0.075, 0.11), 0.034, tilt)
+    soft_part(fab, V(xc + 0.215, 0.0, 0.47), (0.07, 0.42, 0.085), 0.034)   # Vorderrolle (Oberschenkelauflage)
+    # Lehne um den Drehpunkt hinten am Sitz um 12° nach hinten geneigt
+    piv = Vector(V(xc - 0.255, 0.0, 0.52))
     back = Matrix.Rotation(math.radians(12), 3, "Y")
-    def bb(cx, cy, cz, sx, sy, sz, mat):
-        b.box(V(cx, cy, cz), (sx, sy, sz), mat, back)
-    bx0 = xc - 0.27
-    bb(bx0 - 0.035, 0.0, 0.86, 0.05, 0.48, 0.74, shell)
-    bb(bx0 + 0.01, 0.0, 0.84, 0.07, 0.34, 0.62, fab)
-    for yy in (-0.205, 0.205):
-        bb(bx0 + 0.025, yy, 0.83, 0.10, 0.09, 0.58, fab)                                   # Seitenwangen
-    bb(bx0 + 0.045, 0.0, 0.66, 0.05, 0.32, 0.16, fab)                                      # Lordosenpolster
-    bb(bx0 - 0.07, 0.0, 1.27, 0.05, 0.32, 0.20, shell)                                     # Kopfstützenschale
-    bb(bx0 - 0.03, 0.0, 1.27, 0.07, 0.29, 0.18, fab)                                       # Kopfstütze
-    for yy in (-0.09, 0.09):
-        bb(bx0 - 0.05, yy, 1.18, 0.016, 0.016, 0.10, "MI_Chrome")                          # Stangen
-    # Klappbare Armlehnen mit Polster
-    for yy in (-0.275, 0.275):
-        chamfer_box(b, xc - 0.27, xc + 0.08, yy - 0.035, yy + 0.035, 0.66, 0.705, 0.012, fab)
-        chamfer_box(b, xc - 0.29, xc - 0.22, yy - 0.025, yy + 0.025, 0.60, 0.67, 0.006, shell)
-        b.cylinder(V(xc - 0.25, yy - 0.03, 0.635), V(xc - 0.25, yy + 0.03, 0.635), 0.02, "MI_Stainless", segs=12)
+
+    def on_back(dx, y, dz):
+        return tuple(piv + back @ Vector((dx, -y, dz)))
+    soft_part(shell, on_back(-0.05, 0.0, 0.34), (0.05, 0.50, 0.70), 0.02, back)          # Rückenschale
+    soft_part(fab, on_back(0.0, 0.0, 0.33), (0.08, 0.40, 0.62), 0.035, back)              # Lehnenpolster
+    soft_part(fab, on_back(0.04, 0.0, 0.17), (0.06, 0.32, 0.16), 0.03, back)              # Lordosenwölbung
+    for yy in (-0.215, 0.215):                                                             # Seitenwangen Lehne
+        soft_part(fab, on_back(0.03, yy, 0.30), (0.11, 0.08, 0.50), 0.038, back)
+    soft_part(shell, on_back(-0.03, 0.0, 0.83), (0.06, 0.30, 0.19), 0.025, back)          # Kopfstützenschale
+    soft_part(fab, on_back(0.01, 0.0, 0.83), (0.07, 0.28, 0.17), 0.03, back)              # Kopfstütze
+    for yy in (-0.08, 0.08):
+        p0, p1 = Vector(on_back(-0.01, yy, 0.64)), Vector(on_back(-0.01, yy, 0.76))
+        SOFT_PARTS.append(None)
+        SOFT_PARTS.pop()
+        cyl = gx.Builder("rod")
+        cyl.cylinder(tuple(p0), tuple(p1), 0.007, "MI_Chrome", segs=10)
+        SOFT_PARTS.append(cyl.finish())
+    # Armlehnen: Polster auf Stütze, Gelenk an der Lehne
+    for yy in (-0.285, 0.285):
+        soft_part(fab, V(xc - 0.08, yy, 0.69), (0.32, 0.075, 0.055), 0.025)
+        rod = gx.Builder("arm")
+        rod.cylinder(V(xc - 0.18, yy, 0.665), V(xc - 0.18, yy, 0.43), 0.016, "MI_Chrome", segs=12)
+        rod.cylinder(V(xc - 0.18, yy, 0.43), V(xc - 0.05, yy, 0.43), 0.016, "MI_Chrome", segs=12)
+        rod.cylinder(V(xc - 0.23, yy - 0.03, 0.69), V(xc - 0.23, yy + 0.03, 0.69), 0.022, "MI_KnobBlack", segs=12)
+        SOFT_PARTS.append(rod.finish())
 
 
 # ---------------------------------------------------------------------------
@@ -294,6 +347,14 @@ PARTS = [part_bezel, part_lens, part_selector, part_key_barrel, part_key, part_m
 def main():
     gx.reset_scene()
     console = build_console()
+    # weiche Sitzteile ins Pult-Mesh übernehmen (gleiches Unreal-Mesh SM_CabConsole)
+    seat_soft_parts()
+    bpy.ops.object.select_all(action="DESELECT")
+    for o in SOFT_PARTS:
+        o.select_set(True)
+    console.select_set(True)
+    bpy.context.view_layer.objects.active = console
+    bpy.ops.object.join()
     gx.export_fbx(console, OUT)
     parts = []
     for fn in PARTS:
