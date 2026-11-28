@@ -10,7 +10,9 @@ struct Params
 	// --- Strecke ---
 	double TrackLength = 3786.0;       // m, Schräglänge Haltepunkt Tal -> Haltepunkt Berg
 	double HeightDiff = 1100.0;        // m, 1.740 m -> 2.840 m
-	double PassingLoopLength = 240.0;  // m, gerader Teil der Ausweiche (Annahme)
+	double AltitudeTal = 1740.0;       // m ü. A. Haltepunkt Tal (Schild Talstation)
+	double InfoWelcomeTime = 20.0;     // s "Herzlich Willkommen" nach der Abfahrt, danach Fahrtanzeige
+	double PassingLoopLength = 80.0;   // m, gerader Teil der Ausweiche: 2 Zuglängen (29 m) + Reserve, Kreuzung in der Mitte (Annahme)
 	double PassingLoopTransition = 60.0; // m, Weichenbereich je Seite (Annahme)
 	double TrackSpacingLoop = 5.2;     // m, Gleisabstand in der Ausweiche (Annahme)
 

@@ -136,6 +136,14 @@ public:
 	int GetExchangeCount(int train) const { return ExchangeCount[train == 0 ? 0 : 1]; }
 	/** Station, an der ein Zug steht (0 = Tal, 1 = Berg), sonst -1. */
 	int StationOfTrain(int train) const;
+	// --- Fahrgastanzeige (Zustand je Zug aus dem Betriebszustand abgeleitet) ---
+	InfoScreen GetInfoScreen(int train) const;
+	/** Station, zu der der Zug fährt bzw. als Nächstes fährt (0 = Tal, 1 = Berg). */
+	int GetTrainDestination(int train) const;
+	/** Höhe des Zuges in m ü. A. (Zugmitte). */
+	double GetTrainAltitude(int train) const;
+	/** Geschätzte Restfahrzeit bis zum Halt [s] (0 im Stillstand in der Station). */
+	double GetTimeToArrival() const;
 	bool IsBrakeTestRunning() const { return BrakeTestTimer > 0.0; }
 	/** Verbrauch eines Batteriesystems nach Schalterstellungen [W]. */
 	double GetBatteryLoadW() const;

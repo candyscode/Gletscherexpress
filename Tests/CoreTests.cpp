@@ -601,6 +601,43 @@ void TestPassengerExchange()
 	Expect(sim.StationOfTrain(1) == 0, "Zug 2 steht jetzt im Tal");
 }
 
+void TestInfoScreens()
+{
+	std::printf("Test: Fahrgastanzeige (Zustandsautomat)\n");
+	FunicularSim sim;
+	sim.SetPassengers(0, 0);
+	sim.SetPassengers(1, 0);
+	Expect(sim.GetInfoScreen(0) == InfoScreen::Willkommen, "Zug im Tal ohne Fahrgäste: Willkommen");
+	Expect(sim.GetTrainDestination(0) == 1 && sim.GetTrainDestination(1) == 0, "Fahrtziel Zug 1 Berg, Zug 2 Tal");
+	Expect(std::fabs(sim.GetTrainAltitude(0) - 1740.0) < 1.0, Fmt("Höhe Tal %.0f m", sim.GetTrainAltitude(0)));
+	DoExchange(sim);
+	Expect(sim.GetInfoScreen(0) == InfoScreen::Willkommen, "nach dem Einsteigen: Willkommen");
+	sim.PressStart();
+	Run(sim, 5.0);
+	Expect(sim.GetInfoScreen(0) == InfoScreen::Willkommen, "erste Sekunden der Fahrt: Willkommen");
+	Run(sim, 30.0);
+	Expect(sim.GetInfoScreen(0) == InfoScreen::Fahrt, "danach: Fahrtanzeige");
+	Expect(sim.GetTrainAltitude(0) > 1745.0 && sim.GetTrainAltitude(1) < 2835.0, "Höhen ändern sich gegenläufig");
+	Expect(sim.GetTimeToArrival() > 60.0, Fmt("Restfahrzeit plausibel (%.0f s)", sim.GetTimeToArrival()));
+	// Not-Halt auf der Strecke -> Betriebshalt, Quittieren und weiter
+	sim.ToggleNotHalt();
+	RunUntil(sim, [&] { return std::fabs(sim.GetVelocity()) < 0.01; }, 60.0);
+	Expect(sim.GetInfoScreen(0) == InfoScreen::Betriebshalt, "Not-Halt auf der Strecke: Betriebshalt");
+	sim.ToggleNotHalt();
+	Run(sim, 1.0);
+	sim.Acknowledge();
+	sim.PressStart();
+	RunUntil(sim, [&] { return sim.GetDistanceToGo() < sim.GetParams().ArrivalAnnounceDistance - 5.0; }, 900.0);
+	Expect(sim.GetInfoScreen(0) == InfoScreen::Ankunft, "Einfahrt: Ankunft (nächster Halt)");
+	RunUntil(sim, [&] { return InStillstand(sim); }, 300.0);
+	Expect(sim.GetInfoScreen(0) == InfoScreen::Aussteigen, "Halt am Berg mit Fahrgästen: Aussteigen");
+	Expect(sim.GetTrainDestination(0) == 0, "nächstes Ziel Zug 1: Tal");
+	DoExchange(sim);
+	Expect(sim.GetInfoScreen(0) == InfoScreen::Willkommen, "nach dem Fahrgastwechsel am Berg: Willkommen");
+	sim.SetMode(Mode::Revision);
+	Expect(sim.GetInfoScreen(1) == InfoScreen::Sonderfahrt, "Revision: Sonderfahrt");
+}
+
 void TestCabDoors()
 {
 	std::printf("Test: Fahrertüren\n");
@@ -651,6 +688,7 @@ int main()
 	TestBrakeTest();
 	TestArrivalSequence();
 	TestPassengerExchange();
+	TestInfoScreens();
 	TestCabDoors();
 
 	std::printf("\n%d Prüfungen, %d Fehler\n", Checks, Failures);

@@ -848,6 +848,67 @@ int FunicularSim::RandomLoad()
 	return static_cast<int>((RandomState >> 8) % static_cast<unsigned>(P.MaxPassengers + 1));
 }
 
+int FunicularSim::GetTrainDestination(int train) const
+{
+	const int here = StationOfTrain(train);
+	if (here >= 0)
+	{
+		return 1 - here;                     // steht in einer Station: nächste Fahrt geht zur anderen
+	}
+	const bool up = (train == 0) == (Dir == Direction::Berg);
+	return up ? 1 : 0;
+}
+
+double FunicularSim::GetTrainAltitude(int train) const
+{
+	return P.AltitudeTal + P.HeightDiff * std::clamp(GetTrainPosition(train) / P.TrackLength, 0.0, 1.0);
+}
+
+double FunicularSim::GetTimeToArrival() const
+{
+	if (!IsMovingState())
+	{
+		return 0.0;
+	}
+	const double d = DistanceToGo(S, Dir);
+	const double v = std::max(std::fabs(V), 1.0);
+	// grob: Rest mit aktueller Geschwindigkeit, Bahnsteigzone mit Schleichfahrt
+	return std::max(0.0, d - P.StationZone) / std::max(v, P.VStation) + std::min(d, P.StationZone) / P.VStation;
+}
+
+InfoScreen FunicularSim::GetInfoScreen(int train) const
+{
+	if (CurrentMode == Mode::Revision)
+	{
+		return InfoScreen::Sonderfahrt;
+	}
+	if (EmergencyActive)
+	{
+		return InfoScreen::Notruf;
+	}
+	const int here = StationOfTrain(train);
+	if (here >= 0)
+	{
+		// Halt in der Station: Ausstieg läuft (oder steht noch bevor) -> Abschied; sonst Einstieg -> Willkommen
+		const bool alighting = ExchangeStep == Exchange::Aussteigen ||
+			(ExchangeStep == Exchange::Keiner && Trains[train == 0 ? 0 : 1].Passengers > 0);
+		return alighting ? InfoScreen::Aussteigen : InfoScreen::Willkommen;
+	}
+	if (!IsMovingState())
+	{
+		return InfoScreen::Betriebshalt;     // Stillstand auf der Strecke (Störung, Not-Halt, Handbetrieb)
+	}
+	if (DistanceToGo(S, Dir) <= P.ArrivalAnnounceDistance)
+	{
+		return InfoScreen::Ankunft;          // Einfahrt (auch das Anhalten am Haltepunkt)
+	}
+	if (State == OpState::Anhalten)
+	{
+		return InfoScreen::Betriebshalt;     // Bremsung auf der Strecke
+	}
+	return TripTime < P.InfoWelcomeTime ? InfoScreen::Willkommen : InfoScreen::Fahrt;
+}
+
 int FunicularSim::StationOfTrain(int train) const
 {
 	if (State != OpState::Stillstand || !IsAtStation())

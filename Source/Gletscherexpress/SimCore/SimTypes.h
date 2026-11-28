@@ -82,6 +82,18 @@ enum class Exchange
 	Fertig
 };
 
+// Fahrgastanzeige im Zug (Bildschirme in den Abteilen)
+enum class InfoScreen
+{
+	Willkommen,    // Einsteigen und erste Fahrsekunden: "Herzlich Willkommen", Fahrtziel
+	Fahrt,         // aktuelle Höhe, Geschwindigkeit, Restfahrzeit, Streckenband
+	Ankunft,       // Einfahrt: "Nächster Halt", Ausstiegsseite
+	Aussteigen,    // Halt, Ausstiegsseite offen: "Schönen Skitag!" bzw. "Gute Heimreise!"
+	Betriebshalt,  // Halt auf der Strecke (Störung, Not-Halt): Beruhigungstext
+	Notruf,        // Fahrgastnotruf aktiv
+	Sonderfahrt    // Revision: kein Fahrgastbetrieb
+};
+
 // Einspielbare Übungsfehler
 enum class TrainingFault
 {

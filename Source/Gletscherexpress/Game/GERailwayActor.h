@@ -22,6 +22,7 @@ struct FGECheckFinding
 };
 
 class SGEFreyPanel;
+class SGEInfoDisplay;
 class UAudioComponent;
 class UCameraComponent;
 class UExponentialHeightFogComponent;
@@ -207,6 +208,11 @@ private:
 	UPROPERTY()
 	TArray<TObjectPtr<UMaterialInstanceDynamic>> CabControlMids;
 	TSharedPtr<SGEFreyPanel> FreyScreenWidget;
+	/** Fahrgastanzeigen je Zug (Slate -> Render-Target -> Bildebenen vor den Abteilbildschirmen). */
+	TArray<TSharedPtr<SGEInfoDisplay>> InfoWidgets;
+	UPROPERTY()
+	TArray<TObjectPtr<UTextureRenderTarget2D>> InfoTargets;
+	float InfoTimer = 0.0f;
 	FWidgetRenderer* ScreenRenderer = nullptr;
 	gex::DoorState LastStationDoor[2] = {gex::DoorState::Zu, gex::DoorState::Zu};
 

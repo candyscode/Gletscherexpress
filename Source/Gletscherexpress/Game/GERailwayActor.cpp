@@ -25,6 +25,7 @@
 #include "Engine/TextureRenderTarget2D.h"
 #include "Game/GECrowd.h"
 #include "Game/GEFreyPanel.h"
+#include "Game/GEInfoDisplay.h"
 #include "Kismet/GameplayStatics.h"
 #include "Kismet/KismetRenderingLibrary.h"
 #include "AudioMixerBlueprintLibrary.h"
@@ -1398,6 +1399,41 @@ void AGERailwayActor::BuildCabs()
 	UMaterialInstanceDynamic* CamMid = UMaterialInstanceDynamic::Create(ScreenMaterial, this);
 	CamMid->SetTextureParameterValue(TEXT("ScreenTex"), CameraTarget);
 	CamMid->SetScalarParameterValue(TEXT("Brightness"), 1.6f);
+
+	// Fahrgastanzeigen: je Zug ein Render-Target, Bildebene vor jedem Abteilbildschirm (build_train.py: Trennwand
+	// b0 + 0,35 m, Bildfläche 0,56 x 0,31 m, zeigt bergwärts)
+	{
+		const gex::Params& Pp = Sim->GetParams();
+		const double Cl = Pp.TrainLength / Pp.Compartments;
+		for (int32 T = 0; T < 2 && TrainBodies.IsValidIndex(T); ++T)
+		{
+			InfoWidgets.Add(SNew(SGEInfoDisplay).Railway(this).Train(T));
+			UTextureRenderTarget2D* Rt = NewObject<UTextureRenderTarget2D>(this);
+			Rt->RenderTargetFormat = RTF_RGBA8_SRGB;
+			Rt->ClearColor = FLinearColor::Black;
+			Rt->InitAutoFormat(static_cast<uint32>(SGEInfoDisplay::BaseWidth), static_cast<uint32>(SGEInfoDisplay::BaseHeight));
+			Rt->UpdateResourceImmediate(true);
+			InfoTargets.Add(Rt);
+			UMaterialInstanceDynamic* Mid = UMaterialInstanceDynamic::Create(ScreenMaterial, this);
+			Mid->SetTextureParameterValue(TEXT("ScreenTex"), Rt);
+			Mid->SetScalarParameterValue(TEXT("Brightness"), 2.4f);
+			Mid->SetScalarParameterValue(TEXT("Roughness"), 0.3f);
+			// Ebene: lokale X -> -Y (rechts im Bild), lokale Y -> -Z (unten im Bild), Normale +X (bergwärts)
+			const FRotator Rot = FMatrix(FVector(0, -1, 0), FVector(0, 0, -1), FVector(1, 0, 0), FVector::ZeroVector).Rotator();
+			for (int32 K = 1; K < Pp.Compartments; ++K)
+			{
+				const double B0 = -TrainHalf + K * Cl;
+				const double Xs = (B0 + 0.35) * F.X + 0.037;
+				const double Zs = (B0 + 0.35) * F.Z + 3.85 - 0.45;
+				if (PlaneMesh)
+				{
+					UStaticMeshComponent* Pl = AddMeshComponent(TrainBodies[T], PlaneMesh, Mid, FVector(Xs, 0.0, Zs) * CmPerM, Rot,
+						FVector(0.56, 0.31, 1.0), false);
+					Pl->SetCastShadow(false);
+				}
+			}
+		}
+	}
 	CamMid->SetScalarParameterValue(TEXT("Roughness"), 0.85f);
 
 	FGECabAssets Assets;
@@ -2346,6 +2382,20 @@ void AGERailwayActor::UpdateMonitors(float DeltaSeconds)
 		MonitorTimer = 0.0f;
 	}
 
+	InfoTimer += DeltaSeconds;
+	if (ScreenRenderer && InfoTimer >= 0.5f)
+	{
+		for (int32 T = 0; T < InfoWidgets.Num() && T < InfoTargets.Num(); ++T)
+		{
+			if (InfoWidgets[T].IsValid() && InfoTargets[T])
+			{
+				ScreenRenderer->DrawWidget(InfoTargets[T], InfoWidgets[T].ToSharedRef(),
+					FVector2D(SGEInfoDisplay::BaseWidth, SGEInfoDisplay::BaseHeight), InfoTimer);
+			}
+		}
+		InfoTimer = 0.0f;
+	}
+
 	CaptureTimer += DeltaSeconds;
 	if (!bInCab || CaptureTimer < 0.2f)
 	{
@@ -2683,6 +2733,22 @@ bool AGERailwayActor::GetTourShot(int32 Index, FString& OutName, FTransform& Out
 		const double Xg = TalHallU0 * F.X - TalGateX;
 		OutName = TEXT("crowd_test");
 		OutView = FTransform(FRotator(-6.0, -90.0, 0.0), O + FVector(Xg + 3.5, -4.9, TalHallU0 * F.Z + StepAboveRail + 1.45) * CmPerM);
+		return true;
+	}
+	case 59:
+	{
+		// Nahaufnahme Fahrgastanzeige (Abteil 4, Zug 1): Blick talwärts auf den Bildschirm an der Trennwand
+		if (!TrainBodies.IsValidIndex(0))
+		{
+			return false;
+		}
+		const FTransform Tf = TrainBodies[0]->GetComponentTransform();
+		const double Cl = P.TrainLength / P.Compartments;
+		const double B0 = -TrainHalf + 3 * Cl;
+		const FVector Target = Tf.TransformPosition(FVector((B0 + 0.35) * TrackForward().X, 0.0, (B0 + 0.35) * TrackForward().Z + 3.4) * CmPerM);
+		const FVector Pos = Tf.TransformPosition(FVector((B0 + 1.6) * TrackForward().X, 0.15, ((B0 + 1.6) * TrackForward().Z + 3.1)) * CmPerM);
+		OutName = TEXT("fahrgastanzeige");
+		OutView = FTransform((Target - Pos).Rotation(), Pos);
 		return true;
 	}
 	case 50: case 51:
