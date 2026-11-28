@@ -751,6 +751,20 @@ def build_berg_cavern():
         if normal.dot(Vector((1, 0, 0))) < 0:
             quad.reverse()
         b.face(quad, "MI_RockWhitewash")       # wie die Kaverne (sonst brauner Ring)
+    # Betonierter Portalkragen um den Tunnelmund (statt nackter Röhrenkante im Fels): 0,3 m vorstehend
+    ui, ring_w = u0 + 0.30, 1.20
+    cin, cout = circle(segs), circle(segs, ring_w)
+    plate_with_hole(b, ui, cout, cin, "MI_Concrete", Vector((1, 0, 0)))
+    for j in range(segs):
+        jn = (j + 1) % segs
+        for pts, inward in ((cout, False), (cin, True)):
+            quad = [T(u0 - 0.02, *pts[j]), T(ui, *pts[j]), T(ui, *pts[jn]), T(u0 - 0.02, *pts[jn])]
+            normal = (quad[1] - quad[0]).cross(quad[2] - quad[0])
+            mid = (quad[0] + quad[2]) / 2
+            out = (mid - T((u0 - 0.02 + ui) / 2, *BORED_C)).normalized()
+            if (normal.dot(out) < 0) != inward:
+                quad.reverse()
+            b.face(quad, "MI_Concrete")
     _ = verts
     b.track_box(u0, u1, -5.0, 9.0, FLOOR_H - 0.3, FLOOR_H, "MI_Concrete")
     # Lüfter (Brandschutz) unter der Firste
