@@ -267,7 +267,7 @@ private:
 	UPROPERTY()
 	TObjectPtr<UInstancedStaticMeshComponent> GateLowerIsm;   // untere Stange der Sperren-Lamellen
 	UPROPERTY()
-	TObjectPtr<UInstancedStaticMeshComponent> TrainDoorIsm;
+	TArray<TObjectPtr<UStaticMeshComponent>> TrainDoorLeaves;   // (Zug*2 + Seite)*Abteile + Abteil, Seite 0 = rechts
 	UPROPERTY()
 	TObjectPtr<UInstancedStaticMeshComponent> RopeIsm;
 	UPROPERTY()

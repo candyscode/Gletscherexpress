@@ -26,6 +26,7 @@ struct TrainState
 	int Passengers = 0;
 	DoorState Door = DoorState::Zu;
 	double DoorProgress = 0.0; // 0 = zu, 1 = offen
+	DoorSide Side = DoorSide::Rechts;  // Seite, zu der Door/DoorProgress gehören (die andere Seite ist zu)
 	Brake TrackBrake;          // Schienenzangenbremse
 	std::array<double, 4> BatterySoc{{0.82, 0.8, 0.84, 0.79}}; // Ladezustand der 4 Batteriesysteme (0..1)
 	// Fahrertüren (Drehtür zum Kommandostand, Bahnsteigseite): 0 = bergseitiges, 1 = talseitiges Zugende
@@ -37,6 +38,7 @@ struct StationState
 {
 	DoorState PlatformDoor = DoorState::Zu;
 	double DoorProgress = 0.0;
+	DoorSide Side = DoorSide::Rechts;  // Bahnsteig, dessen Sperren Door/DoorProgress beschreiben
 };
 
 struct Permission
@@ -127,6 +129,9 @@ public:
 	int GetSwitch(CabSwitch which) const { return Switches[static_cast<int>(which)]; }
 	/** Fahrgäste, die in der Station (0 = Tal, 1 = Berg) auf den nächsten Zug warten. */
 	int GetWaitingPassengers(int station) const { return NextLoad[station == 0 ? 0 : 1]; }
+	Exchange GetExchange() const { return ExchangeStep; }
+	static DoorSide ExitSide(int station) { return station == 0 ? DoorSide::Links : DoorSide::Rechts; }
+	static DoorSide EntrySide(int station) { return station == 0 ? DoorSide::Rechts : DoorSide::Links; }
 	/** Zählt die Fahrgastwechsel eines Zuges (alle aus, Wartende ein) – zum Erkennen in der Darstellung. */
 	int GetExchangeCount(int train) const { return ExchangeCount[train == 0 ? 0 : 1]; }
 	/** Station, an der ein Zug steht (0 = Tal, 1 = Berg), sonst -1. */
@@ -173,7 +178,7 @@ private:
 	void UpdateEnergy(double h);
 	void UpdateIntercom(double h);
 	void UpdateBrakeTest(double h);
-	void UpdatePassengerExchange();
+	void UpdatePassengerExchange(double h);
 	int RandomLoad();
 
 	void React(int code);
@@ -226,6 +231,8 @@ private:
 	double BrakeTestApplyTime = -1.0;
 	bool ArrivalAnnounced = false;
 	std::array<int, 2> NextLoad{{0, 0}};       // Wartende je Station
+	Exchange ExchangeStep = Exchange::Keiner;
+	std::array<double, 2> ExchangeAcc{{0.0, 0.0}};   // Bruchteile beim schrittweisen Aus-/Einsteigen
 	std::array<bool, 2> Exchanged{{false, false}};
 	std::array<int, 2> ExchangeCount{{0, 0}};
 

@@ -145,7 +145,6 @@ AGERailwayActor::AGERailwayActor()
 	GatePicketIsm = CreateIsm(TEXT("GatePickets"), TEXT("/Game/Art/Meshes/SM_GatePicket.SM_GatePicket"));
 	GateLowerIsm = CreateIsm(TEXT("GateLowerBars"), TEXT("/Game/Art/Meshes/SM_GatePicket.SM_GatePicket"));
 	FenceIsm = CreateIsm(TEXT("Fences"), TEXT("/Game/Art/Meshes/SM_Fence.SM_Fence"));
-	TrainDoorIsm = CreateIsm(TEXT("TrainDoors"), TEXT("/Game/Art/Meshes/SM_TrainDoor.SM_TrainDoor"));
 	RopeIsm = CreateIsm(TEXT("Rope"), TEXT("/Engine/BasicShapes/Cylinder.Cylinder"), false, false);
 	EscapeSignIsm = CreateIsm(TEXT("EscapeSigns"), TEXT("/Game/Art/Meshes/SM_EscapeSign.SM_EscapeSign"), false, false);
 	HmPlateIsm = CreateIsm(TEXT("HmPlates"), TEXT("/Game/Art/Meshes/SM_HmPlate.SM_HmPlate"), false, false);
@@ -1253,9 +1252,20 @@ void AGERailwayActor::BuildTrains()
 	const FVector F = TrackForward();
 	const double SlopeDeg = FMath::RadiansToDegrees(FMath::Asin(F.Z));
 
-	for (int32 I = 0; I < 2 * P.Compartments; ++I)
+	// Fahrgasttüren: je Zug, Seite (R = Bahnsteigseite -Y, L = Gegenseite) und Abteil ein eigenes Türblatt, weil das
+	// Stück Lackierung (EXPRESS/Steinbock) auf jeder Tür anders ist und mit der Tür mitfährt
+	for (int32 Train = 0; Train < 2 && TrainBodies.IsValidIndex(Train); ++Train)
 	{
-		TrainDoorIsm->AddInstance(FTransform(FRotator::ZeroRotator, GetActorLocation(), HiddenScale), true);
+		for (const TCHAR* SideTag : {TEXT("R"), TEXT("L")})
+		{
+			for (int32 K = 0; K < P.Compartments; ++K)
+			{
+				const FString Path = FString::Printf(TEXT("/Game/Art/Meshes/SM_TrainDoor%s%d.SM_TrainDoor%s%d"), SideTag, K, SideTag, K);
+				UStaticMesh* DoorMesh = LoadObject<UStaticMesh>(nullptr, *Path);
+				TrainDoorLeaves.Add(DoorMesh ? AddMeshComponent(TrainBodies[Train], DoorMesh, nullptr, FVector::ZeroVector,
+					FRotator::ZeroRotator, FVector::OneVector, true) : nullptr);
+			}
+		}
 	}
 	RopeSegments = FMath::CeilToInt((P.TrackLength + 2.0 * BergCavernStart) / SegmentLength);
 	for (int32 I = 0; I < 2 * RopeSegments; ++I)
@@ -2132,23 +2142,31 @@ void AGERailwayActor::UpdateDynamic(float DeltaSeconds)
 	const double Cl = P.TrainLength / P.Compartments;
 	const double SlopeDeg = FMath::RadiansToDegrees(FMath::Asin(F.Z));
 
-	// Züge und Fahrgasttüren (waagrechte Schiebetüren, öffnen zur Zugmitte)
-	TArray<FTransform> Doors;
-	Doors.Reserve(2 * P.Compartments);
+	// Züge und Fahrgasttüren (waagrechte Schiebetüren, öffnen zur Zugmitte); es fährt nur die Seite auf, die der
+	// Steuerungskern gerade freigibt (Ausstiegs- bzw. Einstiegsseite)
 	for (int32 Train = 0; Train < 2; ++Train)
 	{
 		const FTransform Tf = TrainTransform(Train);
 		TrainBodies[Train]->SetWorldTransform(Tf);
-		const double Slide = Sim->GetTrain(Train).DoorProgress * 0.95 * F.X;
-		for (int32 K = 0; K < P.Compartments; ++K)
+		const gex::TrainState& Ts = Sim->GetTrain(Train);
+		for (int32 Side = 0; Side < 2; ++Side)          // 0 = rechts, 1 = links
 		{
-			const double C = DoorCenter(K, P.Compartments, Cl);
-			const double Dir = C > 0.0 ? -1.0 : 1.0;
-			const FVector Local((C * F.X + Dir * Slide) * CmPerM, 0.0, FloorOf(K, Cl, F.Z) * CmPerM);
-			Doors.Add(FTransform(Tf.GetRotation(), Tf.TransformPosition(Local)));
+			const bool bActive = (Side == 0) == (Ts.Side == gex::DoorSide::Rechts);
+			const double Slide = (bActive ? Ts.DoorProgress : 0.0) * 0.95 * F.X;
+			for (int32 K = 0; K < P.Compartments; ++K)
+			{
+				const int32 Idx = (Train * 2 + Side) * P.Compartments + K;
+				UStaticMeshComponent* Leaf = TrainDoorLeaves.IsValidIndex(Idx) ? TrainDoorLeaves[Idx].Get() : nullptr;
+				if (!Leaf)
+				{
+					continue;
+				}
+				const double C = DoorCenter(K, P.Compartments, Cl);
+				const double Dir = C > 0.0 ? -1.0 : 1.0;
+				Leaf->SetRelativeLocation(FVector((C * F.X + Dir * Slide) * CmPerM, 0.0, FloorOf(K, Cl, F.Z) * CmPerM));
+			}
 		}
 	}
-	TrainDoorIsm->BatchUpdateInstancesTransforms(0, Doors, true, true, true);
 
 	// Bahnsteigsperren: Schrankenbaum schwenkt hoch, Gitterstäbe bleiben senkrecht, LED rot/grün
 	TArray<FTransform> Booms;

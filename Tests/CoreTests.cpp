@@ -547,36 +547,60 @@ void TestArrivalSequence()
 	Run(blocked, 6.0);
 	Expect(blocked.GetTrain(0).Door == DoorState::Offen, "nach Freigabe öffnen die Türen");
 }
+// Ein vollständiger Fahrgastwechsel: Ausstiegsseite auf, alle raus, zu, Einstiegsseite auf, einsteigen, zu
+void DoExchange(FunicularSim& sim)
+{
+	const int before0 = sim.GetExchangeCount(0);
+	const int before1 = sim.GetExchangeCount(1);
+	sim.DoorsOpen();
+	Run(sim, 6.0);
+	if (sim.GetExchange() == Exchange::Aussteigen)
+	{
+		Expect(sim.GetTrain(0).Side == FunicularSim::ExitSide(sim.StationOfTrain(0)), "Zug 1: Ausstiegsseite offen");
+		Expect(sim.GetTrain(1).Side == FunicularSim::ExitSide(sim.StationOfTrain(1)), "Zug 2: Ausstiegsseite offen");
+		RunUntil(sim, [&] { return sim.GetTrain(0).Passengers == 0 && sim.GetTrain(1).Passengers == 0; }, 120.0);
+		Expect(sim.GetTrain(0).Passengers == 0 && sim.GetTrain(1).Passengers == 0, "alle ausgestiegen");
+		sim.DoorsClose();
+		Run(sim, 6.0);
+		sim.DoorsOpen();
+		Run(sim, 6.0);
+	}
+	Expect(sim.GetExchange() == Exchange::Einsteigen, "Einstiegsseite offen");
+	Expect(sim.GetTrain(0).Side == FunicularSim::EntrySide(sim.StationOfTrain(0)), "Zug 1: Einstiegsseite");
+	RunUntil(sim, [&] { return sim.GetExchangeCount(0) > before0 && sim.GetExchangeCount(1) > before1; }, 120.0);
+	sim.DoorsClose();
+	Run(sim, 6.0);
+}
+
 void TestPassengerExchange()
 {
-	std::printf("Test: Fahrgastwechsel in den Endstationen\n");
+	std::printf("Test: Fahrgastwechsel in den Endstationen (getrennte Türseiten)\n");
 	FunicularSim sim;
 	const int waitingTal = sim.GetWaitingPassengers(0);
 	const int waitingBerg = sim.GetWaitingPassengers(1);
 	Expect(waitingTal >= 0 && waitingTal <= sim.GetParams().MaxPassengers, "Wartende Tal im Bereich");
 	Expect(sim.StationOfTrain(0) == 0 && sim.StationOfTrain(1) == 1, "Zug 1 im Tal, Zug 2 am Berg");
-	sim.DoorsOpen();
-	Run(sim, 6.0);
+	DoExchange(sim);
 	Expect(sim.GetTrain(0).Passengers == waitingTal && sim.GetTrain(1).Passengers == waitingBerg,
-		"alle aus, Wartende eingestiegen");
+		Fmt("Wartende eingestiegen (Zug 1: %.0f, erwartet %.0f)", sim.GetTrain(0).Passengers, waitingTal));
 	Expect(sim.GetExchangeCount(0) == 1 && sim.GetExchangeCount(1) == 1, "ein Wechsel je Zug");
 	const int nextTal = sim.GetWaitingPassengers(0);
-	sim.DoorsClose();
-	Run(sim, 6.0);
 	sim.DoorsOpen();
-	Run(sim, 6.0);
+	Run(sim, 30.0);
 	Expect(sim.GetExchangeCount(0) == 1 && sim.GetTrain(0).Passengers == waitingTal, "kein zweiter Wechsel ohne Fahrt");
 	sim.DoorsClose();
 	Run(sim, 6.0);
-	// Fahrt: Zug 1 kommt am Berg an, Zug 2 im Tal -> Zug 2 übernimmt die neuen Wartenden im Tal
+	// Fahrt: Zug 1 kommt am Berg an (Fahrgäste steigen dort aus), Zug 2 im Tal übernimmt die neuen Wartenden
 	sim.PressStart();
 	RunUntil(sim, [&] { return sim.GetState() == OpState::Stillstand && sim.IsAtStation() && sim.GetTime() > 30.0; }, 900.0);
-	sim.DoorsOpen();
-	Run(sim, 6.0);
-	Expect(sim.GetTrain(1).Passengers == nextTal, "Zug 2 nimmt die Wartenden im Tal auf");
+	Expect(sim.StationOfTrain(0) == 1, "Zug 1 am Berg");
+	DoExchange(sim);
+	Expect(sim.GetTrain(1).Passengers == nextTal, Fmt("Zug 2 nimmt die Wartenden im Tal auf (%.0f, erwartet %.0f)",
+		sim.GetTrain(1).Passengers, nextTal));
 	Expect(sim.GetExchangeCount(0) == 2 && sim.GetExchangeCount(1) == 2, "je Halt ein Wechsel");
 	Expect(sim.StationOfTrain(1) == 0, "Zug 2 steht jetzt im Tal");
 }
+
 void TestCabDoors()
 {
 	std::printf("Test: Fahrertüren\n");

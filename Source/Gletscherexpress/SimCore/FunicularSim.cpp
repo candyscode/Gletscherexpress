@@ -453,15 +453,46 @@ void FunicularSim::DoorsOpen()
 		SetHint("Türfreigabe gesperrt (Schlüsselschalter TÜRFREIGABE)");
 		return;
 	}
-	for (TrainState& train : Trains)
+	// Getrennte Fahrgastströme: zuerst die Ausstiegsseite, nach dem Aussteigen die Einstiegsseite
+	bool anyAboard = false;
+	for (int t = 0; t < 2; ++t)
 	{
-		CommandOpen(train.Door);
+		anyAboard = anyAboard || (StationOfTrain(t) >= 0 && Trains[t].Passengers > 0);
 	}
-	for (StationState& station : Stations)
+	Exchange next = ExchangeStep;
+	if (ExchangeStep == Exchange::Keiner)
 	{
-		CommandOpen(station.PlatformDoor);
+		next = anyAboard ? Exchange::Aussteigen : Exchange::Einsteigen;
 	}
-	Info("Türen öffnen");
+	else if (ExchangeStep == Exchange::Aussteigen && !anyAboard)
+	{
+		next = Exchange::Einsteigen;
+	}
+	if (next != ExchangeStep)
+	{
+		for (const TrainState& train : Trains)
+		{
+			if (train.Door != DoorState::Zu)
+			{
+				SetHint("Erst die Türen der Ausstiegsseite schließen");
+				return;
+			}
+		}
+	}
+	ExchangeStep = next;
+	const bool exitSide = ExchangeStep == Exchange::Aussteigen;
+	for (int t = 0; t < 2; ++t)
+	{
+		const int station = std::max(0, StationOfTrain(t));
+		Trains[t].Side = exitSide ? ExitSide(station) : EntrySide(station);
+		CommandOpen(Trains[t].Door);
+	}
+	for (int st = 0; st < 2; ++st)
+	{
+		Stations[st].Side = exitSide ? ExitSide(st) : EntrySide(st);
+		CommandOpen(Stations[st].PlatformDoor);
+	}
+	Info(exitSide ? "Türen Ausstiegsseite öffnen" : "Türen Einstiegsseite öffnen");
 	Events.push_back(SimEvent::TuerenOeffnen);
 }
 
@@ -827,24 +858,48 @@ int FunicularSim::StationOfTrain(int train) const
 	return pos < 0.5 * P.TrackLength ? 0 : 1;
 }
 
-void FunicularSim::UpdatePassengerExchange()
+void FunicularSim::UpdatePassengerExchange(double h)
 {
-	// In der Endstation steigen alle aus; die Wartenden steigen ein, sobald die Türen ganz offen sind.
+	// Ausstiegsseite offen: alle steigen nach und nach aus. Einstiegsseite offen: die Wartenden steigen ein.
 	for (int t = 0; t < 2; ++t)
 	{
 		const int station = StationOfTrain(t);
-		if (Exchanged[t] || station < 0 || Trains[t].Door != DoorState::Offen)
+		TrainState& train = Trains[t];
+		if (station < 0 || train.Door != DoorState::Offen)
 		{
 			continue;
 		}
-		Exchanged[t] = true;
-		Trains[t].Passengers = NextLoad[station];
-		NextLoad[station] = RandomLoad();
-		++ExchangeCount[t];
-		char buffer[120];
-		std::snprintf(buffer, sizeof(buffer), "Fahrgastwechsel Zug %d in Station %s: %d Fahrgäste", t + 1,
-			station == 0 ? "Tal" : "Berg", Trains[t].Passengers);
-		Info(buffer);
+		if (ExchangeStep == Exchange::Aussteigen && train.Passengers > 0)
+		{
+			ExchangeAcc[t] += P.AlightRate * h;
+			const int n = std::min(train.Passengers, static_cast<int>(ExchangeAcc[t]));
+			train.Passengers -= n;
+			ExchangeAcc[t] -= n;
+			if (train.Passengers == 0)
+			{
+				char buffer[100];
+				std::snprintf(buffer, sizeof(buffer), "Zug %d in Station %s: alle ausgestiegen", t + 1, station == 0 ? "Tal" : "Berg");
+				Info(buffer);
+			}
+		}
+		else if (ExchangeStep == Exchange::Einsteigen && !Exchanged[t])
+		{
+			ExchangeAcc[t] += P.BoardRate * h;
+			const int want = NextLoad[station];
+			const int n = std::min(want - train.Passengers, static_cast<int>(ExchangeAcc[t]));
+			train.Passengers += std::max(n, 0);
+			ExchangeAcc[t] -= std::max(n, 0);
+			if (train.Passengers >= want)
+			{
+				Exchanged[t] = true;
+				NextLoad[station] = RandomLoad();
+				++ExchangeCount[t];
+				char buffer[120];
+				std::snprintf(buffer, sizeof(buffer), "Fahrgastwechsel Zug %d in Station %s: %d Fahrgäste", t + 1,
+					station == 0 ? "Tal" : "Berg", train.Passengers);
+				Info(buffer);
+			}
+		}
 	}
 }
 
@@ -863,6 +918,8 @@ void FunicularSim::BeginTrip()
 	ServiceBrake.Commanded = false;
 	ArrivalAnnounced = DistanceToGo(S, Dir) <= P.ArrivalAnnounceDistance; // kurze Fahrten ohne Durchsage
 	Exchanged = {{false, false}};
+	ExchangeStep = Exchange::Keiner;
+	ExchangeAcc = {{0.0, 0.0}};
 	Integrator = 0.0;
 	VSet = 0.0;
 	VSetAbs = 0.0;
@@ -1002,7 +1059,7 @@ void FunicularSim::Step(double h)
 		EncoderDrift += P.EncoderDriftRate * h;
 	}
 	UpdateDoors(h);
-	UpdatePassengerExchange();
+	UpdatePassengerExchange(h);
 	UpdateSupervision(h);
 	UpdateAutomatic(h);
 	UpdateControl(h);
@@ -1102,16 +1159,34 @@ void FunicularSim::UpdateAutomatic(double h)
 		if (allOpen)
 		{
 			Phase = AutoPhase::Fahrgastwechsel;
-			PhaseTimer = P.DwellTime;
+			PhaseTimer = ExchangeStep == Exchange::Aussteigen ? P.AlightMinTime : P.DwellTime;
 		}
 		break;
 	}
 	case AutoPhase::Fahrgastwechsel:
+	{
 		PhaseTimer -= h;
-		if (PhaseTimer <= 0.0)
+		bool done = PhaseTimer <= 0.0;
+		for (int t = 0; t < 2; ++t)
+		{
+			if (StationOfTrain(t) < 0)
+			{
+				continue;
+			}
+			done = done && (ExchangeStep == Exchange::Aussteigen ? Trains[t].Passengers == 0 : Exchanged[t]);
+		}
+		if (done)
 		{
 			DoorsClose();
-			Phase = AutoPhase::TuerenSchliessen;
+			Phase = ExchangeStep == Exchange::Aussteigen ? AutoPhase::Seitenwechsel : AutoPhase::TuerenSchliessen;
+		}
+		break;
+	}
+	case AutoPhase::Seitenwechsel:
+		if (AllDoorsLocked())
+		{
+			DoorsOpen();
+			Phase = AutoPhase::TuerenOeffnen;
 		}
 		break;
 	case AutoPhase::TuerenSchliessen:

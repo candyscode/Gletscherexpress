@@ -11,6 +11,7 @@ import math
 import os
 import sys
 
+import bmesh
 import bpy
 from mathutils import Matrix, Vector
 
@@ -189,8 +190,10 @@ def body_material(um, j):
         return BLACK
     if j in (4, 5, 6):
         return ROOF
-    if right and j in (8, 9) and door:
-        return None                      # Türöffnung Bahnsteigseite
+    if j in (1, 2, 8, 9) and door:
+        return None                      # Türöffnungen beidseitig (getrennter Aus- und Einstieg)
+    if j in (1, 2) and frame:
+        return BLACK
     if right and j in (8, 9) and cab_door:
         return None                      # Fahrertür Bahnsteigseite (eigenes Türblatt SM_CabDoor)
     if right and j in (8, 9) and frame:
@@ -244,8 +247,9 @@ def build_body(body, glass):
     for k in range(N):
         c = door_center(k)
         fl = floor_of(k)
-        body.box((c * CA, 1.07, fl + 1.95), (0.62 * CA, 0.03, 0.035), "MI_LedGreen")
-        body.box((c * CA, 1.064, fl + 1.95), (0.70 * CA, 0.02, 0.07), BLACK)
+        for sd in (1, -1):
+            body.box((c * CA, sd * 1.07, fl + 1.95), (0.62 * CA, 0.03, 0.035), "MI_LedGreen")
+            body.box((c * CA, sd * 1.064, fl + 1.95), (0.70 * CA, 0.02, 0.07), BLACK)
 
 
 def build_cab_door(body, glass, s):
@@ -443,6 +447,26 @@ def build_cab_door_leaf():
 # ---------------------------------------------------------------------------
 # Innenraum
 # ---------------------------------------------------------------------------
+def strap_handle(b, top):
+    """Haltegriff wie in Bahnen üblich: Klemmschelle um die Haltestange, Gurtband, D-Griff aus rundem Kunststoff."""
+    x, y, z = top.x, top.y, top.z
+    b.cylinder((x - 0.025, y, z), (x + 0.025, y, z), 0.026, "MI_Stainless", segs=14)     # Schelle
+    b.box((x, y, z - 0.035), (0.03, 0.012, 0.03), "MI_Stainless")                         # Schellenfuß
+    b.box((x, y, z - 0.13), (0.032, 0.006, 0.17), "MI_Rubber")                             # Gurtband
+    b.box((x, y, z - 0.22), (0.05, 0.02, 0.03), "MI_Rubber")                               # Gurtschlaufe
+    # D-Griff: oben gerade Querstange, unten Bogen (Ring aus Segmenten), Ebene entlang der Stange
+    zc, r = z - 0.29, 0.06
+    pts = []
+    for i in range(13):
+        a = math.radians(180 + 15 * i)                         # unterer Halbbogen
+        pts.append((x + r * math.cos(a), y, zc + 0.6 * r * math.sin(a)))
+    pts.append((x + r, y, zc + 0.045))
+    pts.append((x - r, y, zc + 0.045))
+    pts.append(pts[0])
+    for pa, pb in zip(pts, pts[1:]):
+        b.cylinder(pa, pb, 0.011, "MI_KnobBlack", segs=8)
+
+
 def build_interior(body):
     st = "MI_Stainless"
     bnds = boundaries()
@@ -521,9 +545,7 @@ def build_interior(body):
         body.cylinder(P(-cab_u + 0.3, ys, 3.62), P(cab_u - 0.3, ys, 3.62), 0.018, st, segs=10)
         u = -cab_u + 0.6
         while u < cab_u - 0.5:
-            p = P(u, ys, 3.62)
-            body.box((p.x, ys, p.z - 0.11), (0.03, 0.008, 0.2), "MI_Rubber")
-            body.box((p.x, ys, p.z - 0.23), (0.13, 0.025, 0.035), "MI_Rubber")
+            strap_handle(body, P(u, ys, 3.62))
             u += 0.75
     # Deckenleuchte im Kommandostand
     for s in (1, -1):
@@ -578,13 +600,14 @@ def add_text_side(body, text, size, u_start, side, z0, width_target=None, outlin
     bpy.context.view_layer.update()
     xs = [v[0] for v in obj.bound_box]
     scale = (width_target / (max(xs) - min(xs))) if width_target else 1.0
-    y_side = side * (1.05 + 0.025)
+    y_side = side * (1.05 + 0.0025)
 
     def tf(co):
+        # Linie flach wie Lackierung: Rohrtiefe (co.z) auf 3 % gestaucht -> ~1 mm, keine plastischen Wülste
         tx = (co.x - min(xs)) * scale
         if side > 0:
-            return P(u_start - tx, y_side + co.z, z0 + co.y)
-        return P(u_start + tx, y_side - co.z, z0 + co.y)
+            return P(u_start - tx, y_side + co.z * 0.03, z0 + co.y)
+        return P(u_start + tx, y_side - co.z * 0.03, z0 + co.y)
 
     body.add_object_mesh(obj, tf, "MI_WhiteLine")
     bpy.data.objects.remove(obj)
@@ -624,29 +647,80 @@ def add_ibex(body, u_center, side, z0, scale=0.72):
             sp.resolution_u = 10
     obj = bpy.data.objects.new("ibex", curve)
     bpy.context.scene.collection.objects.link(obj)
-    y_side = side * (1.05 + 0.025)
+    y_side = side * (1.05 + 0.0025)
 
     def tf(co):
         if side > 0:
-            return P(u_center + co.x * scale, y_side + co.z, z0 + co.y * scale)
-        return P(u_center - co.x * scale, y_side - co.z, z0 + co.y * scale)
+            return P(u_center + co.x * scale, y_side + co.z * 0.03, z0 + co.y * scale)
+        return P(u_center - co.x * scale, y_side - co.z * 0.03, z0 + co.y * scale)
 
     body.add_object_mesh(obj, tf, "MI_WhiteLine")
     bpy.data.objects.remove(obj)
 
 
+DOOR_OUT = 0.038      # Türblatt steht 3,8 cm vor der Wagenhaut (build_door: y0..y1 = 1,05..1,088)
+
+
 def build_livery(body):
-    add_ibex(body, 9.6, 1, 1.30)
-    add_text_side(body, "EXPRESS", 2.5, 7.0, 1, 0.80, width_target=18.0)
-    add_ibex(body, -9.6, -1, 1.30)
-    add_text_side(body, "EXPRESS", 2.5, -7.0, -1, 0.80, width_target=18.0)
+    """Schriftzug EXPRESS und Steinbock als flache Lackierungslinien. Die Geometrie wird an allen Türkanten
+    geschnitten; Stücke innerhalb einer Türöffnung gehören zum Türblatt (fahren mit), der Rest zum Wagenkasten.
+    Rückgabe: {(Seite, Abteil): [(Punkte in Türkoordinaten, Material)]}."""
+    liv = gx.Builder("liv")
+    # Höhenband mit Wagenkasten über die ganze Länge (gestufte Unterkante): 1,75 .. 3,7 m über der Schienenlinie
+    add_ibex(liv, 9.6, 1, 2.30, scale=0.55)
+    add_text_side(liv, "EXPRESS", 2.4, 7.0, 1, 1.82, width_target=18.0)
+    add_ibex(liv, -9.6, -1, 2.30, scale=0.55)
+    add_text_side(liv, "EXPRESS", 2.4, -7.0, -1, 1.82, width_target=18.0)
+    bm = liv.bm
+    bm.normal_update()
+    cuts = []
+    for k in range(N):
+        d0, d1 = door_range(k)
+        cuts += [((d0 * CA, 0, 0), (1, 0, 0)), ((d1 * CA, 0, 0), (1, 0, 0))]
+        fl = floor_of(k)
+        cuts += [((0, 0, fl - 0.05), (0, 0, 1)), ((0, 0, fl + 1.86), (0, 0, 1))]
+    for bu in boundaries()[1:-1] + [HALF - CAB_LEN, -(HALF - CAB_LEN)]:
+        cuts.append(((bu * CA, 0, 0), (1, 0, 0)))              # Abteilgrenzen: Unterkante springt dort
+    for fl in (CAB_FLOOR_UP, CAB_FLOOR_DN):
+        cuts.append(((0, 0, fl - 0.05), (0, 0, 1)))
+    for co, no in cuts:
+        geom = bm.verts[:] + bm.edges[:] + bm.faces[:]
+        bmesh.ops.bisect_plane(bm, geom=geom, plane_co=co, plane_no=no)
+    bm.normal_update()
+    doors = {}
+    for f in bm.faces:
+        c = f.calc_center_median()
+        mat = liv.mats[f.material_index] if f.material_index < len(liv.mats) else "MI_WhiteLine"
+        pts = [v.co.copy() for v in f.verts]
+        side = 1 if c.y > 0 else -1
+        if c.z < floor_at(c.x / CA) - 0.05:
+            continue                     # unterhalb der (gestuften) Wagenkasten-Unterkante: nicht malen
+        if f.normal.y * side < 0.2:
+            continue                     # nur die Außenseite (wie Folie): von innen durchs Fenster unsichtbar
+        target = None
+        for k in range(N):
+            d0, d1 = door_range(k)
+            fl = floor_of(k)
+            if d0 * CA < c.x < d1 * CA and fl - 0.05 < c.z < fl + 1.86:
+                target = (side, k)
+                break
+        if target is None:
+            body.face(pts, mat)
+        else:
+            sd, k = target
+            cx = door_center(k) * CA
+            fl = floor_of(k)
+            doors.setdefault(target, []).append(
+                ([Vector((v.x - cx, v.y + sd * DOOR_OUT, v.z - fl)) for v in pts], mat))
+    bm.free()
+    return doors
 
 
 # ---------------------------------------------------------------------------
 # Fahrgasttür (waagrechte Kanten, Ursprung Türmitte auf Abteilboden)
 # ---------------------------------------------------------------------------
-def build_door():
-    door = gx.Builder("SM_TrainDoor")
+def build_door(name="SM_TrainDoor", parts=(), side=1):
+    door = gx.Builder(name)
     glass = door
     hw = 0.45 * CA
     y0, y1 = 1.05, 1.088
@@ -675,6 +749,12 @@ def build_door():
     bpy.context.view_layer.update()
     door.add_object_mesh(obj, lambda co: Vector((0.18 - co.x, y1 + 0.003 + co.z, 0.55 + co.y)), "MI_WhiteLine")
     bpy.data.objects.remove(obj)
+    # Lackierungsstück dieser Tür (in Türkoordinaten, schon auf der richtigen Seite) - vorher rechts aufbauen
+    if side < 0:
+        bmesh.ops.scale(door.bm, vec=(1, -1, 1), verts=door.bm.verts)        # Türblatt auf die linke Seite spiegeln
+        bmesh.ops.reverse_faces(door.bm, faces=door.bm.faces)
+    for pts, mat in parts:
+        door.face(pts, mat)
     return door.finish()
 
 
@@ -685,12 +765,15 @@ def main():
     build_body(body, glass)
     build_interior(body)
     build_running_gear(body)
-    build_livery(body)
+    door_parts = build_livery(body)
     body_obj = body.finish()
     glass_obj = glass.finish()
-    door_obj = build_door()
+    door_objs = []
+    for sd, tag in ((1, "R"), (-1, "L")):
+        for k in range(N):
+            door_objs.append(build_door("SM_TrainDoor%s%d" % (tag, k), door_parts.get((sd, k), []), sd))
     cab_door_obj = build_cab_door_leaf()
-    for obj in (body_obj, glass_obj, door_obj, cab_door_obj):
+    for obj in [body_obj, glass_obj, cab_door_obj] + door_objs:
         gx.export_fbx(obj, OUT)
 
     prev = os.path.join(OUT, "preview")

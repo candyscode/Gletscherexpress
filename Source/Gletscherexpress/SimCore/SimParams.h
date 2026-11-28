@@ -75,7 +75,10 @@ struct Params
 	double StationTolerance = 0.3;     // m
 
 	// --- Automatik ---
-	double DwellTime = 45.0;           // s Fahrgastwechsel
+	double DwellTime = 45.0;           // s Fahrgastwechsel (Mindestzeit Einstieg)
+	double AlightRate = 5.0;           // Fahrgäste/s je Zug beim Aussteigen (16 Türen, Annahme)
+	double BoardRate = 4.0;            // Fahrgäste/s je Zug beim Einsteigen (Annahme)
+	double AlightMinTime = 6.0;        // s Ausstiegsseite mindestens offen
 	double DepartureWarnTime = 5.0;    // s Abfahrtssignal
 	double IntercomRingTime = 4.0;     // s bis die gerufene Stelle abhebt (Annahme)
 	double CabDoorTime = 1.4;          // s Fahrertür auf/zu (Drehtür, von Hand)

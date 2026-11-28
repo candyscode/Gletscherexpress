@@ -54,9 +54,32 @@ enum class AutoPhase
 	Ankunft, // Halt in der Station, Türen öffnen nach kurzer Verzögerung
 	TuerenOeffnen,
 	Fahrgastwechsel,
+	Seitenwechsel,  // Ausstiegsseite zu, dann Einstiegsseite öffnen
 	TuerenSchliessen,
 	Abfahrtssignal,
 	Fahrt
+};
+
+// Türseite in Fahrtrichtung bergwärts: Rechts = Seite des ursprünglichen Bahnsteigs (Unreal -Y), Links = Gegenseite.
+// Ausstieg Tal links / Berg rechts, Einstieg Tal rechts / Berg links (getrennte Fahrgastströme).
+enum class DoorSide
+{
+	Links,
+	Rechts
+};
+
+inline const char* ToText(DoorSide value)
+{
+	return value == DoorSide::Links ? "links" : "rechts";
+}
+
+// Fahrgastwechsel in der Station: erst aussteigen (Ausstiegsseite), dann einsteigen (Einstiegsseite)
+enum class Exchange
+{
+	Keiner,
+	Aussteigen,
+	Einsteigen,
+	Fertig
 };
 
 // Einspielbare Übungsfehler
@@ -265,6 +288,7 @@ inline const char* ToText(AutoPhase value)
 	{
 	case AutoPhase::Aus: return "aus";
 	case AutoPhase::Ankunft: return "Ankunft";
+	case AutoPhase::Seitenwechsel: return "Seitenwechsel";
 	case AutoPhase::TuerenOeffnen: return "Türen öffnen";
 	case AutoPhase::Fahrgastwechsel: return "Fahrgastwechsel";
 	case AutoPhase::TuerenSchliessen: return "Türen schließen";
