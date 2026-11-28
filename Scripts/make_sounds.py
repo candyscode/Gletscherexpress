@@ -227,26 +227,56 @@ def door_motor():
     return out
 
 
-def door_open():
-    """Fahrgasttür öffnen: Entriegeln (Klack), Antrieb läuft hoch, weicher Endanschlag."""
-    out = [0.0] * int(2.4 * RATE)
-    mix_in(out, ping(1900.0, 0.08, 0.02, ((1.0, 1.0), (1.7, 0.6))), 0.0, 0.6)
-    mix_in(out, thud(0.1, 120.0, 0.03), 0.0, 0.8)
-    mix_in(out, motor(1.6, 140.0, 190.0), 0.12, 0.8)
-    mix_in(out, thud(0.25, 75.0, 0.07), 1.72, 1.1)
+def shaped_noise(dur, lo, hi, env_fn, q=0.7):
+    """Bandbegrenztes Rauschen mit Hüllkurve env_fn(t) - Grundbaustein für Antriebe ohne tonale Sinus-Motoren."""
+    n = int(dur * RATE)
+    nz = biquad(biquad(noise(n), "hp", lo, q), "lp", hi, q)
+    return [nz[i] * env_fn(i / RATE) for i in range(n)]
+
+
+def roll(dur, speed_env):
+    """Laufwagen/Rollen: tiefes Rumpeln + feines Lagerrauschen, Pegel folgt der Geschwindigkeit."""
+    n = int(dur * RATE)
+    low = biquad(biquad(noise(n), "lp", 220.0), "lp", 220.0)
+    hiss = biquad(biquad(noise(n), "bp", 2600.0, 0.9), "lp", 6000.0)
+    out = []
+    for i in range(n):
+        v = speed_env(i / RATE)
+        out.append(v * (1.6 * low[i] + 0.35 * v * hiss[i]))
     return out
+
+
+def smooth(t, t0, t1):
+    if t <= t0:
+        return 0.0
+    if t >= t1:
+        return 1.0
+    x = (t - t0) / (t1 - t0)
+    return x * x * (3 - 2 * x)
+
+
+def door_open():
+    """Fahrgasttür öffnen: Entriegelung (Klack), kurzes Entlüften (Druckluft), Laufwagen rollt, weicher Endanschlag."""
+    out = [0.0] * int(2.3 * RATE)
+    mix_in(out, thud(0.08, 140.0, 0.02), 0.0, 0.7)
+    mix_in(out, ping(1500.0, 0.05, 0.012, ((1.0, 1.0), (2.7, 0.5))), 0.0, 0.25)
+    mix_in(out, shaped_noise(0.45, 1800.0, 9000.0, lambda t: math.exp(-t / 0.12) * smooth(t, 0.0, 0.02)), 0.05, 0.55)
+    mix_in(out, roll(1.7, lambda t: smooth(t, 0.0, 0.35) * (1.0 - smooth(t, 1.25, 1.65))), 0.15, 0.9)
+    mix_in(out, thud(0.22, 70.0, 0.06), 1.78, 0.9)
+    return reverb(out, 0.18, 0.6)
 
 
 def door_close():
-    """Fahrgasttür schließen: Warntöne (3 x 2,6 kHz), Antrieb, Gummidichtung, Verriegeln."""
-    out = [0.0] * int(3.4 * RATE)
-    for k in range(3):
-        mix_in(out, [math.sin(2 * math.pi * 2600 * i / RATE) * min(1.0, i / 80.0) * min(1.0, (int(0.18 * RATE) - i) / 80.0)
-                     for i in range(int(0.18 * RATE))], k * 0.32, 0.55)
-    mix_in(out, motor(1.6, 190.0, 140.0), 1.0, 0.8)
-    mix_in(out, thud(0.3, 60.0, 0.09), 2.55, 1.4)                                   # Dichtung schlägt zu
-    mix_in(out, ping(2200.0, 0.08, 0.02, ((1.0, 1.0), (1.5, 0.5))), 2.75, 0.7)      # Verriegelung
-    return out
+    """Fahrgasttür schließen: weicher Zweiklang-Warnton, Laufwagen, Gummidichtung schlägt zu, Verriegelung rastet."""
+    out = [0.0] * int(3.3 * RATE)
+    for k, f in enumerate((1047.0, 784.0)):                     # c'' - g' (sanft, kein Piepsen)
+        mix_in(out, tone(f, 0.55, 0.22, ((1, 1.0), (2, 0.18), (3, 0.05))), k * 0.36, 0.30)
+    mix_in(out, roll(1.6, lambda t: smooth(t, 0.0, 0.3) * (1.0 - smooth(t, 1.3, 1.55))), 0.95, 0.9)
+    mix_in(out, thud(0.32, 55.0, 0.09), 2.5, 1.3)
+    mix_in(out, shaped_noise(0.12, 300.0, 2500.0, lambda t: math.exp(-t / 0.03)), 2.5, 0.6)
+    mix_in(out, thud(0.06, 180.0, 0.015), 2.72, 0.6)
+    mix_in(out, ping(2400.0, 0.05, 0.01, ((1.0, 1.0), (1.6, 0.4))), 2.72, 0.25)
+    return reverb(out, 0.18, 0.6)
 
 
 def cab_door_open():
@@ -271,19 +301,25 @@ def cab_door_close():
 
 
 def slide_door():
-    """Automatische Glasschiebetür: Linearantrieb surrt, Zahnriemen, sanfter Halt."""
+    """Automatische Glasschiebetür: Zahnriemenantrieb als leises Rauschen (kein Ton), Rollen im Laufprofil, sanfter
+    Halt mit kleinem Dämpferanschlag."""
     out = [0.0] * int(2.0 * RATE)
-    mix_in(out, motor(1.5, 95.0, 110.0, grain=0.6), 0.0, 0.6)
-    mix_in(out, thud(0.15, 90.0, 0.04), 1.45, 0.4)
-    return out
+    env = lambda t: smooth(t, 0.0, 0.3) * (1.0 - smooth(t, 1.15, 1.5))      # noqa: E731
+    mix_in(out, shaped_noise(1.5, 120.0, 900.0, env), 0.0, 0.7)
+    mix_in(out, shaped_noise(1.5, 2500.0, 7000.0, lambda t: 0.35 * env(t)), 0.0, 0.5)
+    mix_in(out, thud(0.12, 95.0, 0.03), 1.5, 0.35)
+    return reverb(out, 0.25, 0.8)
 
 
 def gate_beep():
-    out = []
-    for k in range(3):
-        out += [math.sin(2 * math.pi * 1800 * i / RATE) * min(1.0, i / 100.0) for i in range(int(0.14 * RATE))]
-        out += [0.0] * int(0.12 * RATE)
-    return out
+    """Bahnsteigsperre / Zutrittsschranke schwenkt: dezenter Bestätigungston, kurzes Getriebesurren, Endanschlag."""
+    out = [0.0] * int(1.3 * RATE)
+    mix_in(out, tone(1568.0, 0.25, 0.08, ((1, 1.0), (2, 0.12))), 0.0, 0.22)        # einzelnes "Ding"
+    env = lambda t: smooth(t, 0.0, 0.12) * (1.0 - smooth(t, 0.65, 0.85))           # noqa: E731
+    mix_in(out, shaped_noise(0.9, 250.0, 1400.0, lambda t: env(t) * (0.8 + 0.2 * math.sin(2 * math.pi * 38.0 * t))),
+           0.12, 0.6)
+    mix_in(out, thud(0.12, 110.0, 0.03), 0.98, 0.55)
+    return reverb(out, 0.15, 0.5)
 
 
 def brake():
