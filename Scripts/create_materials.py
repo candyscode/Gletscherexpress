@@ -592,9 +592,9 @@ def build_terrain():
     """Gelände um die Bergstation: Schnee auf flachen Flächen, Fels in steilen Hängen (nach Hangneigung der
     Vertex-Normalen, mit Rauschen ausgefranst). Texturen weltfest projiziert (UV-frei): Schnee von oben, Fels
     zweiseitig (biplanar), großflächige Variation aus der Luftbild-Schneetextur."""
-    mat = new_material("M_Terrain2")
+    mat = new_material("M_Terrain3")
     if mat is None:
-        return unreal.load_asset(MAT_DST + "/M_Terrain2")
+        return unreal.load_asset(MAT_DST + "/M_Terrain3")
     masks = unreal.MaterialSamplerType.SAMPLERTYPE_MASKS
     normal_t = unreal.MaterialSamplerType.SAMPLERTYPE_NORMAL
 
@@ -646,9 +646,30 @@ def build_terrain():
     uv_rx = multiply(mat, xz, "", rt, "", -2000, 0)
     uv_ry = multiply(mat, yz, "", rt, "", -2000, 200)
 
-    snow_c = tex("SnowColor", "T_snow_02_diff", uv_snow, -1700, -700)
-    snow_n = tex("SnowNormal", "T_snow_02_nor", uv_snow, -1700, -480, normal_t)
-    snow_a = tex("SnowARM", "T_snow_02_arm", uv_snow, -1700, -260, masks)
+    # Schnee in zwei inkommensurablen Kachelgrößen (3 m und ~14 m, versetzt), per Weltrauschen (~20 m) gemischt:
+    # sonst wiederholen sich die Strukturen der Schneetextur sichtbar im 3-m-Raster
+    uv_snow2 = op(unreal.MaterialExpressionAdd,
+                  multiply(mat, xy, "", scalar(mat, "SnowTile2", 0.071, -2200, -560), "", -2000, -600), "",
+                  mask(vector(mat, "SnowOffset2", (0.37, 0.61, 0, 0), -2300, -660), "rg", -2150, -660), "", -1900, -640)
+    uv_snow2m = mask(uv_snow2, "rg", -1800, -640)
+    sc1 = tex("SnowColor", "T_snow_02_diff", uv_snow, -1700, -700)
+    sn1 = tex("SnowNormal", "T_snow_02_nor", uv_snow, -1700, -480, normal_t)
+    sa1 = tex("SnowARM", "T_snow_02_arm", uv_snow, -1700, -260, masks)
+    sc2 = tex("SnowColor", "T_snow_02_diff", uv_snow2m, -1550, -900)
+    sn2 = tex("SnowNormal", "T_snow_02_nor", uv_snow2m, -1550, -1100, normal_t)
+    sa2 = tex("SnowARM", "T_snow_02_arm", uv_snow2m, -1550, -1300, masks)
+    mix_n = node(unreal.MaterialExpressionNoise, -1900, -1400)
+    mix_n.set_editor_property("scale", 0.05)
+    mix_n.set_editor_property("levels", 3)
+    mix_n.set_editor_property("output_min", 0.0)
+    mix_n.set_editor_property("output_max", 1.0)
+    mixw = sat(mix_n, -1750, -1400)
+    snow_c = lerp(sc1, "RGB", sc2, "RGB", mixw, -1350, -800)
+    snow_n = lerp(sn1, "RGB", sn2, "RGB", mixw, -1350, -1000)
+    snow_a = lerp(sa1, "", sa2, "", mixw, -1350, -1200)
+    # Detailkontrast der Schneefarbe etwas abflachen (Spuren/Rillen der Fototextur nicht als Muster lesen)
+    snow_c = lerp(snow_c, "", vector(mat, "SnowFlat", (0.82, 0.84, 0.86, 1), -1350, -620), "RGB",
+                  scalar(mat, "SnowFlatten", 0.35, -1350, -560), -1200, -700)
     macro = tex("MacroColor", "T_snow_field_aerial_diff", uv_macro, -1700, -40)
     rx_c = tex("RockColor", "T_rock_wall_08_diff", uv_rx, -1700, 200)
     ry_c = tex("RockColor", "T_rock_wall_08_diff", uv_ry, -1700, 420)
@@ -680,11 +701,11 @@ def build_terrain():
 
     macro_l = mask(macro, "r", -1450, -40)
     mvar = lerp(scalar(mat, "MacroMin", 0.78, -1450, 60), "", scalar(mat, "MacroMax", 1.12, -1450, 120), "", macro_l, -1250, 0)
-    snow_t = multiply(mat, snow_c, "RGB", vector(mat, "SnowTint", (0.92, 0.95, 1.0, 1), -1500, -820), "", -1250, -700)
+    snow_t = multiply(mat, snow_c, "", vector(mat, "SnowTint", (0.92, 0.95, 1.0, 1), -1500, -820), "", -1250, -700)
     snow_v = multiply(mat, snow_t, "", mvar, "", -1050, -600)
     base = lerp(rock_t, "", snow_v, "", snow, -800, -200)
     MEL.connect_material_property(base, "", unreal.MaterialProperty.MP_BASE_COLOR)
-    nrm = lerp(rock_n, "", snow_n, "RGB", snow, -800, 400)
+    nrm = lerp(rock_n, "", snow_n, "", snow, -800, 400)
     MEL.connect_material_property(nrm, "", unreal.MaterialProperty.MP_NORMAL)
     rough = lerp(mask(rx_a, "g", -1300, 1080), "", mask(snow_a, "g", -1300, -260), "", snow, -800, 800)
     MEL.connect_material_property(rough, "", unreal.MaterialProperty.MP_ROUGHNESS)
@@ -781,7 +802,7 @@ def main():
     build_terrain()
     # Vorversionen der Master VOR dem Anlegen der Instanzen entfernen: das Löschen setzt bei verweisenden Instanzen
     # das Elternmaterial auf None und speichert sie; instance() setzt es danach neu.
-    for old in ("M_SurfaceHQ", "M_SurfaceHQ2", "M_RockWhitewash", "M_RockWhitewash2", "M_Solid", "M_Terrain"):
+    for old in ("M_SurfaceHQ", "M_SurfaceHQ2", "M_RockWhitewash", "M_RockWhitewash2", "M_Solid", "M_Terrain", "M_Terrain2"):
         if EAL.does_asset_exist(MAT_DST + "/" + old):
             EAL.delete_asset(MAT_DST + "/" + old)
     
@@ -844,7 +865,7 @@ def main():
     solid("MI_PanelDark", (0.05, 0.052, 0.056), metallic=0.0, roughness=0.62)
     solid("MI_LedGreen", (0.2, 1, 0.5), emissive=(0.1, 1.0, 0.45), strength=30.0)
     solid("MI_WhitePaint", (0.80, 0.80, 0.78), roughness=0.85, speckle=0.12)   # Maschinenhalle (weiß gestrichen)
-    instance("MI_Terrain", unreal.load_asset(MAT_DST + "/M_Terrain2"))
+    instance("MI_Terrain", unreal.load_asset(MAT_DST + "/M_Terrain3"))
     surface("MI_TreadPlate", "metal_plate", 1.6, tint=(0.85, 0.86, 0.88, 1))                  # Riffelblech Fahrstand
     surface("MI_SeatLeather", "fabric_leather_02", 3.0, tint=(0.16, 0.17, 0.19, 1), metal=0.0)     # Fahrersitz
     solid("MI_RedPaint", (0.55, 0.035, 0.02), roughness=0.35)
