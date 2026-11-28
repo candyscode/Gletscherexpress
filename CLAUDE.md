@@ -2,7 +2,7 @@
 
 Ziel und Vorbild: siehe `PROJEKT-BRIEFING.md`. Realistischer Standseilbahn-Simulator (UE 5.8, C++).
 Neu im Projekt? Zuerst `Docs/Agent-Onboarding.md` (Einrichtung, Arbeitsweise), dann unten **Aktuelle Baustellen**.
-Repo: GitHub `candyscode/Gletscherexpress` (privat). Nicht im Git: Fab „City Sample Crowds“, Texturen, Gelände
+Repo: GitHub `candyscode/Gletscherexpress` (öffentlich). Nicht im Git: Fab „City Sample Crowds“, Texturen, Gelände
 (per Skript bzw. Fab laden, siehe Onboarding).
 
 ## Aktuelle Baustellen (Stand 2026-11-28, Reihenfolge = Priorität)
