@@ -44,8 +44,9 @@ Repo: GitHub `candyscode/Gletscherexpress` (öffentlich). Nicht im Git: Fab „C
    Projekteinstellungen der `DefaultEngine.ini` und wäre wirkungslos); Lumen-Qualität steckt im Post-Process der
    Anlage (`ApplyQualityPostProcess`). Messlauf `Scripts\bench.ps1` (`-GEBench`, 8 Ansichten x 4 Durchgänge,
    Bericht `Saved/Bench/Bench.md`, `-GEBenchProfile=N` schreibt ein GPU-Profil ins Log). RTX 5080: Ultra 1080p 20–48 FPS
-   (Raytracing-Schatten der ~25 Hallenleuchten ~23 ms, Lumen-Qualität 4 ~10 ms), Hoch 1080p 47–72, Hoch 4K 31–51,
-   Mittel 4K 54–73 FPS. Grenze danach die CPU (Spiel-Thread ~14 ms).
+   (Raytracing-Schatten der ~25 Hallenleuchten ~23 ms, Lumen-Qualität 4 ~10 ms). Detailstufe der Figuren
+   (`UpdateCrowdLod`: weiter als 80 m oder außerhalb des Blickfelds -> Animation und Tick aus) senkt den Spiel-Thread
+   von ~14 auf 5–8 ms. Ergebnis: Hoch 1080p 51–171 FPS, Hoch 4K 33–105, Mittel 4K 67–160 FPS.
 7. Weitere Liste des Nutzers (Priorität offen): Hauptmenü und Einstellungen,
    Übungsszenarien mit Bewertung, zeitabhängige Fahrgastströme, Skigebiet und Wetter außen,
    Seildehnung und Schwingungen, Lernmodus.

@@ -481,6 +481,11 @@ private:
 	TArray<TObjectPtr<UAnimSequence>> FlowAnims;
 	TArray<FVector> FlowSpots[2];          // Warteplätze je Station (Weltpunkte)
 	TArray<FVector> FlowWalkers;           // aktuelle Positionen aller Gehenden (für Schiebetüren)
+	/** Wurzeln aller Figuren mit Detailstufe (aktiv = Animation/Tick an), siehe UpdateCrowdLod. */
+	TArray<USceneComponent*> CrowdRoots;
+	TArray<bool> CrowdActive;
+	float CrowdLodTimer = 0.0f;
+	void UpdateCrowdLod(float DeltaSeconds);
 	int32 FlowStop[2] = {-1, -1};          // Station, an der der Zug gerade hält (-1 = fährt)
 	int32 FlowAlightBase[2] = {0, 0};      // Aussteigende beim Halt (Steuerungskern)
 	int32 FlowRiderBase[2] = {0, 0};       // Figuren im Zug beim Halt

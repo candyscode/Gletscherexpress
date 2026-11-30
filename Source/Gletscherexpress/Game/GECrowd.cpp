@@ -304,6 +304,26 @@ USceneComponent* GECrowd::SpawnPerson(AActor* Owner, USceneComponent* Parent, co
 	return Base;
 }
 
+void GECrowd::SetActive(USceneComponent* Person, bool bActive)
+{
+	USkeletalMeshComponent* Base = Cast<USkeletalMeshComponent>(Person);
+	if (!Base)
+	{
+		return;
+	}
+	Base->bPauseAnims = !bActive;
+	Base->SetComponentTickEnabled(bActive);
+	TArray<USceneComponent*> Parts;
+	Base->GetChildrenComponents(true, Parts);
+	for (USceneComponent* C : Parts)
+	{
+		if (USkinnedMeshComponent* S = Cast<USkinnedMeshComponent>(C))
+		{
+			S->SetComponentTickEnabled(bActive);
+		}
+	}
+}
+
 void GECrowd::SetAnimation(USceneComponent* Person, UAnimSequence* Anim, float PlayRate)
 {
 	USkeletalMeshComponent* Base = Cast<USkeletalMeshComponent>(Person);

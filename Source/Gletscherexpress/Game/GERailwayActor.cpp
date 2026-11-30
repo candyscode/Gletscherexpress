@@ -1909,6 +1909,7 @@ void AGERailwayActor::Tick(float DeltaSeconds)
 			UpdatePassengers(DeltaSeconds);
 		}
 		UpdateFlow(DeltaSeconds);
+		UpdateCrowdLod(DeltaSeconds);
 	}
 }
 
@@ -2003,6 +2004,46 @@ void AGERailwayActor::BuildTalEntrance()
 			UStaticMeshComponent* Flap = FlapMesh ? AddMeshComponent(SceneRoot, FlapMesh, nullptr, W(Xg, Yh, Zb) - GetActorLocation(),
 				FRotator(0.0, Side == 0 ? 0.0 : 180.0, 0.0), FVector::OneVector, true) : nullptr;
 			GateFlaps.Add(Flap);
+		}
+	}
+}
+
+void AGERailwayActor::UpdateCrowdLod(float DeltaSeconds)
+{
+	// Figuren weit weg (z. B. andere Station, anderer Zug) oder außerhalb des Blickfelds: Animation und Tick aus. Spart
+	// den Großteil der Spiel-Thread-Zeit (Messlauf: 60 Figuren ~9 ms). Nahe Figuren laufen immer (Umsehen ohne Ruckeln).
+	CrowdLodTimer -= DeltaSeconds;
+	if (CrowdLodTimer > 0.0f || CrowdRoots.Num() == 0)
+	{
+		return;
+	}
+	CrowdLodTimer = 0.2f;
+	const APlayerController* Pc = GetWorld() ? GetWorld()->GetFirstPlayerController() : nullptr;
+	if (!Pc || !Pc->PlayerCameraManager)
+	{
+		return;
+	}
+	const FVector Cam = Pc->PlayerCameraManager->GetCameraLocation();
+	const FVector Dir = Pc->PlayerCameraManager->GetCameraRotation().Vector();
+	const float Fov = Pc->PlayerCameraManager->GetFOVAngle();
+	const double CosLimit = FMath::Cos(FMath::DegreesToRadians(FMath::Min(85.0f, 0.5f * Fov * 1.35f + 10.0f)));
+	for (int32 I = 0; I < CrowdRoots.Num(); ++I)
+	{
+		USceneComponent* R = CrowdRoots[I];
+		if (!R)
+		{
+			continue;
+		}
+		const FVector To = R->GetComponentLocation() + FVector(0.0, 0.0, 100.0) - Cam;
+		const double Dist = To.Size();
+		// verborgene Figuren (Vorrat des Fahrgastflusses) bleiben aus: erstes Kind (Körper) HiddenInGame
+		const USceneComponent* Body = R->GetNumChildrenComponents() > 0 ? R->GetChildComponent(0) : nullptr;
+		const bool bPooled = Body && Body->bHiddenInGame;
+		const bool bWant = !bPooled && Dist < 8000.0 && (Dist < 800.0 || FVector::DotProduct(To / FMath::Max(1.0, Dist), Dir) > CosLimit);
+		if (bWant != CrowdActive[I])
+		{
+			CrowdActive[I] = bWant;
+			GECrowd::SetActive(R, bWant);
 		}
 	}
 }
@@ -2183,6 +2224,22 @@ void AGERailwayActor::BuildCrowd()
 		}
 	}
 	UE_LOG(LogTemp, Log, TEXT("GECrowd: %d Komponenten für Fahrgäste"), CrowdComps.Num());
+	// Detailstufe: Wurzeln (Führungsskelette) sammeln
+	{
+		TSet<const USceneComponent*> All;
+		for (const TObjectPtr<USceneComponent>& C : CrowdComps)
+		{
+			All.Add(C.Get());
+		}
+		for (const TObjectPtr<USceneComponent>& C : CrowdComps)
+		{
+			if (C && !All.Contains(C->GetAttachParent()))
+			{
+				CrowdRoots.Add(C.Get());
+				CrowdActive.Add(true);
+			}
+		}
+	}
 }
 
 void AGERailwayActor::UpdateTalEntrance(float DeltaSeconds, const FVector& Cam)

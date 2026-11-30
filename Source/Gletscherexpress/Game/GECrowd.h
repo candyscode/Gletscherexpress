@@ -22,6 +22,9 @@ namespace GECrowd
 	/** Führungsskelett (Wurzel aus SpawnPerson) auf eine Animation umschalten (Gehen/Stehen), Abspielrate z. B. Zeitraffer. */
 	void SetAnimation(USceneComponent* Root, UAnimSequence* Anim, float PlayRate);
 
+	/** Detailstufe: Animation und Komponenten-Tick einer Figur an/aus (weit weg oder außer Sicht -> aus). */
+	void SetActive(USceneComponent* Root, bool bActive);
+
 	/** Prüfaufbau: jede neue Figur bekommt einen Rucksack. */
 	extern bool bForceBackpack;
 
