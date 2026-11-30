@@ -413,6 +413,54 @@ void AGERailwayActor::UpdateFlow(float DeltaSeconds)
 		}
 	}
 
+	// --- Volle Züge: während der Fahrt Figuren aus dem Vorrat auf freie Plätze stellen (etwa jede achte Person im
+	// Steuerungskern eine Figur), nur wo die Kamera nicht hinsieht, damit niemand sichtbar auftaucht ---
+	if (const APlayerController* Pc = GetWorld()->GetFirstPlayerController(); Pc && Pc->PlayerCameraManager)
+	{
+		const FVector CamPos = Pc->PlayerCameraManager->GetCameraLocation();
+		const FVector CamDir = Pc->PlayerCameraManager->GetCameraRotation().Vector();
+		for (int32 T = 0; T < 2; ++T)
+		{
+			if (FlowStop[T] >= 0 || !TrainBodies.IsValidIndex(T))
+			{
+				continue;
+			}
+			const int32 Target = FMath::Clamp(FMath::RoundToInt32(S.GetTrain(T).Passengers / 8.0), 0, 22);
+			int32 Riders = 0;
+			int32 Pool = INDEX_NONE;
+			for (int32 I = 0; I < Flow.Num(); ++I)
+			{
+				Riders += Flow[I].Train == T && Flow[I].State == EGEFlowState::Riding ? 1 : 0;
+				if (Pool == INDEX_NONE && Flow[I].State == EGEFlowState::Pooled && Flow[I].Root)
+				{
+					Pool = I;
+				}
+			}
+			if (Riders >= Target || Pool == INDEX_NONE)
+			{
+				continue;
+			}
+			const FVector Slot = FlowNewSlot(T);
+			const FVector To = TrainBodies[T]->GetComponentTransform().TransformPosition(Slot) + FVector(0.0, 0.0, 100.0) - CamPos;
+			if (To.Size() < 3000.0 && FVector::DotProduct(To.GetSafeNormal(), CamDir) > 0.2)
+			{
+				continue;                 // würde sichtbar auftauchen
+			}
+			FGEFlowPerson& Q = Flow[Pool];
+			Q.State = EGEFlowState::Riding;
+			Q.Train = T;
+			Q.Station = -1;
+			Q.Spot = -1;
+			Q.bNew = false;
+			Q.SlotLocal = Slot;
+			Q.Root->AttachToComponent(TrainBodies[T], FAttachmentTransformRules::KeepRelativeTransform);
+			Q.Root->SetRelativeLocationAndRotation(Slot, FRotator(0.0, FMath::FRandRange(-180.0f, 180.0f), 0.0));
+			Q.Root->SetHiddenInGame(false, true);
+			Q.Root->SetHiddenInGame(true, false);   // Führungsskelett bleibt unsichtbar
+			FlowStand(Q);
+		}
+	}
+
 	// --- Aussteigen / Einsteigen nach der offenen Türseite ---
 	for (int32 T = 0; T < 2; ++T)
 	{

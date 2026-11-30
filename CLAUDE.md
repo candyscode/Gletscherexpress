@@ -10,8 +10,9 @@ Repo: GitHub `candyscode/Gletscherexpress` (öffentlich). Nicht im Git: Fab „C
    `StartExchange` (Taste FG-WECHSEL, Ablauf über die Automatik-Phasen bis `AutoPhase::Bereit`), Seitenwechsel über
    `PendingSide`, `ToAlight`/`Boarded` je Zug (Eingestiegene steigen beim selben Halt nicht wieder aus); Tests
    `TestDoorSides` grün. 3D-Pult: linke Tastergruppe 4 Reihen (FG-WECHSEL/AUSSTIEG/EINSTIEG/TÜREN ZU, Lampen
-   OFFEN LI/RE); der Prüflauf klickt alle 207 Bedienelemente aller 5 Pulte per Sichtlinie an (0 Funde). Offen: einmal
-   von Hand Halbautomatik, Hand und Automatik durchspielen.
+   OFFEN LI/RE); der Prüflauf klickt alle 207 Bedienelemente aller 5 Pulte per Sichtlinie an (0 Funde). Seit
+   2026-11-30 spielt `TestDoorCyclesAllModes` je drei Umläufe in Halbautomatik und Hand (AUSSTIEG -> EINSTIEG ->
+   TÜREN ZU -> START) und sechs Fahrgastwechsel in Automatik durch (grün). Offen nur noch: Gefühl am echten Pult.
 2. **Fahrgastfluss (`Game/GEFlow.cpp`) – läuft (Stand 2026-11-30).** City-Sample-Figuren steigen aus und ein
    (Gehanimation `*_N_Walk_F*`, Wurzel festgehalten), eigene Spur je Figur (`Lane`), Abstand zum Vordermann (`Wait`),
    Wege mit Bodenstrahlen (`FlowFloorAt`, nur Bahnsteige/Querungen/Gebäude) und `FlowRefine` (0,7 m über Treppen).
@@ -79,7 +80,22 @@ Repo: GitHub `candyscode/Gletscherexpress` (öffentlich). Nicht im Git: Fab „C
    nur sichtbar, solange die Kamera draußen ist; `-GENoSki` schaltet ab. Pisten: Vertex-Farbe R im Gelände
    (`build_terrain.py` `piste_mask`), `M_Terrain4` zeigt präparierten Schnee mit Spurstreifen quer zur Fallinie.
    Hinter der Kaverne (Blender-Y < −16 m) gilt die Kamera als draußen. Rundgang 83–85.
-14. Offen (Ideen): Pistenmarkierungen, Skifahrer auf Pisten und Liften, Wetter auch am Parkplatz Tal prüfen.
+14. **Standseilbahn verfeinert – erledigt (2026-11-30).**
+   - Fahrzeit: Wikipedia 43,2 km/h und 432 s (7,2 min); `VMax` 12 m/s bleibt Auslegung/Überdrehzahl, gefahren wird
+     `VService` 10,6 m/s (kalibriert: 432–433 s), Anfahren/Bremsen 0,5 m/s². Strecke laut OSM gerade (maxspeed 43).
+   - Physik: Gegenseil (`CounterRopeMassPerMeter` 3,6 kg/m) gleicht das Seilgewicht teilweise aus; Treibscheibe als
+     eigener Körper, Seilkräfte je Seite (`GetRopeTension`), Haftgrenze nach Euler-Eytelwein (`SheaveCapacity`);
+     Übungsfehler „Rillenfutter verölt“ (μ 0,03) -> Seil rutscht, F402 Seilschlupf -> Schienenzangenbremse;
+     Geber 1 = Treibscheibe, Geber 2 = Strecke, Quittieren im Stillstand gleicht ab. Energie Bezug/Rückspeisung
+     (`GetDriveEnergyIn/Out`, Wirkungsgrad 0,93): voll bergwärts ~71 kWh, voll talwärts ~34 kWh zurück. Steuerpult
+     und Leitstand zeigen es. Test `TestSheaveAndEnergy`.
+   - Fahrgäste im Zug: während der Fahrt füllt `GEFlow` aus einem Vorrat (24 verborgene Figuren) auf ~1 Figur je
+     8 Fahrgäste auf, nur außerhalb des Blickfelds.
+   - Ton/Bewegung: `RollerThump` je Seilrollenstation (10-m-Takt), `SwitchClatter` an den Weichen, `PassBy` bei der
+     Begegnung, Fahrklang lauter/heller im Wellblech, gedämpft in der Kaverne; Wanken (Schlingern + Neigung in den
+     Bögen der Ausweiche, < 0,4°) in `TrainTransform`. Rundgang 86 fährt wirklich (x2,5) bis zur Begegnung.
+15. Offen (Ideen): Pistenmarkierungen, Skifahrer auf Pisten und Liften, Wetter auch am Parkplatz Tal prüfen,
+   Stromausfall mit Notantrieb und Bergung, Evakuierung über die Wartungstreppe als Übung, Schichtbeginn-Ablauf.
 
 ## Aufbau
 - `Source/Gletscherexpress/SimCore/` – **Steuerungskern, reines C++ ohne Unreal-Typen**
@@ -113,7 +129,7 @@ Repo: GitHub `candyscode/Gletscherexpress` (öffentlich). Nicht im Git: Fab „C
 
 ## Stand (2026-11-25)
 - MVP spielbar: Berg-/Talfahrt, Ausweiche, 2 Züge am Seil, Steuerpult (Slate), Fahrstand + freie Kamera.
-- Steuerungskern: 253 Testprüfungen grün (Stand 2026-11-28). UE-Build per `Scripts\build.ps1` sauber (UE 5.8.4).
+- Steuerungskern: 395 Testprüfungen grün (Stand 2026-11-30). UE-Build per `Scripts\build.ps1` sauber (UE 5.8.4).
 - Im Spiel getestet: Start, Not-Halt, Quittieren, Zeitraffer, Kreuzung in der Ausweiche, Halt Bergstation.
 - Im Spiel getestet (2026-11-26): Automatik-Umlauf (x20), Übungsfehler Seillage (auslösen, beheben, quittieren).
 - Nicht im Spiel getestet: Umsehen mit rechter Maustaste (per Fernsteuerung nicht möglich).
@@ -272,7 +288,7 @@ Repo: GitHub `candyscode/Gletscherexpress` (öffentlich). Nicht im Git: Fab „C
   mit `-Encoding UTF8` lesen (siehe `make_announcements.ps1` / `announcements.json`).
 - Patch-Skripte per Bash-Heredoc: `\n` in C++-Strings wird dabei zum echten Zeilenumbruch → solche Stellen mit dem
   Edit-Werkzeug ändern und danach prüfen.
-- Fahrzeit bei 12 m/s ≈ 6 min (Quelle sagt ~8 min → v_max ggf. niedriger, im Briefing als unsicher markiert).
+- Fahrzeit: gefahren wird VService 10,6 m/s -> 432 s wie Wikipedia (12 m/s nur Auslegung, siehe Baustelle 14).
 - Nanite-Meshes: Raytracing nutzt das Fallback-Netz -> `import_meshes.py` setzt den Fallback auf 100 % Dreiecke.
   Sonst kantige dunkle Vielecke (Eigenschatten des vereinfachten Netzes) auf Fels und Röhren.
 - Smart App Control (Windows, Modus „Ein“) blockiert seit 2026-11-26 die selbst gebaute, unsignierte

@@ -2275,6 +2275,17 @@ void AGERailwayActor::BuildCrowd()
 			}
 		}
 	}
+	// Vorrat für volle Züge (GEFlow.cpp stellt während der Fahrt Figuren auf freie Plätze): verborgen, ohne Animation
+	for (int32 I = 0; I < 24; ++I)
+	{
+		Spawn(SceneRoot, FVector(0.0, I * 100.0, -20000.0), 0.0, false);
+		const int32 Fi = AddFlowPerson(LastRoot, LastIdle, LastWalk);
+		if (Fi != INDEX_NONE && LastRoot)
+		{
+			Flow[Fi].State = EGEFlowState::Pooled;
+			LastRoot->SetHiddenInGame(true, true);
+		}
+	}
 	// Bergstation: Warteplätze oben auf dem linken Bahnsteig (Einstieg Berg links), fünf davon besetzt
 	for (int32 I = 0; I < 8; ++I)
 	{
@@ -2689,7 +2700,16 @@ FTransform AGERailwayActor::TrainTransform(int32 TrainIndex) const
 {
 	// Seilstellung + Längsschwingung am elastischen Seil (Steuerungskern), sichtbares Nachfedern beim Anfahren/Bremsen
 	const double Xc = Sim->GetTrainPosition(TrainIndex) + Sim->GetTrainSurge(TrainIndex);
-	return FTransform(FRotator(0.0, TrainYaw(TrainIndex, Xc), 0.0), TrackPoint(Xc, TrainLateral(TrainIndex, Xc), 0.0));
+	// Wanken: leichtes Schlingern mit der Geschwindigkeit (Spurspiel, Seilschwingung) und Neigung in den Bögen der
+	// Ausweiche (Fliehkraft ~ v² · Krümmung); höchstens ~0,4°
+	const double V = FMath::Abs(Sim->GetVelocity());
+	const double Vn = FMath::Clamp(V / Sim->GetParams().VMax, 0.0, 1.0);
+	const double Tm = GetWorld() ? GetWorld()->GetTimeSeconds() : 0.0;
+	const double Ph = TrainIndex * 1.7;
+	double Roll = Vn * (0.16 * FMath::Sin(Tm * 1.35 + Ph) + 0.07 * FMath::Sin(Tm * 3.1 + 2.0 * Ph));
+	const double Curv = (TrainLateral(TrainIndex, Xc + 3.0) - 2.0 * TrainLateral(TrainIndex, Xc) + TrainLateral(TrainIndex, Xc - 3.0)) / 9.0;
+	Roll += FMath::Clamp(-V * V * Curv * 8.0, -0.35, 0.35);
+	return FTransform(FRotator(0.0, TrainYaw(TrainIndex, Xc), Roll), TrackPoint(Xc, TrainLateral(TrainIndex, Xc), 0.0));
 }
 
 int32 AGERailwayActor::ActiveCabIndex() const
@@ -2955,13 +2975,60 @@ void AGERailwayActor::UpdateSound()
 	const gex::Params& P = Sim->GetParams();
 	const double V = FMath::Abs(Sim->GetVelocity());
 	const float Speed01 = static_cast<float>(FMath::Clamp(V / P.VMax, 0.0, 1.2));
-	for (UAudioComponent* A : RollingAudio)
+	for (int32 T = 0; T < RollingAudio.Num(); ++T)
 	{
-		if (A)
+		if (UAudioComponent* A = RollingAudio[T])
 		{
-			A->SetVolumeMultiplier(FMath::Pow(Speed01, 0.7f) * 0.9f * MasterGain);
-			A->SetPitchMultiplier(0.55f + 0.6f * Speed01);
+			// Röhrenklang: Wellblech hallt lauter und heller, in der Ausweichkaverne verteilt sich der Schall
+			const double X = Sim->GetTrainPosition(T % 2);
+			const bool bCorr = IsCorrugated(X, P.TrackLength);
+			const float Tube = bCorr ? 1.3f : (IsLoopZone(X) ? 0.78f : 1.0f);
+			A->SetVolumeMultiplier(FMath::Pow(Speed01, 0.7f) * 0.9f * Tube * MasterGain);
+			A->SetPitchMultiplier((0.55f + 0.6f * Speed01) * (bCorr ? 1.06f : 1.0f));
 		}
+	}
+	// Seilrollenstationen im 10-m-Takt der Gleismodule, Weichenschläge an der Abt'schen Weiche, Begegnung
+	if (UGameplayStatics::GetGlobalTimeDilation(this) > 0.0f)
+	{
+		auto Snd = [this](const TCHAR* Name) -> USoundBase*
+		{
+			TObjectPtr<USoundBase>* Found = Sounds.Find(FName(Name));
+			return Found ? Found->Get() : nullptr;
+		};
+		const bool bFast = TimeScale > 2.5f;            // im Zeitraffer keine Einzelstöße (Maschinengewehr)
+		for (int32 T = 0; T < 2 && TrainBodies.IsValidIndex(T); ++T)
+		{
+			const double X = Sim->GetTrainPosition(T);
+			const int32 Idx = FMath::FloorToInt32(X / 10.0);
+			if (Idx != RollerIdx[T])
+			{
+				if (RollerIdx[T] != INT32_MIN && V > 0.4 && !bFast)
+				{
+					PlayAt(Snd(TEXT("RollerThump")), TrainBodies[T], FVector(0.0, 0.0, 30.0), 0.3f + 0.6f * Speed01);
+				}
+				RollerIdx[T] = Idx;
+			}
+			const double Dx = FMath::Abs(X - 0.5 * P.TrackLength);
+			const bool bIn = Dx < 0.5 * P.PassingLoopLength + P.PassingLoopTransition;
+			if (bIn != bInLoopSound[T])
+			{
+				if (V > 0.4)
+				{
+					PlayAt(Snd(TEXT("SwitchClatter")), TrainBodies[T], FVector(0.0, 0.0, 30.0), 0.45f + 0.55f * Speed01);
+				}
+				bInLoopSound[T] = bIn;
+			}
+		}
+		const double Gap = Sim->GetTrainPosition(0) - Sim->GetTrainPosition(1);
+		const int32 Side = Gap > 0.0 ? 1 : -1;
+		if (PassSide != 0 && Side != PassSide && V > 1.0 && !bFast)
+		{
+			for (int32 T = 0; T < 2 && TrainBodies.IsValidIndex(T); ++T)
+			{
+				PlayAt(Snd(TEXT("PassBy")), TrainBodies[T], FVector(0.0, (T == 0 ? -1.0 : 1.0) * 150.0, 120.0), 0.4f + 0.6f * Speed01);
+			}
+		}
+		PassSide = Side;
 	}
 	if (DriveAudio)
 	{
@@ -3247,6 +3314,7 @@ bool AGERailwayActor::GetTourShot(int32 Index, FString& OutName, FTransform& Out
 	case 80: OutName = TEXT("hauptmenue"); OutView = At(Tal, 180.0, -12.0); OutAction = 6; return true;
 	case 81: OutName = TEXT("uebung_normalbetrieb"); OutAction = 7; return true;
 	case 82: OutName = TEXT("lernmodus_quitt"); OutAction = 8; return true;   // Fahrstand, Maus über QUITT, Bild mit Oberfläche
+	case 86: OutName = TEXT("fahrt_begegnung"); OutAction = 9; return true;   // Fahrstand Zug 1, Fahrt bis zur Ausweiche
 	case 83: case 84: case 85:
 	{
 		// Skigebiet (GESkiArea.cpp): Blender-Koordinaten ab Haltepunkt Berg, Blender +Y = Unreal -Y

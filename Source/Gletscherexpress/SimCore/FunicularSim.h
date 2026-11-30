@@ -130,7 +130,6 @@ public:
 	double GetAcceleration() const { return A; }
 	double GetVelocitySetpoint() const { return VSet; }
 	double GetDriveForce() const { return DriveForce; }
-	double GetDrivePower() const { return DriveForce * V; }
 	/** Antriebsmoment in Prozent des Nennmoments (positiv = treibt Zug 1 bergwärts). */
 	double GetDriveTorquePercent() const { return 100.0 * DriveForce / P.DriveNominalForce; }
 	/** Spannung eines Batteriesystems [V] (train 0/1, system 0..3). */
@@ -139,7 +138,18 @@ public:
 	double GetChargingRailVoltage() const;
 	bool IsBatteryCharging(int train) const;
 	double GetGravityForce() const { return GravityForce; }
-	double GetEncoder(int index) const { return index == 0 ? S : S + EncoderDrift; }
+	/** Geber 1 an der Treibscheibe (läuft bei Seilschlupf weg), Geber 2 an der Strecke (Übungsfehler Drift). */
+	double GetEncoder(int index) const { return index == 0 ? SheaveS : S + EncoderDrift; }
+	/** Schlupf Seil gegen Treibscheibe [m/s] (0 = Haftung). */
+	double GetSheaveSlip() const { return SheaveV - V; }
+	/** Seilzugkraft am Auflauf zur Treibscheibe je Zugseite [N] und Grenze der übertragbaren Umfangskraft [N]. */
+	double GetRopeTension(int train) const { return RopeTension[train]; }
+	double GetSheaveCapacity() const { return SheaveCapacity; }
+	/** Energie des Hauptantriebs seit dem Einschalten [kWh]: Bezug aus dem Netz, Rückspeisung bei Bremsbetrieb. */
+	double GetDriveEnergyIn() const { return DriveEnergyIn / 3.6e6; }
+	double GetDriveEnergyOut() const { return DriveEnergyOut / 3.6e6; }
+	/** Antriebsleistung am Netz [W], positiv = Bezug, negativ = Rückspeisung. */
+	double GetDrivePower() const { return DrivePower; }
 	double GetDistanceToGo() const;
 	double GetPlanSpeedAt(double s, Direction dir) const;
 	double GetSupervisionSpeedAt(double s, Direction dir) const;
@@ -218,6 +228,8 @@ public:
 
 	double TrainMass(int train) const;
 	double TotalMass() const;
+	double RopeSystemMass() const;   // Züge + Seile (ohne Antriebsdrehmasse)
+	void UpdateSheaveTensions();
 
 	static constexpr double StepSize = 0.01;
 
@@ -273,6 +285,15 @@ private:
 	double DriveForce = 0.0;
 	double GravityForce = 0.0;
 	double EncoderDrift = 0.0;
+	double SheaveS = 0.0;            // Umfangsweg der Treibscheibe (Geber 1)
+	double SheaveV = 0.0;            // Umfangsgeschwindigkeit der Treibscheibe
+	bool Slipping = false;
+	double SlipDir = 0.0;            // Richtung der Umfangskraft beim Rutschen (+ = Seil bergwärts für Zug 1)
+	std::array<double, 2> RopeTension{};
+	double SheaveCapacity = 0.0;
+	double DriveEnergyIn = 0.0;      // J
+	double DriveEnergyOut = 0.0;     // J
+	double DrivePower = 0.0;         // W
 	double StandstillTimer = 0.0;
 	double PhaseTimer = 0.0;
 	double TripTime = 0.0;

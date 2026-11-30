@@ -839,9 +839,15 @@ void AGEPlayerController::TickTour(float DeltaTime)
 			SetControlRotation(View.Rotator());
 		}
 		SetMenuVisible(Action == 6);   // 6: Hauptmenü zeigen (Bild mit Oberfläche)
-		if (Action == 8)
+		if (Action == 8 || Action == 9)
 		{
 			EnterCab(0, 0);
+		}
+		if (Action == 9)
+		{
+			// echte Fahrt im Zeitraffer x2,5 (Einzelgeräusche bleiben an), Bild bei der Begegnung in der Ausweiche
+			Rail->GetSim().PressStart();
+			Rail->TimeScale = 2.5f;
 		}
 		if (Action == 7)
 		{
@@ -881,7 +887,10 @@ void AGEPlayerController::TickTour(float DeltaTime)
 			SetMouseLocation(FMath::RoundToInt(Screen.X), FMath::RoundToInt(Screen.Y));
 		}
 	}
-	if (!bTourShotTaken && TourTimer > 3.5f)
+	// Fahrt (Aktion 9): warten, bis Zug 1 die Mitte der Ausweiche erreicht
+	const bool bRideWait = Action == 9 && Rail->GetSim().GetTrainPosition(0) < 0.5 * Rail->GetSim().GetParams().TrackLength - 6.0
+		&& TourTimer < 240.0f;
+	if (!bTourShotTaken && TourTimer > 3.5f && !bRideWait)
 	{
 		const FString File = FString::Printf(TEXT("Tour_%02d_%s"), TourIndex, *Name);
 		int32 ShotAction = 0;
@@ -892,7 +901,7 @@ void AGEPlayerController::TickTour(float DeltaTime)
 		UE_LOG(LogTemp, Log, TEXT("GETour: Bild %s"), *File);
 		bTourShotTaken = true;
 	}
-	if (TourTimer > 4.2f)
+	if (TourTimer > 4.2f && bTourShotTaken)
 	{
 		++TourIndex;
 		TourTimer = 0.0f;

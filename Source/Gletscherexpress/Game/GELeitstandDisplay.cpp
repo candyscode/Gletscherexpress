@@ -183,10 +183,10 @@ void PaintTrack(const FPaint& P, const gex::FunicularSim& S)
 	// Fußzeile: Anlagenlicht, Antrieb, letzter Hinweis
 	const bool bTun = S.GetSwitch(gex::CabSwitch::Tunnellicht) != 0;
 	const bool bSta = S.GetSwitch(gex::CabSwitch::Stationslicht) != 0;
-	P.Text(250, 300, FString::Printf(TEXT("Tunnellicht %s   ·   Stationslicht %s   ·   Antrieb %.0f %%   ·   Restfahrzeit %s   ·   Andrang Tal %.0f %% / Berg %.0f %%"),
+	P.Text(250, 300, FString::Printf(TEXT("Tunnellicht %s   ·   Stationslicht %s   ·   Antrieb %.0f %%   ·   Restfahrzeit %s   ·   Andrang Tal %.0f %% / Berg %.0f %%   ·   Energie %.0f kWh bezogen / %.0f kWh rückgespeist"),
 		bTun ? TEXT("EIN") : TEXT("AUS"), bSta ? TEXT("EIN") : TEXT("AUS"), S.GetDriveTorquePercent(),
 		S.GetTimeToArrival() > 0.0 ? *FString::Printf(TEXT("%.0f s"), S.GetTimeToArrival()) : TEXT("–"),
-		100.0 * S.GetDemand(0), 100.0 * S.GetDemand(1)), 14, Dim);
+		100.0 * S.GetDemand(0), 100.0 * S.GetDemand(1), S.GetDriveEnergyIn(), S.GetDriveEnergyOut()), 14, Dim);
 	if (!S.GetHint().empty() && S.GetTime() - S.GetHintTime() < 20.0)
 	{
 		P.Text(1800, 300, U8(S.GetHint().c_str()), 14, Yellow, false, 2);

@@ -615,7 +615,13 @@ TSharedRef<SWidget> SGEControlPanel::BuildDisplays()
 
 	Right->AddSlot().AutoHeight()[MakeValueRow(LOCTEXT("Force", "Antriebskraft"), Value([](const gex::FunicularSim& S)
 		{ return FString::Printf(TEXT("%+.0f kN"), S.GetDriveForce() / 1000.0); }))];
-	Right->AddSlot().AutoHeight()[MakeValueRow(LOCTEXT("Power", "Antriebsleistung"), Value([](const gex::FunicularSim& S)
+	Right->AddSlot().AutoHeight()[MakeValueRow(LOCTEXT("Energy", "Energie Netz / zurück"), Value([](const gex::FunicularSim& S)
+		{ return FString::Printf(TEXT("%.1f / %.1f kWh"), S.GetDriveEnergyIn(), S.GetDriveEnergyOut()); }))];
+	Right->AddSlot().AutoHeight()[MakeValueRow(LOCTEXT("Tension", "Seilzug 1 / 2 · Haftung"), Value([](const gex::FunicularSim& S)
+		{ return FString::Printf(TEXT("%.0f / %.0f · %.0f kN"), S.GetRopeTension(0) / 1000.0, S.GetRopeTension(1) / 1000.0, S.GetSheaveCapacity() / 1000.0); }))];
+	Right->AddSlot().AutoHeight()[MakeValueRow(LOCTEXT("Slip", "Seilschlupf"), Value([](const gex::FunicularSim& S)
+		{ return FMath::Abs(S.GetSheaveSlip()) > 0.01 ? FString::Printf(TEXT("%+.2f m/s"), S.GetSheaveSlip()) : FString(TEXT("haftet")); }))];
+	Right->AddSlot().AutoHeight()[MakeValueRow(LOCTEXT("Power", "Leistung Netz"), Value([](const gex::FunicularSim& S)
 		{ return FString::Printf(TEXT("%+.0f kW"), S.GetDrivePower() / 1000.0); }))];
 	Right->AddSlot().AutoHeight()[MakeValueRow(LOCTEXT("Grav", "Hangabtrieb (+berg)"), Value([](const gex::FunicularSim& S)
 		{ return FString::Printf(TEXT("%+.0f kN"), S.GetGravityForce() / 1000.0); }))];

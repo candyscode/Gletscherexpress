@@ -16,7 +16,8 @@ TARGET_RMS = {"Rolling": -20.0, "Hum": -26.0, "Chime": -19.0, "DoorMotor": -21.0
               "Brake": -18.0, "Alarm": -19.0, "Click": -24.0, "Horn": -16.0,
               "AmbTunnel": -24.0, "AmbCabin": -27.0, "SprechRuf": -24.0, "SprechNotruf": -20.0,
               "ClickKey": -22.0, "ClickKnob": -22.0, "DoorOpen": -21.0, "DoorClose": -21.0,
-              "CabDoorOpen": -22.0, "CabDoorClose": -20.0, "SlideDoor": -24.0}
+              "CabDoorOpen": -22.0, "CabDoorClose": -20.0, "SlideDoor": -24.0,
+              "RollerThump": -22.0, "SwitchClatter": -19.0, "PassBy": -21.0}
 
 
 def fade_edges(x, fade_in=0.004, fade_out=0.012):
@@ -173,8 +174,9 @@ def rolling():
     rnd = random.Random(11)
     t0 = 0.3
     while t0 < dur - 0.4:
-        mix_in(out, biquad(thud(0.22, 55.0, 0.06), "lp", 260.0), t0, 1.1)
-        mix_in(out, biquad(thud(0.16, 65.0, 0.045), "lp", 260.0), t0 + 0.12, 0.6)
+        # Seilrollen kommen jetzt einzeln im Takt der Strecke (RollerThump), hier nur noch ein leiser Grundtakt
+        mix_in(out, biquad(thud(0.22, 55.0, 0.06), "lp", 260.0), t0, 0.45)
+        mix_in(out, biquad(thud(0.16, 65.0, 0.045), "lp", 260.0), t0 + 0.12, 0.25)
         t0 += 0.85 + rnd.uniform(-0.04, 0.04)
     out = reverb(out, mix=0.18, size=1.2, damp=0.6)
     return loop_seamless(out)
@@ -441,6 +443,43 @@ def sprech_notruf():
     return out
 
 
+def roller_thump():
+    """Überfahren einer Seilrollenstation (alle 10 m): dumpfer Doppelstoß, leises Klappern der Rollen."""
+    out = [0.0] * int(0.4 * RATE)
+    mix_in(out, biquad(thud(0.3, 50.0, 0.07), "lp", 320.0), 0.0, 1.0)
+    mix_in(out, biquad(thud(0.22, 68.0, 0.05), "lp", 380.0), 0.045, 0.55)
+    rattle = biquad(biquad(noise(int(0.05 * RATE)), "hp", 900.0), "lp", 3200.0)
+    mix_in(out, [c * math.exp(-i / (0.008 * RATE)) for i, c in enumerate(rattle)], 0.012, 0.15)
+    return reverb(out, mix=0.22, size=1.3, damp=0.55)
+
+
+def switch_clatter():
+    """Abt'sche Weiche: Spurkranz und Laufrad über Herzstück und Seillücke - vier metallische Schläge, tiefer Stoß."""
+    dur = 1.1
+    out = [0.0] * int(dur * RATE)
+    for k, (t, g) in enumerate(((0.0, 1.0), (0.09, 0.7), (0.42, 0.85), (0.5, 0.6))):
+        mix_in(out, biquad(thud(0.25, 58.0 + 6 * k, 0.06), "lp", 420.0), t, 0.9 * g)
+        mix_in(out, ping(610.0 + 40 * k, 0.22, 0.03, ((1.0, 1.0), (2.7, 0.35), (5.1, 0.12))), t + 0.004, 0.22 * g)
+        mix_in(out, [c * math.exp(-i / (0.01 * RATE)) for i, c in enumerate(biquad(noise(int(0.06 * RATE)), "hp", 1500.0))],
+               t, 0.2 * g)
+    return reverb(out, mix=0.3, size=1.6, damp=0.5)
+
+
+def pass_by():
+    """Begegnung in der Ausweiche: Luftstoß und Fahrgeräusch des Gegenzugs, an- und abschwellend."""
+    dur = 3.4
+    n = int(dur * RATE)
+    air = biquad(biquad(noise(n), "hp", 120.0), "lp", 1400.0)
+    rum = biquad(biquad(noise(n), "lp", 160.0), "lp", 160.0)
+    out = []
+    for i in range(n):
+        t = i / RATE
+        env = math.exp(-((t - 1.3) / 0.55) ** 2)
+        out.append(env * (0.8 * air[i] + 2.2 * rum[i]))
+    mix_in(out, biquad(thud(0.4, 45.0, 0.12), "lp", 200.0), 1.05, 0.8)   # Druckstoß
+    return reverb(out, mix=0.35, size=1.8, damp=0.5)
+
+
 def main():
     write("Rolling", rolling(), loop=True)
     write("Hum", hum(), loop=True)
@@ -462,6 +501,9 @@ def main():
     write("AmbCabin", amb_cabin(), loop=True)
     write("SprechRuf", sprech_ruf(), loop=True)
     write("SprechNotruf", sprech_notruf(), loop=True)
+    write("RollerThump", roller_thump())
+    write("SwitchClatter", switch_clatter())
+    write("PassBy", pass_by())
 
 
 main()

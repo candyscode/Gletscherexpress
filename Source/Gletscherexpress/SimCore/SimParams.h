@@ -30,7 +30,14 @@ struct Params
 	double RopeEA = 1.0e8;             // N, Dehnsteifigkeit Zugseil (Ø ~52 mm, Metallquerschnitt ~1000 mm², Annahme)
 	double SurgeDamping = 0.12;        // Dämpfungsgrad der Längsschwingung Zug am Seil während der Fahrt (Annahme)
 	double SurgeDampingStill = 0.7;    // im Stillstand (Bremse am Antrieb, Reibung Laufwerk) klingt sie rasch ab
-	bool HasCounterRope = false;       // Unterseil gleicht Seilgewicht aus (Annahme: keins)
+	double CounterRopeMassPerMeter = 3.6; // kg/m Gegenseil über die Spannscheibe in der Seilgrube Tal (leichter als das
+	                                      // Zugseil -> gleicht das Seilgewicht nur teilweise aus, Annahme)
+	double TensionForce = 80000.0;     // N je Strang aus dem Spanngewicht in der Seilgrube Tal (Annahme)
+	double SheaveFriction = 0.25;      // Reibwert Seil/Rillenfutter der Treibscheibe (Annahme)
+	double SheaveFrictionFault = 0.03; // Übungsfehler "Rillenfutter verölt"
+	double SheaveWrap = 6.2832;        // rad Umschlingung (Treibscheibe + Gegenscheibe, 2 x 180°, Annahme)
+	double SlipDetectSpeed = 0.3;      // m/s Unterschied Treibscheibe/Strecke -> Störung Seilschlupf
+	double DriveEfficiency = 0.93;     // Wirkungsgrad Motor+Umrichter+Getriebe (Bezug und Rückspeisung, Annahme)
 
 	// --- Antrieb ---
 	double DriveMaxForce = 380000.0;   // N an der Treibscheibe (Annahme)
@@ -43,7 +50,8 @@ struct Params
 	double SpeedCtrlKi = 0.4;          // 1/s^2
 
 	// --- Fahrkurve ---
-	double VMax = 12.0;                // m/s
+	double VMax = 12.0;                // m/s Auslegung (43,2 km/h: Wikipedia, WKO 2025, OSM maxspeed=43) -> Überdrehzahl
+	double VService = 10.6;            // m/s Plan-Fahrgeschwindigkeit, kalibriert auf die Fahrzeit 432 s (Wikipedia: 7,2 min)
 	double VRevision = 1.0;            // m/s Revisionsfahrt
 	double VCreep = 0.6;               // m/s Einfahrgeschwindigkeit
 	double VSlowL1 = 6.0;              // m/s Langsamfahrschalter L1 (Annahme)
@@ -51,8 +59,8 @@ struct Params
 	double StationZone = 35.0;         // m: Aus-/Einfahrt am Bahnsteig entlang (Zuglänge + Sicherheit, Annahme)
 	double VStation = 1.5;             // m/s im Bahnsteigbereich (Pendeln des Wagens, Annahme)
 	double CreepZone = 15.0;           // m Einfahrzone vor dem Haltepunkt
-	double Accel = 0.7;                // m/s^2 Anfahren
-	double Decel = 0.7;                // m/s^2 Plan-Verzögerung
+	double Accel = 0.5;                // m/s^2 Anfahren (stehende Fahrgäste, Annahme)
+	double Decel = 0.5;                // m/s^2 Plan-Verzögerung (Annahme)
 	double DecelFine = 0.25;           // m/s^2 Zielbremsung auf den Haltepunkt
 	double StopWindow = 0.02;          // m, ab hier wird angehalten
 

@@ -105,6 +105,7 @@ enum class TrainingFault
 	Reglerfehler,
 	NotHaltFahrzeug,
 	Fahrgastnotruf,
+	Rillenfutter,
 	Count
 };
 
@@ -159,6 +160,7 @@ constexpr int Endfeld = 204;
 constexpr int TuerZug1 = 301;
 constexpr int TuerZug2 = 302;
 constexpr int Seillage = 401;
+constexpr int Seilschlupf = 402;
 constexpr int Positionsvergleich = 501;
 constexpr int Umrichter = 601;
 constexpr int Fahrgastnotruf = 701;
@@ -350,6 +352,7 @@ inline const char* ToText(TrainingFault value)
 	case TrainingFault::Reglerfehler: return "Drehzahlregler fehlerhaft";
 	case TrainingFault::NotHaltFahrzeug: return "Not-Halt im Fahrzeug";
 	case TrainingFault::Fahrgastnotruf: return "Fahrgastnotruf";
+	case TrainingFault::Rillenfutter: return "Rillenfutter verölt (Seilschlupf)";
 	case TrainingFault::Count: break;
 	}
 	return "?";

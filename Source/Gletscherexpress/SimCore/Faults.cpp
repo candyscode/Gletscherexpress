@@ -14,6 +14,7 @@ FaultManager::FaultManager()
 		{FaultCode::TuerZug1, "Türüberwachung Zug 1: Tür nicht verriegelt", Reaction::Betriebshalt},
 		{FaultCode::TuerZug2, "Türüberwachung Zug 2: Tür nicht verriegelt", Reaction::Betriebshalt},
 		{FaultCode::Seillage, "Seillageüberwachung angesprochen", Reaction::Sicherheitsbremse},
+		{FaultCode::Seilschlupf, "Seilschlupf auf der Treibscheibe", Reaction::Schienenbremse},
 		{FaultCode::Positionsvergleich, "Positionsvergleich Geber 1/2 außerhalb Toleranz", Reaction::Betriebshalt},
 		{FaultCode::Umrichter, "Umrichterstörung Hauptantrieb", Reaction::Antriebsabschaltung},
 		{FaultCode::Fahrgastnotruf, "Fahrgastnotruf aus dem Fahrzeug", Reaction::Startsperre},

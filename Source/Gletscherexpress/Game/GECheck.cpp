@@ -264,6 +264,10 @@ void AGERailwayActor::RunChecks(TArray<FGECheckFinding>& Out)
 		{
 			continue;                   // nur Wurzeln (Basisskelett)
 		}
+		if (C->GetNumChildrenComponents() > 0 && C->GetChildComponent(0)->bHiddenInGame)
+		{
+			continue;                   // Vorrat des Fahrgastflusses (verborgen)
+		}
 		const FVector Loc = C->GetComponentLocation();
 		FCollisionQueryParams Params(TEXT("GECheckPerson"), true);
 		IgnoreAll(Params, CrowdPrims);

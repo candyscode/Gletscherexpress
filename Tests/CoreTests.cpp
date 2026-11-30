@@ -69,7 +69,7 @@ bool InStillstand(const FunicularSim& sim)
 }
 
 // Fährt eine vollständige Fahrt in Halbautomatik und prüft Ankunft.
-void CheckFullTrip(FunicularSim& sim, double expectedEnd, const char* label)
+void CheckFullTrip(FunicularSim& sim, double expectedEnd, const char* label, double minTime = 420.0, double maxTime = 445.0)
 {
 	sim.PressStart();
 	Expect(sim.GetState() == OpState::Anfahren, std::string(label) + ": Anfahren nach Start");
@@ -79,9 +79,10 @@ void CheckFullTrip(FunicularSim& sim, double expectedEnd, const char* label)
 	Expect(arrived, std::string(label) + ": Fahrt endet im Stillstand");
 	Expect(std::fabs(sim.GetPosition() - expectedEnd) <= sim.GetParams().StationTolerance,
 		std::string(label) + Fmt(": Haltepunkt erreicht (s = %.2f m)", sim.GetPosition()));
-	Expect(vMax <= sim.GetParams().VMax + 0.1, std::string(label) + Fmt(": v_max eingehalten (%.2f m/s)", vMax));
-	Expect(vMax >= sim.GetParams().VMax - 0.3, std::string(label) + Fmt(": Höchstgeschwindigkeit erreicht (%.2f m/s)", vMax));
-	Expect(sim.GetTripTime() > 330.0 && sim.GetTripTime() < 600.0,
+	Expect(vMax <= sim.GetParams().VService + 0.1, std::string(label) + Fmt(": v_max eingehalten (%.2f m/s)", vMax));
+	Expect(vMax >= sim.GetParams().VService - 0.3, std::string(label) + Fmt(": Höchstgeschwindigkeit erreicht (%.2f m/s)", vMax));
+	// Wikipedia: Fahrzeit 432 s (7,2 min) für die ganze Strecke
+	Expect(sim.GetTripTime() > minTime && sim.GetTripTime() < maxTime,
 		std::string(label) + Fmt(": Fahrzeit plausibel (%.0f s)", sim.GetTripTime()));
 	Expect(!sim.GetFaults().AnyPending(), std::string(label) + ": keine Störung");
 	std::printf("    %s: Fahrzeit %.0f s, v_max %.2f m/s, Halt bei %.3f m\n", label, sim.GetTripTime(), vMax, sim.GetPosition());
@@ -134,7 +135,7 @@ void TestNotHalt()
 	std::printf("Test: Not-Halt während voller Fahrt\n");
 	FunicularSim sim;
 	sim.PressStart();
-	RunUntil(sim, [&] { return sim.GetVelocity() > 11.9; }, 120.0);
+	RunUntil(sim, [&] { return sim.GetVelocity() > sim.GetParams().VService - 0.1; }, 120.0);
 	const double sAtTrip = sim.GetPosition();
 	sim.ToggleNotHalt();
 	Run(sim, 0.1);
@@ -152,7 +153,7 @@ void TestNotHalt()
 	sim.Acknowledge();
 	Expect(!sim.IsSafetyBrakeTripped(), "Sicherheitsbremse nach Entriegeln + Quittieren rückgesetzt");
 	Expect(sim.StartPermitted(), "Startfreigabe wieder vorhanden");
-	CheckFullTrip(sim, sim.GetParams().TrackLength, "Weiterfahrt nach Not-Halt");
+	CheckFullTrip(sim, sim.GetParams().TrackLength, "Weiterfahrt nach Not-Halt", 200.0, 445.0);
 }
 
 void TestControllerFault()
@@ -601,6 +602,138 @@ void TestPassengerExchange()
 	Expect(sim.StationOfTrain(1) == 0, "Zug 2 steht jetzt im Tal");
 }
 
+// Treibscheibe: Haftung im Normalbetrieb (auch Not-Halt voll beladen), Seilschlupf bei verölten Rillen,
+// Geberabgleich, Energiebilanz Bezug/Rückspeisung, Gegenseil
+void TestSheaveAndEnergy()
+{
+	std::printf("Test: Treibscheibe (Haftung, Seilschlupf), Gegenseil, Energiebilanz\n");
+	{
+		// Not-Halt bei Höchstgeschwindigkeit, Zug 2 (talwärts) voll, Zug 1 leer: keine Rutschung
+		FunicularSim sim;
+		sim.SetPassengers(1, sim.GetParams().MaxPassengers);
+		sim.SetPassengers(0, 0);
+		sim.PressStart();
+		RunUntil(sim, [&] { return sim.GetVelocity() > sim.GetParams().VService - 0.1; }, 120.0);
+		sim.ToggleNotHalt();
+		double maxSlip = 0.0;
+		double minReserve = 1e12;
+		RunUntil(sim, [&] {
+			maxSlip = std::max(maxSlip, std::fabs(sim.GetSheaveSlip()));
+			return InStillstand(sim);
+		}, 60.0);
+		Expect(maxSlip < 0.01, Fmt("Not-Halt voll beladen: Seil haftet (Schlupf %.3f m/s)", maxSlip));
+		Expect(!sim.GetFaults().IsPending(FaultCode::Seilschlupf), "keine Störung Seilschlupf");
+		minReserve = sim.GetSheaveCapacity();
+		Expect(minReserve > 300000.0, Fmt("Reibungsgrenze Treibscheibe %.0f kN", minReserve / 1000.0));
+	}
+	{
+		// Rillenfutter verölt: Zug 2 voll am Berg -> beim Anfahren/Bremsen rutscht das Seil, Schienenbremsen fallen ein
+		FunicularSim sim;
+		sim.SetPassengers(1, sim.GetParams().MaxPassengers);
+		sim.SetPassengers(0, 0);
+		sim.SetTrainingFault(TrainingFault::Rillenfutter, true);
+		sim.PressStart();
+		const bool slipped = RunUntil(sim, [&] { return sim.GetFaults().IsPending(FaultCode::Seilschlupf); }, 600.0);
+		Expect(slipped, "verölte Rillen: Störung F402 Seilschlupf");
+		Expect(sim.IsTrackBrakeTripped(), "Reaktion: Schienenzangenbremsen");
+		Expect(RunUntil(sim, [&] { return InStillstand(sim) && std::fabs(sim.GetVelocity()) < 0.01; }, 120.0), "Züge stehen");
+		Run(sim, 3.0);
+		const double dev = std::fabs(sim.GetEncoder(0) - sim.GetEncoder(1));
+		std::printf("    Geberabweichung nach Schlupf %.3f m\n", dev);
+		Expect(dev > 0.01, Fmt("Treibscheibengeber weicht ab (%.3f m)", dev));
+		sim.SetTrainingFault(TrainingFault::Rillenfutter, false);
+		sim.Acknowledge();
+		Expect(std::fabs(sim.GetEncoder(0) - sim.GetEncoder(1)) < 0.01, "Quittieren im Stillstand gleicht die Geber ab");
+		Expect(!sim.GetFaults().IsPending(FaultCode::Positionsvergleich), "Positionsvergleich wieder in Ordnung");
+	}
+	{
+		// Energie: voller Zug talwärts speist zurück, voller Zug bergwärts bezieht
+		FunicularSim down;
+		down.SetPassengers(1, down.GetParams().MaxPassengers);
+		down.SetPassengers(0, 0);
+		down.PressStart();
+		RunUntil(down, [&] { return InStillstand(down) && down.GetTime() > 30.0; }, 900.0);
+		FunicularSim up;
+		up.SetPassengers(0, up.GetParams().MaxPassengers);
+		up.SetPassengers(1, 0);
+		up.PressStart();
+		RunUntil(up, [&] { return InStillstand(up) && up.GetTime() > 30.0; }, 900.0);
+		std::printf("    voll talwärts: Bezug %.1f kWh, Rückspeisung %.1f kWh; voll bergwärts: Bezug %.1f kWh, Rückspeisung %.1f kWh\n",
+			down.GetDriveEnergyIn(), down.GetDriveEnergyOut(), up.GetDriveEnergyIn(), up.GetDriveEnergyOut());
+		Expect(down.GetDriveEnergyOut() > down.GetDriveEnergyIn(), "voller Zug talwärts: Rückspeisung überwiegt");
+		Expect(up.GetDriveEnergyIn() > up.GetDriveEnergyOut() + 5.0, "voller Zug bergwärts: Bezug überwiegt");
+		// Hubarbeit 16 t * 1100 m = 48 kWh; Bezug muss darüber liegen (Verluste), aber nicht unplausibel
+		Expect(up.GetDriveEnergyIn() > 40.0 && up.GetDriveEnergyIn() < 120.0, Fmt("Bezug bergwärts plausibel (%.0f kWh)", up.GetDriveEnergyIn()));
+	}
+	{
+		// Gegenseil gleicht das Seilgewicht teilweise aus: gleich schwere Züge, Zug 1 im Tal -> Seil zieht Zug 1 talwärts
+		FunicularSim sim;
+		sim.SetPassengers(0, 0);
+		sim.SetPassengers(1, 0);
+		const Params& pr = sim.GetParams();
+		const double expect = pr.Gravity * pr.HeightDiff / pr.TrackLength * (pr.RopeMassPerMeter - pr.CounterRopeMassPerMeter) * -pr.TrackLength;
+		Run(sim, 0.1);
+		Expect(std::fabs(sim.GetGravityForce() - expect) < 100.0, Fmt("Hangabtrieb nur aus Seilgewicht-Differenz (%.0f kN)", sim.GetGravityForce() / 1000.0));
+	}
+}
+
+// Türbedienung wie am Pult über mehrere Umläufe: AUSSTIEG -> alle aus -> EINSTIEG -> alle Wartenden ein -> TÜREN ZU
+// -> START, in Halbautomatik und Hand (Baustelle 1: "von Hand durchspielen"); Automatik über den Fahrgastwechsel.
+void TestDoorCyclesAllModes()
+{
+	std::printf("Test: Türbedienung über drei Umläufe in Halbautomatik, Hand und Automatik\n");
+	for (Mode mode : {Mode::Halbautomatik, Mode::Hand})
+	{
+		const char* name = mode == Mode::Hand ? "Hand" : "Halbautomatik";
+		FunicularSim sim;
+		sim.SetMode(mode);
+		Expect(sim.GetMode() == mode, std::string(name) + " eingestellt");
+		for (int stop = 0; stop < 6; ++stop)
+		{
+			const int st0 = sim.StationOfTrain(0);
+			const int st1 = sim.StationOfTrain(1);
+			sim.OpenExitSide();
+			Run(sim, 6.0);
+			DoorSide side;
+			Expect(sim.GetOpenSide(side) && side == FunicularSim::ExitSide(st0) && sim.GetTrain(1).Side == FunicularSim::ExitSide(st1),
+				std::string(name) + Fmt(" Halt %.0f: Ausstiegsseiten offen", stop));
+			Expect(RunUntil(sim, [&] { return sim.GetToAlight(0) == 0 && sim.GetToAlight(1) == 0; }, 120.0),
+				std::string(name) + Fmt(" Halt %.0f: alle ausgestiegen", stop));
+			const int want0 = std::min(sim.GetParams().MaxPassengers, sim.GetWaitingPassengers(st0));
+			const int want1 = std::min(sim.GetParams().MaxPassengers, sim.GetWaitingPassengers(st1));
+			const int ex0 = sim.GetExchangeCount(0);
+			const int ex1 = sim.GetExchangeCount(1);
+			sim.OpenEntrySide();
+			Expect(RunUntil(sim, [&] { return sim.GetExchangeCount(0) > ex0 && sim.GetExchangeCount(1) > ex1; }, 240.0),
+				std::string(name) + Fmt(" Halt %.0f: Einstieg beendet", stop));
+			Expect(sim.GetOpenSide(side) && side == FunicularSim::EntrySide(st0), std::string(name) + Fmt(" Halt %.0f: Einstiegsseite offen", stop));
+			Expect(static_cast<int>(sim.GetTrain(0).Passengers) == want0 && static_cast<int>(sim.GetTrain(1).Passengers) == want1,
+				std::string(name) + Fmt(" Halt %.0f: Wartende eingestiegen (Zug 1 %.0f", stop, sim.GetTrain(0).Passengers)
+					+ Fmt(" von %.0f, Zug 2 %.0f)", want0, sim.GetTrain(1).Passengers));
+			sim.DoorsClose();
+			Run(sim, 6.0);
+			Expect(sim.AllDoorsLocked(), std::string(name) + Fmt(" Halt %.0f: TÜREN ZU verriegelt", stop));
+			sim.PressStart();
+			Expect(sim.GetState() == OpState::Anfahren, std::string(name) + Fmt(" Halt %.0f: START", stop));
+			Run(sim, 5.0);
+			Expect(RunUntil(sim, [&] { return InStillstand(sim) && sim.IsAtStation(); }, 900.0), std::string(name) + Fmt(" Halt %.0f: Ankunft", stop));
+			Expect(sim.StationOfTrain(0) == st1 && sim.StationOfTrain(1) == st0, std::string(name) + Fmt(" Halt %.0f: Züge getauscht", stop));
+			Expect(static_cast<int>(sim.GetTrain(0).Passengers) == want0, std::string(name) + Fmt(" Halt %.0f: Fahrgäste mitgenommen", stop));
+		}
+		Expect(!sim.GetFaults().AnyPending(), std::string(name) + ": keine Störungen nach drei Umläufen");
+		Expect(sim.GetExchangeCount(0) == 6 && sim.GetExchangeCount(1) == 6, std::string(name) + ": je Halt ein Fahrgastwechsel");
+	}
+	{
+		FunicularSim sim;
+		sim.SetMode(Mode::Automatik);
+		sim.PressStart();
+		Expect(RunUntil(sim, [&] { return sim.GetExchangeCount(0) >= 6 && sim.GetExchangeCount(1) >= 6; }, 7200.0),
+			"Automatik: sechs Fahrgastwechsel je Zug");
+		Expect(!sim.GetFaults().AnyPending(), "Automatik: keine Störungen");
+		Expect(sim.IsAutoRunning(), "Automatik läuft weiter");
+	}
+}
+
 void TestDoorSides()
 {
 	std::printf("Test: Türseiten von Hand (AUSSTIEG/EINSTIEG), Seitenwechsel, Taste FAHRGASTWECHSEL\n");
@@ -900,6 +1033,8 @@ int main()
 	TestPlantSwitches();
 	TestCabDoors();
 	TestDoorSides();
+	TestDoorCyclesAllModes();
+	TestSheaveAndEnergy();
 	TestScenarios();
 	TestDemand();
 	TestRopeSurge();

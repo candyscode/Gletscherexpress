@@ -95,6 +95,13 @@ void FunicularSim::Reset()
 	Integrator = 0.0;
 	DriveForce = 0.0;
 	EncoderDrift = 0.0;
+	SheaveS = 0.0;
+	SheaveV = 0.0;
+	Slipping = false;
+	SlipDir = 0.0;
+	DriveEnergyIn = 0.0;
+	DriveEnergyOut = 0.0;
+	DrivePower = 0.0;
 	StandstillTimer = 0.0;
 	PhaseTimer = 0.0;
 	TripTime = 0.0;
@@ -165,17 +172,41 @@ double FunicularSim::TrainMass(int train) const
 	return P.TrainEmptyMass + Trains[train].Passengers * P.PassengerMass;
 }
 
+double FunicularSim::RopeSystemMass() const
+{
+	const double ropeMass = (P.RopeMassPerMeter + P.CounterRopeMassPerMeter) * P.TrackLength;
+	return TrainMass(0) + TrainMass(1) + ropeMass;
+}
+
 double FunicularSim::TotalMass() const
 {
-	const double ropeMass = P.RopeMassPerMeter * P.TrackLength * (P.HasCounterRope ? 2.0 : 1.0);
-	return TrainMass(0) + TrainMass(1) + ropeMass + P.DriveInertiaMass;
+	return RopeSystemMass() + P.DriveInertiaMass;
+}
+
+void FunicularSim::UpdateSheaveTensions()
+{
+	// Seilzug am Auflauf zur Treibscheibe (Berg) je Zugseite: Gegenseil von unten (Spanngewicht + Gewicht des
+	// Gegenseils bis zur Seilgrube), Hangabtrieb und Trägheit des Zugs, Gewicht des Zugseils bis zur Treibscheibe.
+	// Übertragbare Umfangskraft nach Euler-Eytelwein: (e^(mu*alpha) - 1) * kleinere Seilkraft.
+	const double sinA = P.HeightDiff / P.TrackLength;
+	const double g = P.Gravity;
+	for (int t = 0; t < 2; ++t)
+	{
+		const double x = GetTrainPosition(t);
+		const double aUp = t == 0 ? A : -A;
+		RopeTension[t] = P.TensionForce + g * sinA * (P.CounterRopeMassPerMeter * x + TrainMass(t) +
+			P.RopeMassPerMeter * (P.TrackLength + 30.0 - x)) + TrainMass(t) * aUp;
+	}
+	const double mu = TrainingFaults[static_cast<int>(TrainingFault::Rillenfutter)] ? P.SheaveFrictionFault : P.SheaveFriction;
+	SheaveCapacity = (std::exp(mu * P.SheaveWrap) - 1.0) * std::max(0.0, std::min(RopeTension[0], RopeTension[1]));
 }
 
 double FunicularSim::ComputeGravityForce() const
 {
 	// Positive Kraft treibt Zug 1 bergwärts.
 	const double sinA = P.HeightDiff / P.TrackLength;
-	const double rope = P.HasCounterRope ? 0.0 : P.RopeMassPerMeter * (2.0 * S - P.TrackLength);
+	// Seilgewicht: Zugseil hängt auf der Seite des tieferen Zugs länger, das (leichtere) Gegenseil umgekehrt
+	const double rope = (P.RopeMassPerMeter - P.CounterRopeMassPerMeter) * (2.0 * S - P.TrackLength);
 	return P.Gravity * sinA * (TrainMass(1) - TrainMass(0) + rope);
 }
 
@@ -200,7 +231,7 @@ double FunicularSim::GetDistanceToGo() const
 
 double FunicularSim::GetModeMaxSpeed() const
 {
-	double v = CurrentMode == Mode::Revision ? P.VRevision : P.VMax;
+	double v = CurrentMode == Mode::Revision ? P.VRevision : P.VService;
 	const int slow = GetSwitch(CabSwitch::Langsamfahrt);
 	if (slow == 1)
 	{
@@ -293,7 +324,7 @@ std::vector<Permission> FunicularSim::GetPermissions() const
 	list.push_back({"Schienenbremsen gespannt", !TrackBrakeTripped});
 	list.push_back({"Antrieb bereit", !DriveTripped && !TrainingFaults[static_cast<int>(TrainingFault::Umrichter)]});
 	list.push_back({"Seillage in Ordnung", !TrainingFaults[static_cast<int>(TrainingFault::Seillage)]});
-	list.push_back({"Positionsmessung plausibel", std::fabs(EncoderDrift) <= P.EncoderMaxDeviation});
+	list.push_back({"Positionsmessung plausibel", std::fabs(GetEncoder(0) - GetEncoder(1)) <= P.EncoderMaxDeviation});
 	list.push_back({"Antrieb eingeschaltet", GetSwitch(CabSwitch::Antrieb) == 1});
 	list.push_back({"Fahrertüren zu", AllCabDoorsClosed()});
 	list.push_back({"Keine Bremsprobe", BrakeTestTimer <= 0.0});
@@ -427,6 +458,14 @@ void FunicularSim::ToggleNotHalt()
 
 void FunicularSim::Acknowledge()
 {
+	if (std::fabs(V) < StandstillSpeed && std::fabs(SheaveV) < StandstillSpeed && std::fabs(SheaveS - S) > 0.001)
+	{
+		// Geberabgleich: Treibscheibengeber auf die Streckenposition setzen (nach Seilschlupf)
+		char buffer[96];
+		std::snprintf(buffer, sizeof(buffer), "Geberabgleich Treibscheibe: %.1f m korrigiert", S - SheaveS);
+		Info(buffer);
+		SheaveS = S;
+	}
 	UpdateSupervision(0.0); // aktuellen Ursachenstand übernehmen, bevor quittiert wird
 	Faults.AcknowledgeAll(Time);
 	if (std::fabs(V) >= StandstillSpeed)
@@ -1666,13 +1705,14 @@ void FunicularSim::UpdateSupervision(double h)
 		{FaultCode::NotHaltPult, NotHaltPressed},
 		{FaultCode::NotHaltFahrzeug, tf(TrainingFault::NotHaltFahrzeug)},
 		{FaultCode::Fahrkurve, vAbs > 0.05 && vAbs > GetSupervisionSpeedAt(S, motionDir)},
-		{FaultCode::UeberdrehzahlAntrieb, vAbs > P.VMax * P.OverspeedDrive},
+		{FaultCode::UeberdrehzahlAntrieb, std::fabs(SheaveV) > P.VMax * P.OverspeedDrive},
 		{FaultCode::UeberdrehzahlFahrzeug, vAbs > P.VMax * P.OverspeedVehicle},
 		{FaultCode::Endfeld, S < -P.EndFieldTolerance || S > P.TrackLength + P.EndFieldTolerance},
 		{FaultCode::TuerZug1, moving && !IsDoorLocked(0)},
 		{FaultCode::TuerZug2, moving && !IsDoorLocked(1)},
 		{FaultCode::Seillage, tf(TrainingFault::Seillage)},
-		{FaultCode::Positionsvergleich, std::fabs(EncoderDrift) > P.EncoderMaxDeviation},
+		{FaultCode::Seilschlupf, Slipping && std::fabs(SheaveV - V) > P.SlipDetectSpeed},
+		{FaultCode::Positionsvergleich, std::fabs(GetEncoder(0) - GetEncoder(1)) > P.EncoderMaxDeviation},
 		{FaultCode::Umrichter, tf(TrainingFault::Umrichter)},
 		{FaultCode::Fahrgastnotruf, EmergencyActive},
 	};
@@ -1988,8 +2028,7 @@ void FunicularSim::UpdateSurge(double h)
 		// oberes Seil bis zur Treibscheibe (Berg), Gegenseil bis zur Spannscheibe (Tal): zwei Federn parallel
 		const double upper = std::max(20.0, P.TrackLength - GetTrainPosition(t) + 30.0);
 		const double lower = std::max(20.0, GetTrainPosition(t) + 17.0);
-		// Spannseil zur Seilgrube Tal (Spannscheibe, build_world.py) mit halber Steifigkeit; HasCounterRope betrifft nur
-		// den Gewichtsausgleich
+		// Spannseil zur Seilgrube Tal (Spannscheibe, build_world.py) mit halber Steifigkeit
 		const double k = P.RopeEA / upper + 0.5 * P.RopeEA / lower;
 		const double w = std::sqrt(k / TrainMass(t));
 		const double zeta = still ? P.SurgeDampingStill : P.SurgeDamping;
@@ -2002,41 +2041,97 @@ void FunicularSim::UpdateSurge(double h)
 
 void FunicularSim::UpdatePhysics(double h)
 {
-	const double mass = TotalMass();
-	const double brakeCapacity = ServiceBrake.Applied * P.ServiceBrakeForce +
-								 SafetyBrake.Applied * P.SafetyBrakeForce +
-								 Trains[0].TrackBrake.Applied * P.TrackBrakeForce +
-								 Trains[1].TrackBrake.Applied * P.TrackBrakeForce;
+	// Zwei Körper: Seilsystem (Züge + Seile) und Treibscheibe (Antriebsdrehmasse). Antrieb und Bremsen am Antrieb
+	// (Betriebs-/Sicherheitsbremse) wirken auf die Scheibe, die Schienenzangenbremsen auf die Züge. Solange das Seil
+	// haftet, bewegen sich beide gemeinsam; übersteigt die nötige Umfangskraft die Reibungsgrenze, rutscht das Seil.
+	const double sheaveBrake = ServiceBrake.Applied * P.ServiceBrakeForce + SafetyBrake.Applied * P.SafetyBrakeForce;
+	const double trackBrake = Trains[0].TrackBrake.Applied * P.TrackBrakeForce + Trains[1].TrackBrake.Applied * P.TrackBrakeForce;
 	const double resistance = ResistanceMagnitude(V);
-	const double driving = DriveForce + GravityForce;
-	const double holding = brakeCapacity + resistance;
+	const double mRope = RopeSystemMass();
+	const double mSheave = P.DriveInertiaMass;
+	UpdateSheaveTensions();
+
+	// Bewegung eines Körpers mit Haftreibung im Stillstand: Antrieb 'driving', Bremse/Reibung höchstens 'holding'
+	auto Integrate = [h](double vel, double driving, double holding, double m, double& acc) -> double
+	{
+		if (std::fabs(vel) < 1e-6)
+		{
+			if (std::fabs(driving) <= holding)
+			{
+				acc = 0.0;
+				return 0.0;
+			}
+			acc = (driving - SignOf(driving) * holding) / m;
+			return acc * h;
+		}
+		acc = (driving - SignOf(vel) * holding) / m;
+		const double nv = vel + acc * h;
+		return SignOf(nv) != SignOf(vel) && std::fabs(driving) <= holding ? 0.0 : nv;   // hält im Nulldurchgang
+	};
 
 	double newV = V;
-	if (std::fabs(V) < 1e-6)
+	double newSheaveV = SheaveV;
+	if (!Slipping)
 	{
-		if (std::fabs(driving) <= holding)
+		// gemeinsam wie bisher (ein Körper)
+		newV = Integrate(V, DriveForce + GravityForce, sheaveBrake + trackBrake + resistance, mRope + mSheave, A);
+		newSheaveV = newV;
+		// Umfangskraft, die die Scheibe dafür auf das Seil übertragen muss
+		double needed = 0.0;
+		if (std::fabs(newV) > 1e-6 || std::fabs(V) > 1e-6)
 		{
-			newV = 0.0;
-			A = 0.0;
+			const double dirSign = std::fabs(V) > 1e-6 ? SignOf(V) : SignOf(newV);
+			needed = mRope * A - (GravityForce - dirSign * (trackBrake + resistance));
 		}
 		else
 		{
-			A = (driving - SignOf(driving) * holding) / mass;
-			newV = A * h;
+			// Stillstand: was die Schienenbremsen/Reibung nicht halten, muss die Scheibe über das Seil halten
+			const double excess = std::fabs(GravityForce) - (trackBrake + resistance);
+			needed = excess > 0.0 ? -SignOf(GravityForce) * excess : 0.0;
+		}
+		if (std::fabs(needed) > SheaveCapacity)
+		{
+			Slipping = true;
+			SlipDir = SignOf(needed);
+			Info("Seil rutscht auf der Treibscheibe");
 		}
 	}
-	else
+	if (Slipping)
 	{
-		A = (driving - SignOf(V) * holding) / mass;
-		newV = V + A * h;
-		if (SignOf(newV) != SignOf(V) && std::fabs(driving) <= holding)
+		// Reibkraft zieht das Seil in Richtung der Scheibenbewegung (Gleitreibung = Haftgrenze, vereinfacht)
+		const double rel = SheaveV - V;
+		const double friction = SlipDir * SheaveCapacity;
+		double aRope = 0.0;
+		double aSheave = 0.0;
+		newV = Integrate(V, GravityForce + friction, trackBrake + resistance, mRope, aRope);
+		newSheaveV = Integrate(SheaveV, DriveForce - friction, sheaveBrake, mSheave, aSheave);
+		A = aRope;
+		if ((newSheaveV - newV) * SlipDir < 0.0 && rel * SlipDir >= 0.0)
 		{
-			newV = 0.0; // Bremse/Reibung hält das Fahrzeug im Nulldurchgang
+			// wieder Haftung: gemeinsame Geschwindigkeit nach Impulserhaltung
+			const double common = (mRope * newV + mSheave * newSheaveV) / (mRope + mSheave);
+			newV = common;
+			newSheaveV = common;
+			Slipping = false;
 		}
 	}
 
 	S += 0.5 * (V + newV) * h;
+	SheaveS += 0.5 * (SheaveV + newSheaveV) * h;
 	V = newV;
+	SheaveV = newSheaveV;
+
+	// Energie des Hauptantriebs: mechanische Leistung an der Scheibe, Netzseite mit Wirkungsgrad
+	const double pMech = DriveForce * SheaveV;
+	DrivePower = pMech >= 0.0 ? pMech / P.DriveEfficiency : pMech * P.DriveEfficiency;
+	if (DrivePower >= 0.0)
+	{
+		DriveEnergyIn += DrivePower * h;
+	}
+	else
+	{
+		DriveEnergyOut -= DrivePower * h;
+	}
 
 	// Prellböcke
 	bool atBuffer = false;
@@ -2051,6 +2146,10 @@ void FunicularSim::UpdatePhysics(double h)
 		S = P.TrackLength + P.BufferDistance;
 		V = 0.0;
 		atBuffer = true;
+	}
+	if (atBuffer && !Slipping)
+	{
+		SheaveV = 0.0;
 	}
 	if (Faults.Update(FaultCode::Prellbock, atBuffer, Time))
 	{

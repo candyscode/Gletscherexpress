@@ -555,6 +555,9 @@ private:
 	TObjectPtr<USoundAttenuation> FarAttenuation;
 	UPROPERTY()
 	TArray<TObjectPtr<UAudioComponent>> RollingAudio;
+	int32 RollerIdx[2] = {INT32_MIN, INT32_MIN};   // zuletzt überfahrene Seilrollenstation je Zug (10-m-Takt)
+	bool bInLoopSound[2] = {false, false};         // Zug zwischen den Weichen der Ausweiche
+	int32 PassSide = 0;                            // Vorzeichen Zug 1 - Zug 2 (Begegnung)
 	UPROPERTY()
 	TObjectPtr<UAudioComponent> DriveAudio;
 	UPROPERTY()

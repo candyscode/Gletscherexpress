@@ -190,7 +190,7 @@ int32 SGEInfoDisplay::OnPaint(const FPaintArgs&, const FGeometry& Geo, const FSl
 		P.Rect(Mid - 160.0f, Cy0 + 214.0f, 320.0f, 3.0f, Accent, 6);
 		P.Text(Mid, Cy0 + 240.0f, bUp ? TEXT("Fahrt zum Pitztaler Gletscher") : TEXT("Fahrt nach Mittelberg"), 34, White, true, 1);
 		P.Text(Mid, Cy0 + 300.0f, FString::Printf(TEXT("%s m  ·  Fahrzeit ca. %d Minuten"), *Thousands(DestAlt),
-			FMath::Max(1, FMath::RoundToInt(Pr.TrackLength / Pr.VMax / 60.0 + 1.0))), 22, Soft, false, 1);
+			FMath::Max(1, FMath::RoundToInt(Pr.TrackLength / Pr.VService / 60.0 + 1.0))), 22, Soft, false, 1);
 		const bool bAtStation = Sim.StationOfTrain(Train) >= 0;
 		if (bAtStation)
 		{

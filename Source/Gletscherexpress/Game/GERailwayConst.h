@@ -76,7 +76,7 @@ inline double FloorOf(int32 K, double CompartmentLength, double SinA)
 
 inline const FVector HiddenScale(0.0001, 0.0001, 0.0001);
 
-inline const TCHAR* SoundNames[] = {TEXT("Rolling"), TEXT("Hum"), TEXT("Chime"), TEXT("DoorMotor"), TEXT("GateBeep"), TEXT("Brake"),
+inline const TCHAR* SoundNames[] = {TEXT("RollerThump"), TEXT("SwitchClatter"), TEXT("PassBy"), TEXT("Rolling"), TEXT("Hum"), TEXT("Chime"), TEXT("DoorMotor"), TEXT("GateBeep"), TEXT("Brake"),
 	TEXT("Alarm"), TEXT("Click"), TEXT("Horn"), TEXT("Ann_Abfahrt"), TEXT("Ann_Berg"), TEXT("Ann_Tal"), TEXT("Ann_Tueren"),
 	TEXT("Ann_Stoerung"), TEXT("AmbTunnel"), TEXT("AmbCabin"), TEXT("SprechRuf"), TEXT("SprechNotruf"), TEXT("Sprech_Leitstand"),
 	TEXT("Sprech_Tal"), TEXT("Sprech_Notruf"), TEXT("ClickKey"), TEXT("ClickKnob"), TEXT("DoorOpen"), TEXT("DoorClose"),
