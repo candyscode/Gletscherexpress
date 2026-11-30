@@ -5,7 +5,7 @@ param([switch]$SkipBlender, [switch]$SkipSounds)
 $blender = Get-ChildItem "C:\Program Files\Blender Foundation\Blender*\blender.exe" | Sort-Object FullName -Descending | Select-Object -First 1
 $meshes = Join-Path $ProjectRoot "SourceArt\Meshes"
 if (-not $SkipBlender) {
-    foreach ($s in "build_train.py", "build_cab.py", "build_world.py", "build_terrain.py") {
+    foreach ($s in "build_train.py", "build_cab.py", "build_world.py", "build_terrain.py", "build_skiarea.py") {
         & $blender.FullName -b --factory-startup -P (Join-Path $PSScriptRoot "blender\$s") -- $meshes
         if ($LASTEXITCODE -ne 0) { throw "Blender-Skript $s fehlgeschlagen" }
     }

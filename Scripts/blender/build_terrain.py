@@ -222,6 +222,76 @@ def grid_mesh(name, half, step, dem, href, coarse, sink_half=None, cx=0.0, sink_
     return finish_terrain(name, verts, faces, z)
 
 
+_PISTES = None
+
+
+def load_pistes():
+    """Pisten aus OpenStreetMap (© OpenStreetMap-Mitwirkende, ODbL; SourceArt/Terrain/osm/skiarea.json, siehe
+    Scripts/fetch_skiarea.ps1): Flächen als Polygon, Linien mit 24 m Breite. Lokale Koordinaten wie das Gelände."""
+    global _PISTES
+    if _PISTES is not None:
+        return _PISTES
+    _PISTES = []
+    path = os.path.join(ROOT, "SourceArt", "Terrain", "osm", "skiarea.json")
+    if not os.path.exists(path):
+        print("Keine Pistendaten (%s) - Gelände ohne Pisten" % path)
+        return _PISTES
+    import json
+    with open(path, encoding="utf-8") as fh:
+        data = json.load(fh)
+    nodes = {e["id"]: e for e in data["elements"] if e["type"] == "node"}
+    f, left = frame()
+    for e in data["elements"]:
+        t = e.get("tags", {})
+        if e["type"] != "way" or t.get("piste:type") != "downhill":
+            continue
+        if t.get("piste:difficulty") not in ("novice", "easy", "intermediate", "advanced"):
+            continue
+        if t.get("piste:grooming") == "backcountry":
+            continue
+        pts = []
+        for n in e["nodes"]:
+            if n in nodes:
+                en = wgs84_to_m28(nodes[n]["lat"], nodes[n]["lon"])
+                d = np.array([en[0] - BERG[0], en[1] - BERG[1]])
+                pts.append((float(d @ f), float(d @ left)))
+        if len(pts) < 2:
+            continue
+        pts = np.array(pts)
+        area = t.get("area") == "yes" or (e["nodes"][0] == e["nodes"][-1] and len(pts) > 3)
+        _PISTES.append(("area" if area else "line", pts))
+    print("Pisten: %d Flächen, %d Linien" % (sum(1 for k, _ in _PISTES if k == "area"), sum(1 for k, _ in _PISTES if k == "line")))
+    return _PISTES
+
+
+def piste_mask(x, y):
+    """1 auf präparierten Pisten, sonst 0 (nur im Gletscherbereich, nicht im Tal-Ausschnitt)."""
+    m = np.zeros(x.shape, dtype=bool)
+    for kind, pts in load_pistes():
+        x0, y0 = pts.min(axis=0) - 15.0
+        x1, y1 = pts.max(axis=0) + 15.0
+        sel = (x > x0) & (x < x1) & (y > y0) & (y < y1)
+        if not sel.any():
+            continue
+        xs, ys = x[sel], y[sel]
+        if kind == "area":
+            inside = np.zeros(xs.shape, dtype=bool)
+            for (ax, ay), (bx, by) in zip(pts, np.roll(pts, -1, axis=0)):
+                cond = (ay > ys) != (by > ys)
+                xc = ax + (ys - ay) * (bx - ax) / np.where(by != ay, by - ay, 1e-9)
+                inside ^= cond & (xs < xc)
+        else:
+            dmin = np.full(xs.shape, 1e9)
+            for (ax, ay), (bx, by) in zip(pts[:-1], pts[1:]):
+                vx, vy = bx - ax, by - ay
+                tt = np.clip(((xs - ax) * vx + (ys - ay) * vy) / max(vx * vx + vy * vy, 1e-9), 0.0, 1.0)
+                dmin = np.minimum(dmin, np.hypot(xs - ax - tt * vx, ys - ay - tt * vy))
+            inside = dmin < 12.0
+        m[sel] |= inside
+    tal = (np.abs(x - TAL_PATCH_C) < TAL_PATCH_HALF + 200.0) & (np.abs(y) < TAL_PATCH_HALF + 200.0)
+    return m & ~tal
+
+
 def finish_terrain(name, verts, faces, z):
     mesh = bpy.data.meshes.new(name)
     mesh.vertices.add(len(verts))
@@ -240,6 +310,14 @@ def finish_terrain(name, verts, faces, z):
     uvs = verts[loop_v][:, :2] / 100.0
     uv.data.foreach_set("uv", uvs.astype(np.float32).ravel())
     mesh.polygons.foreach_set("use_smooth", np.ones(len(faces), dtype=bool))
+    # Vertex-Farbe R = präparierte Piste (Geländematerial M_Terrain4)
+    pm = piste_mask(verts[:, 0], verts[:, 1]).astype(np.float32)
+    col = mesh.color_attributes.new(name="Col", type="BYTE_COLOR", domain="POINT")
+    rgba = np.zeros((len(verts), 4), dtype=np.float32)
+    rgba[:, 0] = pm
+    rgba[:, 3] = 1.0
+    col.data.foreach_set("color", rgba.ravel())
+    print("Gelände %s: %d Pistenpunkte" % (name, int(pm.sum())))
     mat = bpy.data.materials.get("MI_Terrain") or bpy.data.materials.new("MI_Terrain")
     mesh.materials.append(mat)
     obj = bpy.data.objects.new(name, mesh)
@@ -268,4 +346,5 @@ def main():
         fh.write("href=%.2f\n" % href)
 
 
-main()
+if __name__ == "__main__":   # build_skiarea.py importiert die Höhenfunktionen
+    main()

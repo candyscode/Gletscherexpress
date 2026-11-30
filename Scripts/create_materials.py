@@ -592,9 +592,9 @@ def build_terrain():
     """Gelände um die Bergstation: Schnee auf flachen Flächen, Fels in steilen Hängen (nach Hangneigung der
     Vertex-Normalen, mit Rauschen ausgefranst). Texturen weltfest projiziert (UV-frei): Schnee von oben, Fels
     zweiseitig (biplanar), großflächige Variation aus der Luftbild-Schneetextur."""
-    mat = new_material("M_Terrain3")
+    mat = new_material("M_Terrain4")
     if mat is None:
-        return unreal.load_asset(MAT_DST + "/M_Terrain3")
+        return unreal.load_asset(MAT_DST + "/M_Terrain4")
     masks = unreal.MaterialSamplerType.SAMPLERTYPE_MASKS
     normal_t = unreal.MaterialSamplerType.SAMPLERTYPE_NORMAL
 
@@ -698,11 +698,30 @@ def build_terrain():
     c0 = op(unreal.MaterialExpressionSubtract, nz, "", scalar(mat, "SnowSlope", 0.78, -1900, 1750), "", -1650, 1550)
     c1 = op(unreal.MaterialExpressionAdd, c0, "", multiply(mat, nse, "", scalar(mat, "SnowNoise", 0.25, -1900, 1850), "", -1700, 1700), "", -1500, 1600)
     snow = sat(multiply(mat, c1, "", scalar(mat, "SnowSharp", 9.0, -1600, 1800), "", -1350, 1650), -1200, 1650)
+    # Pisten (Vertex-Farbe R, build_terrain.py): immer Schnee, präpariert mit Spurstreifen der Pistengeräte
+    piste = mask(node(unreal.MaterialExpressionVertexColor, -1900, 2050), "r", -1750, 2050)
+    snow = op(unreal.MaterialExpressionMax, snow, "", piste, "", -1100, 1700)
 
     macro_l = mask(macro, "r", -1450, -40)
     mvar = lerp(scalar(mat, "MacroMin", 0.78, -1450, 60), "", scalar(mat, "MacroMax", 1.12, -1450, 120), "", macro_l, -1250, 0)
     snow_t = multiply(mat, snow_c, "", vector(mat, "SnowTint", (0.92, 0.95, 1.0, 1), -1500, -820), "", -1250, -700)
     snow_v = multiply(mat, snow_t, "", mvar, "", -1050, -600)
+    # Spurstreifen quer zur Fallinie (Breite eines Pistengeräts ~5,5 m): Streifenkoordinate = Lage quer zur
+    # waagrechten Komponente der Normalen
+    nxy = op(unreal.MaterialExpressionAdd, mask(vn, "rg", -1900, 2200), "",
+             mask(vector(mat, "FallEps", (0.0001, 0.0, 0.0, 0.0), -2050, 2300), "rg", -1900, 2300), "", -1750, 2250)
+    nn = node(unreal.MaterialExpressionNormalize, -1600, 2250)
+    MEL.connect_material_expressions(nxy, "", nn, "")
+    across = op(unreal.MaterialExpressionSubtract,
+                multiply(mat, mask(wpm, "g", -1600, 2400), "", mask(nn, "r", -1450, 2250), "", -1300, 2350), "",
+                multiply(mat, mask(wpm, "r", -1600, 2500), "", mask(nn, "g", -1450, 2320), "", -1300, 2450), "", -1150, 2400)
+    fr = node(unreal.MaterialExpressionFrac, -950, 2400)
+    MEL.connect_material_expressions(multiply(mat, across, "", scalar(mat, "GroomFreq", 0.18, -1150, 2500), "", -1050, 2450), "", fr, "")
+    tri = node(unreal.MaterialExpressionAbs, -800, 2400)
+    MEL.connect_material_expressions(op(unreal.MaterialExpressionSubtract, fr, "", scalar(mat, "Half", 0.5, -950, 2500), "", -880, 2450), "", tri, "")
+    groom = lerp(scalar(mat, "GroomDark", 0.93, -800, 2500), "", scalar(mat, "GroomLight", 1.04, -800, 2550), "",
+                 multiply(mat, tri, "", scalar(mat, "Two", 2.0, -800, 2600), "", -700, 2450), -600, 2450)
+    snow_v = lerp(snow_v, "", multiply(mat, snow_v, "", groom, "", -900, -500), "", piste, -900, -560)
     base = lerp(rock_t, "", snow_v, "", snow, -800, -200)
     MEL.connect_material_property(base, "", unreal.MaterialProperty.MP_BASE_COLOR)
     nrm = lerp(rock_n, "", snow_n, "", snow, -800, 400)
@@ -802,7 +821,7 @@ def main():
     build_terrain()
     # Vorversionen der Master VOR dem Anlegen der Instanzen entfernen: das Löschen setzt bei verweisenden Instanzen
     # das Elternmaterial auf None und speichert sie; instance() setzt es danach neu.
-    for old in ("M_SurfaceHQ", "M_SurfaceHQ2", "M_RockWhitewash", "M_RockWhitewash2", "M_Solid", "M_Terrain", "M_Terrain2"):
+    for old in ("M_SurfaceHQ", "M_SurfaceHQ2", "M_RockWhitewash", "M_RockWhitewash2", "M_Solid", "M_Terrain", "M_Terrain2", "M_Terrain3"):
         if EAL.does_asset_exist(MAT_DST + "/" + old):
             EAL.delete_asset(MAT_DST + "/" + old)
     
@@ -867,7 +886,7 @@ def main():
     solid("MI_LedGreen", (0.2, 1, 0.5), emissive=(0.1, 1.0, 0.45), strength=30.0)
     solid("MI_WhitePaint", (0.80, 0.80, 0.78), roughness=0.85, speckle=0.12)   # Maschinenhalle (weiß gestrichen)
     # Gletschergebiet im Winter: Schnee bis ~60° Hangneigung, nur steile Felswände frei (Nutzer: "alles verschneit")
-    instance("MI_Terrain", unreal.load_asset(MAT_DST + "/M_Terrain3"),
+    instance("MI_Terrain", unreal.load_asset(MAT_DST + "/M_Terrain4"),
              scalars={"SnowSlope": 0.50, "SnowNoise": 0.16, "SnowSharp": 7.0})
     surface("MI_TreadPlate", "metal_plate", 1.6, tint=(0.85, 0.86, 0.88, 1))                  # Riffelblech Fahrstand
     surface("MI_SeatLeather", "fabric_leather_02", 3.0, tint=(0.16, 0.17, 0.19, 1), metal=0.0)     # Fahrersitz

@@ -1101,6 +1101,7 @@ void AGERailwayActor::BuildStations()
 			FLinearColor(1.0f, 0.95f, 0.88f), true, 40.0f);
 	}
 	BuildTalEntrance();
+	BuildSkiArea();
 	// Ausgang: Stollen mit Licht, Tageslicht hinter den Milchglastüren
 	{
 		const FVector Origin = TrackPoint(L, 0.0, 0.0);
@@ -1778,14 +1779,14 @@ void AGERailwayActor::UpdateSnow(float DeltaSeconds, const FVector& Cam)
 			UMaterialInstanceDynamic* Mid = UMaterialInstanceDynamic::Create(EmissiveMaterial, this);
 			Mid->SetVectorParameterValue(TEXT("Color"), FLinearColor(0.95f, 0.97f, 1.0f));
 			Mid->SetVectorParameterValue(TEXT("EmissiveColor"), FLinearColor(0.9f, 0.93f, 1.0f));
-			Mid->SetScalarParameterValue(TEXT("EmissiveStrength"), 0.6f);
+			Mid->SetScalarParameterValue(TEXT("EmissiveStrength"), 1100.0f);   // ~ Leuchtdichte des Schneenebels: helle Punkte, keine Würfel
 			SnowIsm->SetMaterial(0, Mid);
 		}
 		SnowIsm->RegisterComponent();
 		FRandomStream Rng(2840);
-		for (int32 I = 0; I < 2600; ++I)
+		for (int32 I = 0; I < 3400; ++I)
 		{
-			SnowFlakes.Add(FVector(Rng.FRandRange(-1800.0f, 1800.0f), Rng.FRandRange(-1800.0f, 1800.0f), Rng.FRandRange(-600.0f, 900.0f)));
+			SnowFlakes.Add(FVector(Rng.FRandRange(-1200.0f, 1200.0f), Rng.FRandRange(-1200.0f, 1200.0f), Rng.FRandRange(-400.0f, 700.0f)));
 		}
 	}
 	SnowIsm->SetVisibility(bOn);
@@ -1802,10 +1803,10 @@ void AGERailwayActor::UpdateSnow(float DeltaSeconds, const FVector& Cam)
 		F.Z -= 110.0f * DeltaSeconds;                                     // ~1,1 m/s Fallgeschwindigkeit
 		F.X += (60.0f + 25.0f * FMath::Sin(Time * 0.7f + I)) * DeltaSeconds;   // Wind aus Südwest, leicht böig
 		F.Y += 35.0f * FMath::Sin(Time * 1.3f + I * 0.37f) * DeltaSeconds;
-		if (F.Z < -600.0f) { F.Z += 1500.0f; }
-		if (F.X > 1800.0f) { F.X -= 3600.0f; }
-		if (F.Y > 1800.0f) { F.Y -= 3600.0f; } else if (F.Y < -1800.0f) { F.Y += 3600.0f; }
-		T.Add(FTransform(FRotator(I * 37.0f, I * 11.0f, 0.0f), Cam + F, FVector(0.012f)));
+		if (F.Z < -400.0f) { F.Z += 1100.0f; }
+		if (F.X > 1200.0f) { F.X -= 2400.0f; }
+		if (F.Y > 1200.0f) { F.Y -= 2400.0f; } else if (F.Y < -1200.0f) { F.Y += 2400.0f; }
+		T.Add(FTransform(FRotator(I * 37.0f, I * 11.0f, 0.0f), Cam + F, FVector(0.026f)));   // 2,6 cm: kleiner verschwindet in TSR
 	}
 	if (SnowIsm->GetInstanceCount() == 0)
 	{
@@ -2414,6 +2415,7 @@ void AGERailwayActor::UpdateOutside(float DeltaSeconds)
 	const FVector Cam = PC->PlayerCameraManager->GetCameraLocation();
 	UpdateTalEntrance(DeltaSeconds, Cam);
 	UpdateSnow(DeltaSeconds, Cam);
+	UpdateSkiArea(DeltaSeconds);
 	// Schiebetür: auf, wenn jemand näher als 3,5 m ist
 	bool bNear = FVector::Dist(Cam, ExitDoorCenter) < 350.0;
 	for (const FVector& Wk : FlowWalkers)
@@ -2458,6 +2460,11 @@ void AGERailwayActor::UpdateOutside(float DeltaSeconds)
 			Target = FMath::Max(Target, static_cast<float>(FMath::Clamp((Xe + 2.0 - TalL.X) / 3.0, 0.0, 1.0)));
 		}
 	}
+	// hinter/neben der Kaverne (Skigebiet, Liftstationen): dort gibt es keine Innenräume mehr
+	if (Ybl < -16.0 && Cam.Z > Origin.Z - 500.0)
+	{
+		Target = 1.0f;
+	}
 	if (Dist > 120.0 && Cam.Z > Origin.Z - 500.0)
 	{
 		Target = 1.0f;                                          // freie Kamera irgendwo über dem Gelände
@@ -2470,14 +2477,20 @@ void AGERailwayActor::UpdateOutside(float DeltaSeconds)
 	}
 	const float O = OutsideBlend;
 	// Wetter: sonnig / bewölkt (diffuses Licht) / Schneefall mit Nebel
-	const float SunLux = Weather == 0 ? 85000.0f : (Weather == 1 ? 22000.0f : 9000.0f);
+	// Bei Bewölkung kommt das meiste Licht vom (grauen) Himmel: Sonne schwächer und weicher, Himmelslicht stärker.
+	// Die Nebelfarbe ist eine Leuchtdichte (cd/m²): bei Tageslicht braucht ein heller Hochnebel einige Tausend, sonst
+	// erscheint er schwarz und die Atmosphäre mischt ihr Himmelsblau hinein (dunkelblaue Ferne).
+	const float SunLux = Weather == 0 ? 85000.0f : (Weather == 1 ? 11000.0f : 2600.0f);
 	Sun->SetIntensity(SunLux);
-	Sun->SetLightSourceAngle(Weather == 0 ? 0.53f : 6.0f);   // weiche Schatten bei Bewölkung
-	const float OutFog = Weather == 0 ? 0.0012f : (Weather == 1 ? 0.004f : 0.045f);
-	const FLinearColor OutFogColor = Weather == 2 ? FLinearColor(0.78f, 0.80f, 0.84f) : FLinearColor(0.35f, 0.45f, 0.62f);
+	Sun->SetLightSourceAngle(Weather == 0 ? 0.53f : (Weather == 1 ? 12.0f : 25.0f));
+	const float OutFog = Weather == 0 ? 0.0012f : (Weather == 1 ? 0.010f : 0.06f);
+	const FLinearColor OutFogColor = Weather == 0 ? FLinearColor(0.35f, 0.45f, 0.62f)
+		: (Weather == 1 ? FLinearColor(0.72f, 0.76f, 0.82f) * 3000.0f : FLinearColor(0.80f, 0.82f, 0.86f) * 1500.0f);
+	SkyAtmosphere->SetHeightFogContribution(Weather == 0 ? 1.0f : 0.0f);
+	const float SkyGain = Weather == 0 ? 1.0f : (Weather == 1 ? 1.6f : 1.9f);
 	// Unter Tage kein Himmelslicht: Reflexionsstrahlen laufen in der langen Röhre ins Leere und zeigten sonst den
 	// Himmel (blaue Flecken auf nassen Flächen)
-	SkyLight->SetIntensity(FMath::Lerp(0.0f, 1.0f, O));
+	SkyLight->SetIntensity(FMath::Lerp(0.0f, SkyGain, O));
 	// Intensität 0 reicht nicht: Lumen nutzt Atmosphäre/Echtzeit-Himmelserfassung weiter (Diagnose -GENoAtmo) -> aus
 	SkyLight->SetVisibility(O > 0.01f);
 	SkyAtmosphere->SetVisibility(O > 0.01f);
@@ -3234,6 +3247,16 @@ bool AGERailwayActor::GetTourShot(int32 Index, FString& OutName, FTransform& Out
 	case 80: OutName = TEXT("hauptmenue"); OutView = At(Tal, 180.0, -12.0); OutAction = 6; return true;
 	case 81: OutName = TEXT("uebung_normalbetrieb"); OutAction = 7; return true;
 	case 82: OutName = TEXT("lernmodus_quitt"); OutAction = 8; return true;   // Fahrstand, Maus über QUITT, Bild mit Oberfläche
+	case 83: case 84: case 85:
+	{
+		// Skigebiet (GESkiArea.cpp): Blender-Koordinaten ab Haltepunkt Berg, Blender +Y = Unreal -Y
+		const FVector O = TrackPoint(Sim->GetParams().TrackLength, 0.0, 0.0);
+		auto B = [&](double X, double Y, double Z) { return O + FVector(X, -Y, Z) * CmPerM; };
+		if (Index == 83) { OutName = TEXT("ski_terrasse"); OutView = FTransform(FRotator(6.0, -20.0, 0.0), ExitDoorCenter + FVector(0.0, -1100.0, 170.0)); }
+		else if (Index == 84) { OutName = TEXT("ski_ueberblick"); OutView = FTransform(FRotator(-8.0, 44.0, 0.0), B(-60.0, 150.0, 90.0)); }
+		else { OutName = TEXT("ski_wildspitzbahn"); OutView = FTransform(FRotator(11.0, 59.0, 0.0), B(60.0, -20.0, 8.0)); }
+		return true;
+	}
 	case 78: case 79:
 	{
 		// Ausweiche: wie die Leitstandkamera (78) und von oben über der Kreuzungsstelle (79)

@@ -24,6 +24,7 @@ Weitere Hintergründe: `Docs/Umbau-Bahnsteige.md` (Bahnsteige/Treppen, Türseite
 3. **Nicht im Git enthaltene Inhalte** holen (Lizenz bzw. Größe):
    - Texturen (Poly Haven, CC0): `powershell -ExecutionPolicy Bypass -File Scripts\fetch_textures.ps1` (Standard 4K, `-Res 2k` spart Platz)
    - Gelände Tirol (Laserscan-DGM, CC BY 4.0, Namensnennung „Land Tirol – data.tirol.gv.at“): `Scripts\fetch_terrain.ps1`
+   - Lifte und Pisten (OpenStreetMap, ODbL): `Scripts\fetch_skiarea.ps1` (vor `build_terrain.py`/`build_skiarea.py`)
    - Fahrgäste: Fab-Paket **„City Sample Crowds“** (kostenlos, braucht eigenen Epic-Login) im Editor über
      Window → Fab → Add to Project nach `Content/CitySampleCrowd`. Ohne das Paket läuft das Spiel, nur ohne Fahrgäste.
 4. **Grafik, Töne und Durchsagen erzeugen** (Blender → Materialien → Import): `Scripts\build_art.ps1`

@@ -66,10 +66,20 @@ Repo: GitHub `candyscode/Gletscherexpress` (öffentlich). Nicht im Git: Fab „C
    Dämpfung 0,7. Test `TestRopeSurge`.
 11. **Lernmodus – erledigt (2026-11-30).** Taste H (Standard an): Maus über einem Bedienelement in Fahrstand/Leitstand
    zeigt Titel und Erklärung (`Game/GEHelpTexts.h`, Tabelle je Id). Rundgang 82 legt die Maus über QUITT.
-12. **Wetter außen – angefangen (2026-11-30), wirkt noch zu schwach.** `SetWeather(0..2)` (Menü WETTER, Startoption
-   `-GEWeather=`), Sonne/Lichtwinkel/Höhennebel je Wetter in `UpdateOutside`, Schneeflocken `UpdateSnow` (ISM um die
-   Kamera). Rundgang 22 mit `-GEWeather=2` zeigt trotzdem blauen Himmel und harte Schatten: Belichtung/SkyAtmosphere/
-   Wolkenbedeckung mitziehen, Flocken größer. Danach Skigebiet (Lifte, Pisten) – noch nicht begonnen.
+12. **Wetter außen – erledigt (2026-11-30).** `SetWeather(0..2)` (Menü WETTER, Startoption `-GEWeather=`): sonnig /
+   bewölkt / Schneefall. In `UpdateOutside`: Sonne 85 000 / 11 000 / 2 600 lx, Lichtwinkel, Himmelslicht ×1 / 1,6 / 1,9,
+   Höhennebel. Wichtig: die Nebelfarbe ist eine Leuchtdichte (cd/m²) – bei Tageslicht 1 500–3 000, sonst wirkt der
+   Nebel schwarz und die Atmosphäre mischt Himmelsblau hinein (`SkyAtmosphere->SetHeightFogContribution(0)` bei
+   Bewölkung). Schneeflocken `UpdateSnow`: 3 400 Würfel 2,6 cm um die Kamera, selbstleuchtend ~ Nebelhelligkeit.
+13. **Skigebiet – erledigt (2026-11-30).** Lifte und Pisten aus OpenStreetMap (`Scripts\fetch_skiarea.ps1` ->
+   `SourceArt/Terrain/osm/skiarea.json`, ODbL). `build_skiarea.py`: Wildspitzbahn, Mittelbergbahn (Gondel),
+   Gletschersee (Sessel), Brunnenkogellift (T-Bügel), Mittagskogel (Teller) mit Stützen (Höhe nach Bodenfreiheit des
+   Seils mit Durchhang), Seilen, Stationen -> `SM_SkiLifts`; Seilschleifen als erzeugter Header `Game/GESkiLiftData.h`.
+   `Game/GESkiArea.cpp`: fahrende Gondeln/Sessel/Bügel (ISM, Bügel auf Hüfthöhe über dem Boden, Talfahrt eingezogen),
+   nur sichtbar, solange die Kamera draußen ist; `-GENoSki` schaltet ab. Pisten: Vertex-Farbe R im Gelände
+   (`build_terrain.py` `piste_mask`), `M_Terrain4` zeigt präparierten Schnee mit Spurstreifen quer zur Fallinie.
+   Hinter der Kaverne (Blender-Y < −16 m) gilt die Kamera als draußen. Rundgang 83–85.
+14. Offen (Ideen): Pistenmarkierungen, Skifahrer auf Pisten und Liften, Wetter auch am Parkplatz Tal prüfen.
 
 ## Aufbau
 - `Source/Gletscherexpress/SimCore/` – **Steuerungskern, reines C++ ohne Unreal-Typen**

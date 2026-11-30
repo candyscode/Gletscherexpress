@@ -4,6 +4,7 @@
 |---|---|---|---|
 | Geländemodell Bergstation/Tal (`SM_Terrain*`) | Land Tirol – data.tirol.gv.at, Laserscan-DGM 5 m (`Scripts/fetch_terrain.ps1`) | CC BY 4.0 AT, **Namensnennung: „Land Tirol – data.tirol.gv.at“** | abgeleitete Meshes ja, Rohdaten nein |
 | Lage der Strecke | OpenStreetMap (Weg 29006128) | ODbL, © OpenStreetMap-Mitwirkende | nur Koordinaten im Skript |
+| Lifte und Pisten am Gletscher (`SM_SkiLifts`, `GESkiLiftData.h`, Pisten im Gelände) | OpenStreetMap, Overpass-Abfrage (`Scripts/fetch_skiarea.ps1`) | ODbL, **© OpenStreetMap-Mitwirkende** | abgeleitete Meshes/Seillinien ja, Rohdaten nein |
 | Oberflächentexturen | Poly Haven (`Scripts/fetch_textures.ps1`) | CC0 | importierte Texturen ja, Rohdateien nein |
 | Durchsagestimme, Leitstand | Piper-Stimme `de_DE-thorsten-high` (Thorsten-Voice, Thorsten Müller) | CC0 | erzeugte Töne ja, Stimmmodell nein |
 | Kassa Talstation, Fahrgast am Notruf | Piper-Stimme `de_DE-kerstin-medium` (rhasspy dataset-voice-kerstin) | CC0 | erzeugte Töne ja, Stimmmodell nein |

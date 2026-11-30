@@ -21,6 +21,19 @@ struct FGECheckFinding
 	float Severity = 0.0f;        // größer = schlimmer (Sortierung, Auswahl der Bilder)
 };
 
+/** Fahrende Gondeln/Sessel/Bügel eines Lifts (GESkiArea.cpp). */
+struct FGESkiRun
+{
+	int32 Lift = 0;                       // Index in GESkiLiftData::Lifts
+	TArray<double> Arc;                   // Bogenlänge je Schleifenpunkt [cm]
+	double Length = 0.0;                  // geschlossene Schleife [cm]
+	double UpLength = 0.0;                // Ende der Bergfahrt [cm]
+	int32 Count = 1;                      // Fahrbetriebsmittel
+	class UInstancedStaticMeshComponent* Body = nullptr;   // Kabine/Sessel/Federkasten (in SkiIsm gehalten)
+	class UInstancedStaticMeshComponent* Line = nullptr;   // Zugleine (Schlepplift)
+	class UInstancedStaticMeshComponent* End = nullptr;    // T-Bügel/Teller
+};
+
 class SGEFreyPanel;
 class SGEInfoDisplay;
 class UAudioComponent;
@@ -458,6 +471,15 @@ private:
 	TObjectPtr<UStaticMeshComponent> TerrainTal;
 	UPROPERTY()
 	TObjectPtr<UStaticMeshComponent> TerrainExit;   // feines Gelände am Ausgang der Bergstation (0,5 m)
+	UPROPERTY()
+	TObjectPtr<UStaticMeshComponent> SkiLifts;      // Lifte des Skigebiets (Stützen, Seile, Stationen)
+	UPROPERTY()
+	TArray<TObjectPtr<UInstancedStaticMeshComponent>> SkiIsm;
+	TArray<FGESkiRun> SkiRuns;
+	double SkiTime = 0.0;
+	bool bSkiVisible = true;
+	void BuildSkiArea();
+	void UpdateSkiArea(float DeltaSeconds);
 	struct FSlideDoor
 	{
 		TArray<TObjectPtr<UStaticMeshComponent>> Leaves;
