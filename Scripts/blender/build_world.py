@@ -401,7 +401,7 @@ def platform_gaps():
 
 
 def build_platform(name, u_start, u_end, width, side=1, z_bottom=None, z_top=None, end_rail=False,
-                   cab_gaps=True, wall=True, edge_u0=None, edge_u1=None):
+                   cab_gaps=True, wall=True, edge_u0=None, edge_u1=None, outer_gap=None):
     """Bahnsteig einer Station und Seite (Ursprung Haltepunkt, y = 0 an der Bahnsteigkante, Breite width; side = +1
     Bahnsteigseite (Blender +Y), -1 Gegenseite). Profil über die ganze Breite: Tür-Podeste auf Schwellenhöhe,
     dazwischen gleichmäßige Läufe (platform_profile). Geländer nur an der Gleiskante (Lücken für Sperren und
@@ -462,7 +462,11 @@ def build_platform(name, u_start, u_end, width, side=1, z_bottom=None, z_top=Non
             b.cylinder((x, yw, ref(x) + 0.9), (x, Y(width), ref(x) + 0.9), 0.012, "MI_Stainless", segs=8)
             b.box((x, Y(width - 0.005), ref(x) + 0.9), (0.06, 0.01, 0.08), "MI_Stainless")
     else:
-        railing(b, Y(width - 0.05), [(x_s + 0.05, x_e - 0.05, breaks)], floor, ref)
+        # Geländer zur Kaverne; Durchgang zum Ausgangsstollen (outer_gap = x-Bereich) bleibt offen
+        if outer_gap:
+            railing(b, Y(width - 0.05), [(x_s + 0.05, outer_gap[0], breaks), (outer_gap[1], x_e - 0.05, breaks)], floor, ref)
+        else:
+            railing(b, Y(width - 0.05), [(x_s + 0.05, x_e - 0.05, breaks)], floor, ref)
     if end_rail:
         # geschlossenes unteres Ende (Bergstation): Quergeländer über die ganze Breite
         x0 = x_s + 0.05
@@ -1227,6 +1231,8 @@ def build_berg_exit():
     y0, y1 = EXIT_Y0, EXIT_Y1
     # Boden (unter dem Portal tiefer, damit die Kavernenöffnung unten geschlossen ist), Wände, Decke
     b.box((xc, (y0 + y1) / 2, zf - 0.15), (EXIT_W + 0.6, y1 - y0, 0.3), "MI_ConcreteSteps")
+    # Boden im Türdurchgang der Fassade (bis zur Terrasse, bündig daneben statt übereinander)
+    b.box((xc, y1 + 0.2, zf - 0.15), (EXIT_W + 0.6, 0.4, 0.3), "MI_ConcreteSteps")
     b.box((xc, 9.0, zf - 0.9), (EXIT_W + 1.6, 3.0, 1.5), "MI_Concrete")
     for s in (-1, 1):
         b.box((xc + s * (w2 + 0.15), (y0 + y1) / 2, zf + EXIT_H / 2), (0.3, y1 - y0, EXIT_H), "MI_Plaster")
@@ -1454,6 +1460,7 @@ def build_tal_outside():
             bx(fx - 0.04, xe + 0.04, yy - 0.04, yy + 0.04, zb, zb + 2.75, "MI_FrameBlack")
         for (sa, sb) in ((ya, d0), (d1, yb_)):                  # feste Seitenscheiben
             bx(fx + 0.12, fx + 0.15, sa + 0.04, sb - 0.04, zb + 0.02, zb + 2.65, "MI_TrainGlass")
+        bx(fx, xe, d0 + 0.04, d1 - 0.04, zb - 0.3, zb, "MI_ConcreteSteps")   # Schwelle im Türdurchgang (Boden innen bis Gehweg)
         bx(fx - 0.04, xe + 0.04, ya, yb_, zb + 2.65, zb + 2.75, "MI_FrameBlack")
     bx(fx, xe, 8.3, yr + 0.3, zb - 0.3, zb + 0.8, "MI_Concrete")
     bx(fx, xe, 8.3, yr + 0.3, zb + 3.6, zc + 0.35, "MI_Concrete")
@@ -1623,7 +1630,8 @@ def main():
         "platalL": build_platform("SM_PlatformTalL", TAL_U0, TAL_U1, -HALL_L - PLATFORM_EDGE, -1, z_bottom=TAL_Z0,
                                   z_top=MH_U0 * SA + STEP_ABOVE_RAIL, cab_gaps=False, edge_u0=tal_cross_u()),
         "plaberg": build_platform("SM_PlatformBerg", -30.0, 26.0, EXIT_Y0 - PLATFORM_EDGE, 1, z_top=exit_floor()[0],
-                                  end_rail=True, wall=False, edge_u1=BERG_CROSS_U),
+                                  end_rail=True, wall=False, edge_u1=BERG_CROSS_U,
+                                  outer_gap=(EXIT_U * CA - EXIT_W / 2 - 0.05, EXIT_U * CA + EXIT_W / 2 + 0.05)),
         "plabergL": build_platform("SM_PlatformBergL", -30.0, 26.0, 3.6, -1, z_top=exit_floor()[0], end_rail=True,
                                    cab_gaps=False, wall=False, edge_u1=BERG_CROSS_U),
         # Querungen über dem Gleisende: Tal unten (zum Ausgang), Berg oben (vom Ausgangsstollen zum Einstieg)

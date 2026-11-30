@@ -100,6 +100,10 @@ struct FGEFlowPerson
 	double DoorAlong = 0.0;               // Weg bis zur Zugtür [cm]
 	float Speed = 125.0f;                 // cm/s
 	float Yaw = 0.0f;                     // Blickrichtung (Grad)
+	float Lane = 0.0f;                    // eigene Spur neben der Gehlinie [m]
+	float Wait = 0.0f;                    // wartet hinter dem Vordermann [s]
+	FVector Pos = FVector::ZeroVector;    // aktuelle Position (Füße)
+	FVector Heading = FVector::ForwardVector;
 };
 
 UCLASS()
@@ -436,6 +440,8 @@ private:
 	TObjectPtr<UStaticMeshComponent> TalShell;
 	UPROPERTY()
 	TObjectPtr<UStaticMeshComponent> TerrainTal;
+	UPROPERTY()
+	TObjectPtr<UStaticMeshComponent> TerrainExit;   // feines Gelände am Ausgang der Bergstation (0,5 m)
 	struct FSlideDoor
 	{
 		TArray<TObjectPtr<UStaticMeshComponent>> Leaves;
@@ -476,10 +482,15 @@ private:
 	/** Fußbodenpunkt nahe (X, Y, ZGuess) in Stationskoordinaten [m] (Station 0: Haltepunkt Tal, 1: Haltepunkt Berg). */
 	FVector FlowPoint(int32 Station, double X, double Y, double ZGuess) const;
 	FVector FlowPointU(int32 Station, double U, double Y) const;
-	void FlowTrainPath(int32 Train, int32 Station, const FVector& SlotLocal, bool bExitSide, bool bOut, TArray<FVector>& Out, double& OutDoorAlong) const;
-	void FlowLeaveRoute(int32 Station, double DoorU, TArray<FVector>& Out) const;
-	void FlowEntryRoute(int32 Station, const FVector& From, double DoorU, TArray<FVector>& Out) const;
-	void FlowArriveRoute(int32 Station, const FVector& Spot, TArray<FVector>& Out) const;
+	void FlowTrainPath(int32 Train, int32 Station, const FVector& SlotLocal, bool bExitSide, bool bOut, double Lane,
+		TArray<FVector>& Out, double& OutDoorAlong) const;
+	void FlowLeaveRoute(int32 Station, double DoorU, double Lane, TArray<FVector>& Out) const;
+	void FlowEntryRoute(int32 Station, const FVector& From, double DoorU, double Lane, TArray<FVector>& Out) const;
+	void FlowArriveRoute(int32 Station, const FVector& Spot, double Lane, TArray<FVector>& Out) const;
+	/** Höchster echter Boden (Bahnsteig, Querung, Gebäude) unter/über einem Punkt (±1,5/2,5 m); false wenn keiner. */
+	bool FlowFloorAt(const FVector& Guess, double& OutZ) const;
+	/** Abschnitte zwischen den Indizes From..To (Bahnsteig, Gebäude) alle 0,7 m auf den echten Boden legen. */
+	void FlowRefine(TArray<FVector>& Path, int32 From, int32 To) const;
 	FVector FlowNewSlot(int32 Train) const;
 	void FlowStartWalk(FGEFlowPerson& Person, EGEFlowGoal Goal);
 	void FlowStand(FGEFlowPerson& Person);

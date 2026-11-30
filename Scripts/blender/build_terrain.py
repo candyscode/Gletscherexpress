@@ -34,6 +34,11 @@ STEP_ABOVE_RAIL = 1.28
 ZF = EXIT_U * SA + STEP_ABOVE_RAIL            # Fußboden Stollen/Terrasse über Schiene Berg
 XC = EXIT_U * CA
 TERRACE = (XC - 9.0, XC + 9.0, EXIT_Y1, EXIT_Y1 + 14.0)   # x0, x1, y0, y1
+# Feines Geländestück um Ausgang und Terrasse (0,5 m): eine Rasterzeile liegt genau an der Fassadenaußenseite
+# (Blender-Y 27,4), die nächste 0,5 m dahinter - der Sprung von der Stollenüberdeckung auf die Terrasse liegt so in
+# der Fassade statt im Gehbereich (5-m-Raster: Schräge bis 1,7 m hoch hinter der Glastür, Prüflauf Laufwege).
+EXIT_PATCH_C, EXIT_PATCH_HALF, EXIT_PATCH_STEP = (XC, EXIT_Y1 + 0.4), 40.0, 0.5
+EXIT_DOOR_HALF = 3.5 / 2 + 0.3                # Türdurchgang in der Fassade (build_world.py EXIT_W/2 + 0,3)
 
 # Talstation im Spiel (SimParams: Schräglänge 3786 m, 1100 m Höhe) relativ zum Haltepunkt Berg
 L_GAME = 3786.0
@@ -94,7 +99,7 @@ def rect_dist_xy(gx_, gy_, x0, x1, y0, y1):
     return np.hypot(ddx, ddy)
 
 
-def heights(dem, gx_, gy_, href, coarse):
+def heights(dem, gx_, gy_, href, coarse, fine_exit=False):
     f, left = frame()
     gs = gx_ + tal_shift(gx_, gy_)
     e = BERG[0] + gs * f[0] + gy_ * left[0]
@@ -149,11 +154,36 @@ def heights(dem, gx_, gy_, href, coarse):
     # Über dem Stollen: Böschung nur seitlich/rückwärts, zur Terrasse hin schließt die Fassade ab
     dc = rect_dist(XC - 5, XC + 5, 5, EXIT_Y1 - 0.5)
     cover = (ZF + EXIT_H + 1.5) - slope * dc
-    z = np.where(gy_ < EXIT_Y1 + 0.3, np.maximum(z, cover), z)
+    # feines Stück: Überdeckung nur bis zur Rasterzeile hinter der Fassade (Y < 27,0); grob wie bisher
+    z = np.where(gy_ < (EXIT_Y1 - 0.05 if fine_exit else EXIT_Y1 + 0.3), np.maximum(z, cover), z)
     return z
 
 
-def grid_mesh(name, half, step, dem, href, coarse, sink_half=None, cx=0.0, sink_tal=False):
+def in_exit_patch(x, y, margin):
+    return (np.abs(x - EXIT_PATCH_C[0]) < EXIT_PATCH_HALF - margin) & (np.abs(y - EXIT_PATCH_C[1]) < EXIT_PATCH_HALF - margin)
+
+
+def exit_patch_mesh(dem, href):
+    """Feines Gelände am Bergausgang; im Türdurchgang (Schräge zwischen Überdeckung und Terrasse) ausgeschnitten,
+    dort liegt die Bodenplatte des Stollens (build_world.py build_berg_exit)."""
+    n = int(EXIT_PATCH_HALF / EXIT_PATCH_STEP)
+    xs = EXIT_PATCH_C[0] + np.arange(-n, n + 1) * EXIT_PATCH_STEP
+    ys = EXIT_PATCH_C[1] + np.arange(-n, n + 1) * EXIT_PATCH_STEP
+    gx_, gy_ = np.meshgrid(xs, ys)
+    z = heights(dem, gx_, gy_, href, False, fine_exit=True)
+    nv = len(xs)
+    verts = np.stack([gx_.ravel(), gy_.ravel(), z.ravel()], axis=1)
+    ii, jj = np.meshgrid(np.arange(nv - 1), np.arange(nv - 1))
+    a = (jj * nv + ii).ravel()
+    faces = np.stack([a, a + 1, a + nv + 1, a + nv], axis=1)
+    cxs = (gx_.ravel()[faces[:, 0]] + gx_.ravel()[faces[:, 2]]) * 0.5
+    cys = (gy_.ravel()[faces[:, 0]] + gy_.ravel()[faces[:, 2]]) * 0.5
+    door = (np.abs(cxs - XC) < EXIT_DOOR_HALF) & (cys > EXIT_Y1 - 0.6) & (cys < EXIT_Y1 + 0.4)
+    faces = faces[~door]
+    return finish_terrain("SM_TerrainExit", verts, faces, z)
+
+
+def grid_mesh(name, half, step, dem, href, coarse, sink_half=None, cx=0.0, sink_tal=False, cut_exit=False):
     xs = np.arange(-half, half + 1e-6, step)
     gx_, gy_ = np.meshgrid(xs + cx, xs)
     z = heights(dem, gx_, gy_, href, coarse)
@@ -165,8 +195,10 @@ def grid_mesh(name, half, step, dem, href, coarse, sink_half=None, cx=0.0, sink_
         # früher 80 m tiefer -> schnitt den flachen Tunnel (Prüflauf: Lichtraum bei 292 m)
         inner = (np.abs(gx_ - TAL_PATCH_C) < TAL_PATCH_HALF - step) & (np.abs(gy_) < TAL_PATCH_HALF - step)
         z = np.where(inner, z - 2.0, z)
+    if cut_exit and not coarse:
+        # unter dem feinen Ausgangsstück: Nahbereich 2 m tiefer (Randstreifen am Lochrand)
+        z = np.where(in_exit_patch(gx_, gy_, step), z - 2.0, z)
     nv = len(xs)
-    mesh = bpy.data.meshes.new(name)
     verts = np.stack([gx_.ravel(), gy_.ravel(), z.ravel()], axis=1)
     ii, jj = np.meshgrid(np.arange(nv - 1), np.arange(nv - 1))
     a = (jj * nv + ii).ravel()
@@ -180,7 +212,18 @@ def grid_mesh(name, half, step, dem, href, coarse, sink_half=None, cx=0.0, sink_
             (cys > TAL_ENTR_Y[0] - 0.6) & (cys < TAL_ENTR_Y[1] + 0.6))
     if sink_tal:
         hole |= (np.abs(cxs - TAL_PATCH_C) < TAL_PATCH_HALF - 1.5 * step) & (np.abs(cys) < TAL_PATCH_HALF - 1.5 * step)
+    if cut_exit and not coarse:
+        hole |= in_exit_patch(cxs, cys, 1.5 * step)
+    if cut_exit and coarse:
+        # Fernbereich (2 m unter dem Nahbereich) ragte mit seinem 20-m-Raster in den Ausgangsstollen: über Stollen und
+        # Terrasse ganz ausschneiden (dort liegt das feine Stück; nicht tiefer legen, sonst ragt er in die Kaverne)
+        hole |= (np.abs(cxs - XC) < 25.0) & (cys > -5.0) & (cys < 60.0)
     faces = faces[~hole]
+    return finish_terrain(name, verts, faces, z)
+
+
+def finish_terrain(name, verts, faces, z):
+    mesh = bpy.data.meshes.new(name)
     mesh.vertices.add(len(verts))
     mesh.vertices.foreach_set("co", verts.astype(np.float32).ravel())
     mesh.loops.add(faces.size)
@@ -215,10 +258,11 @@ def main():
     n = BERG[1] + tx * f[1] + ty * left[1]
     href = float(sample(dem, np.array([e]), np.array([n]))[0]) - ZF
     print("Bezug: Gelände an der Terrasse %.1f m ü. A., Schiene Berg entspricht %.1f m ü. A." % (href + ZF, href))
-    near = grid_mesh("SM_TerrainNear", 1500.0, 5.0, dem, href, False)
-    far = grid_mesh("SM_TerrainFar", 4400.0, 20.0, dem, href, True, sink_half=1500.0, sink_tal=True)
+    near = grid_mesh("SM_TerrainNear", 1500.0, 5.0, dem, href, False, cut_exit=True)
+    far = grid_mesh("SM_TerrainFar", 4400.0, 20.0, dem, href, True, sink_half=1500.0, sink_tal=True, cut_exit=True)
     tal = grid_mesh("SM_TerrainTal", TAL_PATCH_HALF, 2.5, dem, href, False, cx=TAL_PATCH_C)
-    for obj in (near, far, tal):
+    exitp = exit_patch_mesh(dem, href)
+    for obj in (near, far, tal, exitp):
         gx.export_fbx(obj, OUT)
     with open(os.path.join(OUT, "terrain_ref.txt"), "w", encoding="utf-8") as fh:
         fh.write("href=%.2f\n" % href)

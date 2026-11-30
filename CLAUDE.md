@@ -6,21 +6,22 @@ Repo: GitHub `candyscode/Gletscherexpress` (öffentlich). Nicht im Git: Fab „C
 (per Skript bzw. Fab laden, siehe Onboarding).
 
 ## Aktuelle Baustellen (Stand 2026-11-28, Reihenfolge = Priorität)
-1. **Türsteuerung neu – im Spiel noch nicht ausprobiert.** SimCore: `OpenExitSide`, `OpenEntrySide`, `StartExchange`
-   (Taste FG-WECHSEL, Ablauf über die Automatik-Phasen bis `AutoPhase::Bereit`), Seitenwechsel über `PendingSide`,
-   `ToAlight`/`Boarded` je Zug (Eingestiegene steigen beim selben Halt nicht wieder aus). Tests `TestDoorSides`
-   grün. 3D-Pult: linke Tastergruppe jetzt 4 Reihen (Reihe 2 FG-WECHSEL/AUSSTIEG/EINSTIEG/TÜREN ZU, Lampen
-   OFFEN LI/RE). Steuerpult: Abschnitt BEFEHLE mit Türzeile je Station. FREY: Türbild links/rechts je Fahrzeug.
-   Zu tun: im Spiel durchspielen (Halbautomatik, Hand, Automatik), Klickflächen der neu angeordneten Taster prüfen.
-2. **Fahrgastfluss (`Game/GEFlow.cpp`) – gebaut, noch nicht geprüft.** City-Sample-Figuren steigen wirklich aus
-   und ein (Gehanimation `*_N_Walk_F*`, Wurzel festgehalten); Wege mit Bodenstrahlen (nur Bahnsteige, Querungen,
-   Gebäude). Tal: Ausstieg links -> Querung -> Ausgangsgang -> Parkplatz; Einstieg Warteraum -> Glastür ->
-   rechter Bahnsteig. Berg: Ausstieg rechts -> Stollen -> Terrasse; Wartende oben am linken Bahnsteig.
-   Ausgestiegene werden verborgen und später als neue Wartende wieder eingesetzt. Prüfen mit
-   `Scripts\tour.ps1 -Extra "-GETourFrom=62 -GETourTo=70"` (62 löst FG-WECHSEL aus, Ansichten im 4,2-s-Takt).
-   Erwartete Nacharbeit: Wegpunkte in `FlowLeaveRoute`/`FlowEntryRoute`/`FlowArriveRoute` (geschätzt, z. B. die
-   Querung Tal bei u −22,8 und Berg bei u 21,5), Figuren durch Geländer, Fußhöhe auf Stufen, Rundgangkameras.
-   Danach `Scripts\check.ps1` (Fahrgastprüfung) laufen lassen.
+1. **Türsteuerung neu – geprüft, von Hand noch einmal durchspielen.** SimCore: `OpenExitSide`, `OpenEntrySide`,
+   `StartExchange` (Taste FG-WECHSEL, Ablauf über die Automatik-Phasen bis `AutoPhase::Bereit`), Seitenwechsel über
+   `PendingSide`, `ToAlight`/`Boarded` je Zug (Eingestiegene steigen beim selben Halt nicht wieder aus); Tests
+   `TestDoorSides` grün. 3D-Pult: linke Tastergruppe 4 Reihen (FG-WECHSEL/AUSSTIEG/EINSTIEG/TÜREN ZU, Lampen
+   OFFEN LI/RE); der Prüflauf klickt alle 207 Bedienelemente aller 5 Pulte per Sichtlinie an (0 Funde). Offen: einmal
+   von Hand Halbautomatik, Hand und Automatik durchspielen.
+2. **Fahrgastfluss (`Game/GEFlow.cpp`) – läuft (Stand 2026-11-30).** City-Sample-Figuren steigen aus und ein
+   (Gehanimation `*_N_Walk_F*`, Wurzel festgehalten), eigene Spur je Figur (`Lane`), Abstand zum Vordermann (`Wait`),
+   Wege mit Bodenstrahlen (`FlowFloorAt`, nur Bahnsteige/Querungen/Gebäude) und `FlowRefine` (0,7 m über Treppen).
+   Tal: Ausstieg links -> Querung -> Ausgangsgang -> Parkplatz; Einstieg Warteraum -> Glastür -> rechter Bahnsteig.
+   Berg: Ausstieg rechts -> Stollen -> Terrasse; Wartende oben am linken Bahnsteig, Nachschub von der Terrasse.
+   Rundgang 62–75 (62 löst FG-WECHSEL aus), Prüflauf „Laufweg“ tastet 82 Wege mit einer Figurkapsel ab (0 Funde).
+   Dabei behoben: Gelände ragte am Bergausgang in Stollen/Türdurchgang (neu `SM_TerrainExit`, 0,5-m-Raster,
+   Fernbereich dort ausgeschnitten), Außengeländer Bergbahnsteig versperrte den Stollen (`outer_gap`), fehlende
+   Schwelle in den Parkplatztüren Tal. Offen: im Ausgangsgang Tal gehen Figuren dicht hintereinander; Figuren
+   verschwinden am Wegende einfach (Parkplatz/Terrasse) statt auszublenden.
 3. **Leitstand ausbauen:** Streckenbild als breite Wandanzeige über der Monitorwand (Slate wie `GEInfoDisplay`),
    Störprotokoll auf einem Bildschirm am Seitentisch, Fernquittieren (QUITT am Leitstandpult geht schon).
    Die Ausweichkamera (`CameraView` 4) zeigt noch kein klares Zwei-Gleis-Bild.
@@ -199,6 +200,8 @@ Repo: GitHub `candyscode/Gletscherexpress` (öffentlich). Nicht im Git: Fab „C
   alle 2 m über die ganze Strecke (Querschnitt aus 380 Strahlen), Ersatzmaterialien. Bericht `Saved/Check/Bericht.md`,
   Bilder `Check_NNN` mit rotem Pfeil. Erster Lauf fand: Fernbereichsgelände im Tunnel (80-m-Absenkung), Hektometer-
   tafeln 15 cm vor der Wand, Frisuren PulledBack/Coil ohne Kartenmaterial, Fahrgast im Gelände. Vor Abgabe laufen lassen.
+- Seit 2026-11-30 zusätzlich: Laufwege der Fahrgäste (jede Tür, jeder Weg, Kapsel 20 cm / 30–174 cm, Boden je
+  Wegpunkt) und Bedienelemente (Sichtlinie von der Sitzposition auf jedes Element jedes Pults).
 
 ## Fallstricke
 - Eingabemodus GameAndUI: `SetHideCursorDuringCapture(false)` lassen, sonst geht jeder zweite Pult-Klick verloren.

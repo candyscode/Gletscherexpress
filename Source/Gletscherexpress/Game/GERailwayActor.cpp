@@ -140,10 +140,11 @@ AGERailwayActor::AGERailwayActor()
 	TerrainNear = CreateMeshComponent(TEXT("TerrainNear"), TEXT("/Game/Art/Meshes/SM_TerrainNear.SM_TerrainNear"));
 	TerrainFar = CreateMeshComponent(TEXT("TerrainFar"), TEXT("/Game/Art/Meshes/SM_TerrainFar.SM_TerrainFar"));
 	TerrainTal = CreateMeshComponent(TEXT("TerrainTal"), TEXT("/Game/Art/Meshes/SM_TerrainTal.SM_TerrainTal"));
+	TerrainExit = CreateMeshComponent(TEXT("TerrainExit"), TEXT("/Game/Art/Meshes/SM_TerrainExit.SM_TerrainExit"));
 	TalEntrance = CreateMeshComponent(TEXT("TalEntrance"), TEXT("/Game/Art/Meshes/SM_TalEntrance.SM_TalEntrance"));
 	TalOutside = CreateMeshComponent(TEXT("TalOutside"), TEXT("/Game/Art/Meshes/SM_TalOutside.SM_TalOutside"));
 	TalShell = CreateMeshComponent(TEXT("TalShell"), TEXT("/Game/Art/Meshes/SM_TalShell.SM_TalShell"));
-	for (UStaticMeshComponent* T : {TerrainNear.Get(), TerrainFar.Get(), TerrainTal.Get()})
+	for (UStaticMeshComponent* T : {TerrainNear.Get(), TerrainFar.Get(), TerrainTal.Get(), TerrainExit.Get()})
 	{
 		if (T)
 		{
@@ -389,7 +390,7 @@ void AGERailwayActor::BeginPlay()
 	if (FParse::Param(Cmd, TEXT("GENoSun"))) { Sun->SetVisibility(false); }
 	if (FParse::Param(Cmd, TEXT("GENoClouds"))) { Clouds->SetVisibility(false); }
 	if (FParse::Param(Cmd, TEXT("GENoAtmo"))) { SkyAtmosphere->SetVisibility(false); SkyLight->SetVisibility(false); }
-	if (FParse::Param(Cmd, TEXT("GENoTerrain"))) { TerrainNear->SetVisibility(false); TerrainFar->SetVisibility(false); }
+	if (FParse::Param(Cmd, TEXT("GENoTerrain"))) { TerrainNear->SetVisibility(false); TerrainFar->SetVisibility(false); TerrainExit->SetVisibility(false); }
 	if (FParse::Param(Cmd, TEXT("GENoHeadlights"))) { for (USpotLightComponent* L : Headlights) { L->SetVisibility(false); } }
 	if (FParse::Param(Cmd, TEXT("GENoCabLights"))) { for (UPointLightComponent* L : CabLights) { L->SetVisibility(false); } }
 	if (FParse::Param(Cmd, TEXT("GENoGlass"))) { for (UStaticMeshComponent* G : TrainGlass) { G->SetVisibility(false); } }
@@ -1125,14 +1126,14 @@ void AGERailwayActor::BuildStations()
 					FRotator::ZeroRotator, FVector::OneVector, true));
 			}
 		}
-		for (UStaticMeshComponent* T : {TerrainNear.Get(), TerrainFar.Get(), TerrainTal.Get()})
+		for (UStaticMeshComponent* T : {TerrainNear.Get(), TerrainFar.Get(), TerrainTal.Get(), TerrainExit.Get()})
 		{
 			if (T)
 			{
 				T->SetWorldLocationAndRotation(Origin, FRotator::ZeroRotator);
 			}
 		}
-		for (UStaticMeshComponent* C : {TerrainNear.Get(), TerrainFar.Get(), TerrainTal.Get(), BergExit.Get()})
+		for (UStaticMeshComponent* C : {TerrainNear.Get(), TerrainFar.Get(), TerrainTal.Get(), TerrainExit.Get(), BergExit.Get()})
 		{
 			if (C)
 			{
@@ -2139,7 +2140,7 @@ void AGERailwayActor::UpdateTalEntrance(float DeltaSeconds, const FVector& Cam)
 		bool bWant = D.bByTrain ? bApproach : FVector::Dist(Cam, D.Center) < 320.0;
 		for (const FVector& Wk : FlowWalkers)
 		{
-			bWant = bWant || (FVector::Dist2D(Wk, D.Center) < 300.0 && FMath::Abs(Wk.Z - D.Center.Z) < 300.0);
+			bWant = bWant || (FVector::Dist2D(Wk, D.Center) < 450.0 && FMath::Abs(Wk.Z - D.Center.Z) < 300.0);
 		}
 		if (bWant != D.bWanted)
 		{
@@ -2211,7 +2212,7 @@ void AGERailwayActor::UpdateOutside(float DeltaSeconds)
 	bool bNear = FVector::Dist(Cam, ExitDoorCenter) < 350.0;
 	for (const FVector& Wk : FlowWalkers)
 	{
-		bNear = bNear || (FVector::Dist2D(Wk, ExitDoorCenter) < 330.0 && FMath::Abs(Wk.Z - ExitDoorCenter.Z) < 300.0);
+		bNear = bNear || (FVector::Dist2D(Wk, ExitDoorCenter) < 450.0 && FMath::Abs(Wk.Z - ExitDoorCenter.Z) < 300.0);
 	}
 	if (bNear != bExitDoorWanted)
 	{
@@ -2990,11 +2991,15 @@ bool AGERailwayActor::GetTourShot(int32 Index, FString& OutName, FTransform& Out
 	// Fahrgastwechsel (Taste FAHRGASTWECHSEL in 62, dann Ansichten im Abstand von 4,2 s)
 	case 62: case 63: OutName = Index == 62 ? TEXT("fg_tal_aussteigen_a") : TEXT("fg_tal_aussteigen_b");
 		OutView = At(TrackPoint(-20.5, 1.6, 3.6), TrackForward().Rotation().Yaw + 14.0, -16.0); OutAction = Index == 62 ? 3 : 0; return true;
-	case 64: OutName = TEXT("fg_tal_querung"); OutView = At(TrackPoint(-16.0, 0.4, 3.4), 180.0 - 12.0, -14.0); return true;
+	case 64: OutName = TEXT("fg_tal_querung"); OutView = At(TrackPoint(-16.5, 3.4, 4.8), 180.0 + 25.0, -24.0); return true;
 	case 65: OutName = TEXT("fg_berg_aussteigen"); OutView = At(TrackPoint(L + 3.0, -2.6, 3.6), TrackForward().Rotation().Yaw - 16.0, -12.0); return true;
 	case 66: OutName = TEXT("fg_tal_ausgang"); OutView = At(TrackPoint(-24.0, -1.0, 2.2) + FVector(-600.0, 0.0, 0.0), 180.0, -6.0); return true;
 	case 67: case 68: case 69: OutName = FString::Printf(TEXT("fg_tal_einsteigen_%d"), Index - 66);
 		OutView = At(TrackPoint(-21.5, -5.2, 3.6), TrackForward().Rotation().Yaw + 16.0, -14.0); return true;
+	case 71: case 72: case 74: OutName = FString::Printf(TEXT("fg_tal_einsteigen_spaet_%d"), Index);
+		OutView = At(TrackPoint(-21.5, -5.2, 3.6), TrackForward().Rotation().Yaw + 16.0, -14.0); return true;
+	case 73: case 75: OutName = FString::Printf(TEXT("fg_tal_ausgangsgang_%d"), Index);
+		OutView = At(TrackPoint(-24.0, -1.0, 2.2) + FVector(-600.0, 0.0, 0.0), 180.0, -6.0); return true;
 	case 70: OutName = TEXT("fg_berg_einsteigen"); OutView = At(TrackPoint(L + 19.5, 4.2, 3.8), 180.0 - 14.0, -16.0); return true;
 	case 60: case 61:
 	{

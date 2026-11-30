@@ -299,6 +299,135 @@ void AGERailwayActor::RunChecks(TArray<FGECheckFinding>& Out)
 		People.Add(Loc);
 	}
 
+	// ---- 3b. Laufwege der Fahrgäste (GEFlow.cpp): je Station, Tür und Weg -------------------------------------
+	// Jeder Weg wird alle 25 cm mit einer Figurkapsel (Radius 20 cm, 30..174 cm über dem Weg) abgetastet; Züge,
+	// Schiebetüren, Sperren und Figuren sind ausgenommen (öffnen bzw. bewegen sich). Wegpunkte ohne Boden = Fund.
+	{
+		TArray<const UPrimitiveComponent*> Skip = CrowdPrims;
+		auto SkipComp = [&Skip](const UPrimitiveComponent* C) { if (C) { Skip.Add(C); } };
+		for (const auto& C : TrainBodies) { SkipComp(C); }
+		for (const auto& C : TrainGlass) { SkipComp(C); }
+		for (const auto& C : TrainDoorLeaves) { SkipComp(C); }
+		for (const auto& C : CabDoorLeaves) { SkipComp(C); }
+		for (const auto& C : Consoles) { SkipComp(C); }
+		for (const auto& C : ExitDoorLeaves) { SkipComp(C); }
+		for (const auto& C : GateFlaps) { SkipComp(C); }
+		for (const FSlideDoor& D : TalDoors) { for (const auto& L : D.Leaves) { SkipComp(L); } }
+		SkipComp(GateBoomIsm);
+		SkipComp(GatePicketIsm);
+		SkipComp(GateLowerIsm);
+		SkipComp(ServiceGate);
+		for (const auto& C : CabGateIsm) { SkipComp(C); }
+		TSet<FString> Seen;
+		int32 Paths = 0;
+		auto CheckPath = [&](const TArray<FVector>& Path, double SkipStart, double SkipEnd, const FString& Label)
+		{
+			++Paths;
+			FCollisionQueryParams Params(TEXT("GECheckFlow"), true);
+			IgnoreAll(Params, Skip);
+			double Total = 0.0;
+			for (int32 I = 1; I < Path.Num(); ++I)
+			{
+				Total += FVector::Dist(Path[I - 1], Path[I]);
+			}
+			double Along = 0.0;
+			for (int32 I = 1; I < Path.Num(); ++I)
+			{
+				const FVector A = Path[I - 1];
+				const FVector B = Path[I];
+				const double Len = FVector::Dist(A, B);
+				for (double T = 0.0; T < Len; T += 25.0)
+				{
+					const double S = Along + T;
+					if (S < SkipStart || S > Total - SkipEnd)
+					{
+						continue;
+					}
+					const FVector Pt = FMath::Lerp(A, B, T / FMath::Max(1.0, Len));
+					TArray<FOverlapResult> Hits;
+					World->OverlapMultiByObjectType(Hits, Pt + FVector(0, 0, 102.0), FQuat::Identity, Objects,
+						FCollisionShape::MakeCapsule(20.0f, 72.0f), Params);
+					for (const FOverlapResult& H : Hits)
+					{
+						const FString Key = Label + ShortName(H.GetComponent());
+						if (!Seen.Contains(Key))
+						{
+							Seen.Add(Key);
+							Add(TEXT("Laufweg"), FString::Printf(TEXT("%s: Figur stößt an %s"), *Label, *ShortName(H.GetComponent())),
+								Pt + FVector(0, 0, 100.0), 65.0f);
+						}
+					}
+				}
+				Along += Len;
+			}
+			for (int32 I = 0; I < Path.Num(); ++I)
+			{
+				double Z = 0.0;
+				const bool bInTrain = I < 3 && SkipStart > 0.0;
+				const bool bInTrainEnd = I >= Path.Num() - 3 && SkipEnd > 0.0;
+				if (bInTrain || bInTrainEnd)
+				{
+					continue;
+				}
+				if (!FlowFloorAt(Path[I], Z) || FMath::Abs(Z - Path[I].Z) > 15.0)
+				{
+					const FString Key = Label + TEXT("Boden");
+					if (!Seen.Contains(Key))
+					{
+						Seen.Add(Key);
+						Add(TEXT("Laufweg"), FString::Printf(TEXT("%s: Wegpunkt %d ohne Boden"), *Label, I), Path[I] + FVector(0, 0, 100.0), 75.0f);
+					}
+				}
+			}
+		};
+		const double Cl = P.TrainLength / P.Compartments;
+		for (int32 T = 0; T < 2 && TrainBodies.IsValidIndex(T); ++T)
+		{
+			const int32 St = Sim->StationOfTrain(T);
+			if (St < 0)
+			{
+				continue;
+			}
+			for (int32 K = 0; K < P.Compartments; ++K)
+			{
+				const double U0 = FMath::Max(-14.5 + K * Cl + 0.7, -14.5 + 2.15 + 0.5);
+				const double U1 = FMath::Min(-14.5 + (K + 1) * Cl - 0.7, 14.5 - 2.15 - 0.5);
+				const FVector Slot = FVector((U0 + U1) * 0.5 * F.X, 0.45, (-14.5 + (K + 1) * Cl) * F.Z + 0.75) * Cm;
+				const double Ud = -14.5 + (K + 0.5) * Cl + (K == 0 ? 0.92 : (K == P.Compartments - 1 ? -0.92 : 0.0));
+				for (const double Lane : {-0.45, 0.45})
+				{
+					TArray<FVector> Leave;
+					double DoorAlong = 0.0;
+					FlowTrainPath(T, St, Slot, true, true, Lane, Leave, DoorAlong);
+					FlowLeaveRoute(St, Ud, Lane, Leave);
+					FlowRefine(Leave, 3, Leave.Num() - 1);
+					CheckPath(Leave, DoorAlong, 0.0, FString::Printf(TEXT("%s Ausstieg Abteil %d"), St == 0 ? TEXT("Tal") : TEXT("Berg"), K + 1));
+					if (FlowSpots[St].Num() > 0)
+					{
+						TArray<FVector> Board;
+						FlowEntryRoute(St, FlowSpots[St][K % FlowSpots[St].Num()], Ud, Lane, Board);
+						TArray<FVector> In;
+						FlowTrainPath(T, St, Slot, false, false, Lane, In, DoorAlong);
+						Board.Append(In);
+						FlowRefine(Board, 0, Board.Num() - 4);
+						CheckPath(Board, 0.0, DoorAlong, FString::Printf(TEXT("%s Einstieg Abteil %d"), St == 0 ? TEXT("Tal") : TEXT("Berg"), K + 1));
+					}
+				}
+			}
+		}
+		for (int32 St = 0; St < 2; ++St)
+		{
+			for (int32 I = 0; I < FlowSpots[St].Num(); ++I)
+			{
+				TArray<FVector> Arrive;
+				FlowArriveRoute(St, FlowSpots[St][I], 0.0, Arrive);
+				FlowRefine(Arrive, 0, Arrive.Num() - 1);
+				CheckPath(Arrive, 0.0, 0.0, FString::Printf(TEXT("%s Zugang Warteplatz %d"), St == 0 ? TEXT("Tal") : TEXT("Berg"), I + 1));
+			}
+		}
+		UE_LOG(LogTemp, Log, TEXT("GECheck: %d Laufwege geprüft"), Paths);
+	}
+
 	// ---- 4. Lichtraum der Züge über die ganze Strecke -----------------------------------------------------------
 	// Querschnitt je Zug einmal ausmessen (Zugkoordinaten: X waagrecht entlang Zug, Z mit Neigung), dann für jede
 	// Streckenposition von der Zugachse nach außen messen: Abstand Umgebung minus Abstand Zughülle.
@@ -418,6 +547,49 @@ void AGERailwayActor::RunChecks(TArray<FGECheckFinding>& Out)
 		}
 		UE_LOG(LogTemp, Log, TEXT("GECheck: Zug %d Lichtraum: %d Strahlen je Position, %d Abfragen, %d Abschnitte"),
 			T + 1, Rays.Num(), Traces, Runs.Num());
+	}
+
+	// ---- 6. Bedienelemente: jeder Taster/Schalter von der Sitzposition aus per Sichtlinie anklickbar ------------
+	{
+		int32 Tested = 0;
+		for (int32 Ci = 0; Ci < Consoles.Num(); ++Ci)
+		{
+			UStaticMeshComponent* Console = Consoles[Ci];
+			if (!Console)
+			{
+				continue;
+			}
+			TArray<USceneComponent*> Parts;
+			Console->GetChildrenComponents(true, Parts);
+			TMap<FName, const UPrimitiveComponent*> Targets;
+			for (USceneComponent* Part : Parts)
+			{
+				const UPrimitiveComponent* Prim = Cast<UPrimitiveComponent>(Part);
+				const FName Id = FGECabControls::IdFromComponent(Prim);
+				if (!Id.IsNone() && Id != FName(TEXT("SCREEN")) && Prim->IsVisible() && !Targets.Contains(Id))
+				{
+					Targets.Add(Id, Prim);
+				}
+			}
+			const FVector Eye = Console->GetComponentTransform().TransformPosition(FVector(-32.0, 0.0, 136.0));
+			FCollisionQueryParams Params(TEXT("GECheckClick"), true);
+			IgnoreAll(Params, CrowdPrims);
+			for (const TPair<FName, const UPrimitiveComponent*>& T : Targets)
+			{
+				++Tested;
+				const FVector Target = T.Value->Bounds.Origin;
+				FHitResult Hit;
+				const bool bHit = World->LineTraceSingleByChannel(Hit, Eye, Eye + (Target - Eye) * 1.3, ECC_Visibility, Params);
+				const FName Got = bHit ? FGECabControls::IdFromComponent(Hit.GetComponent()) : NAME_None;
+				if (Got != T.Key)
+				{
+					Add(TEXT("Bedienung"), FString::Printf(TEXT("Pult %d (%s): %s nicht anklickbar, Treffer %s"), Ci + 1,
+						Ci == 4 ? TEXT("Leitstand") : TEXT("Fahrstand"), *T.Key.ToString(),
+						bHit ? *ShortName(Hit.GetComponent()) : TEXT("nichts")), Target, 70.0f);
+				}
+			}
+		}
+		UE_LOG(LogTemp, Log, TEXT("GECheck: %d Bedienelemente geprüft"), Tested);
 	}
 
 	// ---- 5. Ersatzmaterialien ---------------------------------------------------------------------------------

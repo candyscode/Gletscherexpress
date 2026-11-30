@@ -62,6 +62,7 @@ int32 AGERailwayActor::AddFlowPerson(USceneComponent* Root, UAnimSequence* Idle,
 	P.Idle = Idle;
 	P.Walk = Walk;
 	P.Speed = WalkSpeed * FMath::FRandRange(0.88f, 1.12f);
+	P.Lane = FMath::FRandRange(-0.45f, 0.45f);
 	FlowAnims.AddUnique(Idle);
 	FlowAnims.AddUnique(Walk);
 	return Flow.Add(P);
@@ -72,6 +73,12 @@ FVector AGERailwayActor::FlowPoint(int32 Station, double X, double Y, double ZGu
 	using namespace GERailway;
 	const FVector O = Station == 0 ? TrackPoint(0.0, 0.0, 0.0) : TrackPoint(Sim->GetParams().TrackLength, 0.0, 0.0);
 	const FVector Guess = O + FVector(X, Y, ZGuess) * CmPerM;
+	double Z = 0.0;
+	return FlowFloorAt(Guess, Z) ? FVector(Guess.X, Guess.Y, Z) : Guess;
+}
+
+bool AGERailwayActor::FlowFloorAt(const FVector& Guess, double& OutZ) const
+{
 	// alle Treffer entlang des Strahls, nur echte Böden zählen (keine Geländer, Sperren, Figuren, Züge)
 	TArray<FHitResult> Hits;
 	FCollisionQueryParams Params(TEXT("GEFlowFloor"), true);
@@ -90,7 +97,8 @@ FVector AGERailwayActor::FlowPoint(int32 Station, double X, double Y, double ZGu
 			Best = H.ImpactPoint.Z;
 		}
 	}
-	return Best > -1e29 ? FVector(Guess.X, Guess.Y, Best) : Guess;
+	OutZ = Best;
+	return Best > -1e29;
 }
 
 FVector AGERailwayActor::FlowPointU(int32 Station, double U, double Y) const
@@ -101,7 +109,7 @@ FVector AGERailwayActor::FlowPointU(int32 Station, double U, double Y) const
 }
 
 void AGERailwayActor::FlowTrainPath(int32 Train, int32 Station, const FVector& SlotLocal, bool bExitSide, bool bOut,
-	TArray<FVector>& Out, double& OutDoorAlong) const
+	double Lane, TArray<FVector>& Out, double& OutDoorAlong) const
 {
 	using namespace GERailway;
 	const gex::Params& P = Sim->GetParams();
@@ -119,7 +127,7 @@ void AGERailwayActor::FlowTrainPath(int32 Train, int32 Station, const FVector& S
 	Pts.Add(Tf.TransformPosition(FVector(Ud * F.X, 0.55 * Sg, Zk) * CmPerM));
 	Pts.Add(Tf.TransformPosition(FVector(Ud * F.X, DoorLat * Sg, Zk) * CmPerM));
 	Pts.Add(FlowPointU(Station, Ud, LandingLat * Sg));
-	Pts.Add(FlowPointU(Station, Ud + (Station == 0 ? -0.3 : 0.3) * (bOut ? 1.0 : -1.0), WalkLine(Station, Side)));
+	Pts.Add(FlowPointU(Station, Ud + (Station == 0 ? -0.3 : 0.3) * (bOut ? 1.0 : -1.0), WalkLine(Station, Side) + Lane));
 	if (!bOut)
 	{
 		Algo::Reverse(Pts);
@@ -131,14 +139,14 @@ void AGERailwayActor::FlowTrainPath(int32 Train, int32 Station, const FVector& S
 	Out.Append(Pts);
 }
 
-void AGERailwayActor::FlowLeaveRoute(int32 Station, double DoorU, TArray<FVector>& Out) const
+void AGERailwayActor::FlowLeaveRoute(int32 Station, double DoorU, double Lane, TArray<FVector>& Out) const
 {
 	using namespace GERailway;
 	const FVector F = TrackForward();
 	if (Station == 0)
 	{
 		// linker Bahnsteig talwärts bis zur Querung, hinüber zur Ausgangstür (Blender-Y 2,79), Ausgangsgang, Parkplatz
-		const double Wl = WalkLine(0, gex::DoorSide::Links);
+		const double Wl = WalkLine(0, gex::DoorSide::Links) + Lane;
 		for (double U = DoorU - 0.9; U > -22.4; U -= 0.8)
 		{
 			Out.Add(FlowPointU(0, U, Wl));
@@ -159,7 +167,7 @@ void AGERailwayActor::FlowLeaveRoute(int32 Station, double DoorU, TArray<FVector
 	else
 	{
 		// rechter Bahnsteig bergwärts bis zum Ausgangsstollen, durch den Stollen und die Glastür auf die Terrasse
-		const double Wl = WalkLine(1, gex::DoorSide::Rechts);
+		const double Wl = WalkLine(1, gex::DoorSide::Rechts) + Lane;
 		for (double U = DoorU + 0.9; U < ExitU - 0.6; U += 0.8)
 		{
 			Out.Add(FlowPointU(1, U, Wl));
@@ -175,7 +183,7 @@ void AGERailwayActor::FlowLeaveRoute(int32 Station, double DoorU, TArray<FVector
 	}
 }
 
-void AGERailwayActor::FlowEntryRoute(int32 Station, const FVector& From, double DoorU, TArray<FVector>& Out) const
+void AGERailwayActor::FlowEntryRoute(int32 Station, const FVector& From, double DoorU, double Lane, TArray<FVector>& Out) const
 {
 	using namespace GERailway;
 	const FVector F = TrackForward();
@@ -185,7 +193,7 @@ void AGERailwayActor::FlowEntryRoute(int32 Station, const FVector& From, double 
 		// Warteraum -> Glasschiebetür (Blender-Y 6,78) -> rechter Bahnsteig bergwärts
 		const double X0 = TalHallU0 * F.X;
 		const double Zb = TalHallU0 * F.Z + StepAboveRail;
-		const double Wl = WalkLine(0, gex::DoorSide::Rechts);
+		const double Wl = WalkLine(0, gex::DoorSide::Rechts) + Lane;
 		Out.Add(FlowPoint(0, X0 - 1.4, -6.78 + FMath::FRandRange(-0.3f, 0.3f), Zb));
 		Out.Add(FlowPoint(0, X0 + 0.9, -6.78, Zb));
 		for (double U = -22.0; U < DoorU - 0.6; U += 0.8)
@@ -196,7 +204,7 @@ void AGERailwayActor::FlowEntryRoute(int32 Station, const FVector& From, double 
 	else
 	{
 		// Warteplatz am oberen Ende des linken Bahnsteigs -> talwärts zur Tür
-		const double Wl = WalkLine(1, gex::DoorSide::Links);
+		const double Wl = WalkLine(1, gex::DoorSide::Links) + Lane;
 		const double Us = (From.X - TrackPoint(Sim->GetParams().TrackLength, 0.0, 0.0).X) / CmPerM / F.X;
 		for (double U = Us - 0.8; U > DoorU + 0.6; U -= 0.8)
 		{
@@ -205,7 +213,7 @@ void AGERailwayActor::FlowEntryRoute(int32 Station, const FVector& From, double 
 	}
 }
 
-void AGERailwayActor::FlowArriveRoute(int32 Station, const FVector& Spot, TArray<FVector>& Out) const
+void AGERailwayActor::FlowArriveRoute(int32 Station, const FVector& Spot, double Lane, TArray<FVector>& Out) const
 {
 	using namespace GERailway;
 	const FVector F = TrackForward();
@@ -215,8 +223,8 @@ void AGERailwayActor::FlowArriveRoute(int32 Station, const FVector& Spot, TArray
 		const double X0 = TalHallU0 * F.X;
 		const double Zb = TalHallU0 * F.Z + StepAboveRail;
 		const double Lane = TalGateLanes[FMath::RandRange(0, UE_ARRAY_COUNT(TalGateLanes) - 1)];
-		Out.Add(FlowPoint(0, X0 - TalGateX - 1.0, -Lane, Zb));
-		Out.Add(FlowPoint(0, X0 - TalGateX + 0.8, -Lane, Zb));
+		Out.Add(FlowPoint(0, X0 - TalGateX - 0.5, -Lane, Zb));   // in der Schrankenspur (davor Absperrband der Schlange)
+		Out.Add(FlowPoint(0, X0 - TalGateX + 0.9, -Lane, Zb));
 	}
 	else
 	{
@@ -228,12 +236,35 @@ void AGERailwayActor::FlowArriveRoute(int32 Station, const FVector& Spot, TArray
 		{
 			Out.Add(FlowPoint(1, Xc + FMath::FRandRange(-0.4f, 0.4f), Y, Zf));
 		}
-		Out.Add(FlowPointU(1, ExitU + 0.6, -4.6));
-		Out.Add(FlowPointU(1, 21.5, -3.2));
-		Out.Add(FlowPointU(1, 21.5, 0.0));
-		Out.Add(FlowPointU(1, 21.0, 3.0));
+		Out.Add(FlowPointU(1, ExitU + 0.6, -4.6 + Lane));
+		Out.Add(FlowPointU(1, 21.5, -3.2 + Lane));
+		Out.Add(FlowPointU(1, 21.5 + Lane, 0.0));
+		Out.Add(FlowPointU(1, 21.0, 3.0 + Lane));
 	}
 	Out.Add(Spot);
+}
+
+void AGERailwayActor::FlowRefine(TArray<FVector>& Path, int32 From, int32 To) const
+{
+	TArray<FVector> Out;
+	for (int32 I = 0; I < Path.Num(); ++I)
+	{
+		Out.Add(Path[I]);
+		if (I < From || I >= To || I + 1 >= Path.Num())
+		{
+			continue;
+		}
+		const FVector A = Path[I];
+		const FVector B = Path[I + 1];
+		const int32 N = FMath::FloorToInt(FVector::Dist2D(A, B) / 70.0);
+		for (int32 K = 1; K <= N; ++K)
+		{
+			const FVector G = FMath::Lerp(A, B, K / static_cast<double>(N + 1));
+			double Z = 0.0;
+			Out.Add(FlowFloorAt(G, Z) ? FVector(G.X, G.Y, Z) : G);
+		}
+	}
+	Path = MoveTemp(Out);
 }
 
 FVector AGERailwayActor::FlowNewSlot(int32 Train) const
@@ -411,12 +442,13 @@ void AGERailwayActor::UpdateFlow(float DeltaSeconds)
 			{
 				FGEFlowPerson& Q = Flow[Riders[FMath::RandRange(0, Riders.Num() - 1)]];
 				Q.Path.Reset();
-				FlowTrainPath(T, St, Q.SlotLocal, true, true, Q.Path, Q.DoorAlong);
+				FlowTrainPath(T, St, Q.SlotLocal, true, true, Q.Lane, Q.Path, Q.DoorAlong);
 				const double U = Q.SlotLocal.X / CmPerM / TrackForward().X;
 				const gex::Params& P = S.GetParams();
 				const double Cl = P.TrainLength / P.Compartments;
 				const int32 K = FMath::Clamp(static_cast<int32>((U + TrainHalf) / Cl), 0, P.Compartments - 1);
-				FlowLeaveRoute(St, DoorCenter(K, P.Compartments, Cl), Q.Path);
+				FlowLeaveRoute(St, DoorCenter(K, P.Compartments, Cl), Q.Lane, Q.Path);
+				FlowRefine(Q.Path, 3, Q.Path.Num() - 1);
 				FlowStartWalk(Q, EGEFlowGoal::Leave);
 				FlowReleaseTimer[T] = FMath::FRandRange(0.35f, 0.8f);
 			}
@@ -461,11 +493,12 @@ void AGERailwayActor::UpdateFlow(float DeltaSeconds)
 				const double U = Q.SlotLocal.X / CmPerM / TrackForward().X;
 				const int32 K = FMath::Clamp(static_cast<int32>((U + TrainHalf) / Cl), 0, P.Compartments - 1);
 				Q.Path.Reset();
-				FlowEntryRoute(St, From, DoorCenter(K, P.Compartments, Cl), Q.Path);
+				FlowEntryRoute(St, From, DoorCenter(K, P.Compartments, Cl), Q.Lane, Q.Path);
 				TArray<FVector> In;
 				double DoorAlong = 0.0;
-				FlowTrainPath(T, St, Q.SlotLocal, false, false, In, DoorAlong);
+				FlowTrainPath(T, St, Q.SlotLocal, false, false, Q.Lane, In, DoorAlong);
 				Q.Path.Append(In);
+				FlowRefine(Q.Path, 0, Q.Path.Num() - 4);
 				Q.DoorAlong = DoorAlong;
 				FlowStartWalk(Q, EGEFlowGoal::Board);
 				FlowReleaseTimer[T] = FMath::FRandRange(0.5f, 1.1f);
@@ -531,7 +564,8 @@ void AGERailwayActor::UpdateFlow(float DeltaSeconds)
 		Q.Train = -1;
 		Q.bNew = false;
 		Q.Path.Reset();
-		FlowArriveRoute(St, FlowSpots[St][Free], Q.Path);
+		FlowArriveRoute(St, FlowSpots[St][Free], Q.Lane, Q.Path);
+		FlowRefine(Q.Path, 0, Q.Path.Num() - 1);
 		Q.Root->SetHiddenInGame(false, true);
 		Q.Root->SetHiddenInGame(true, false);   // Führungsskelett bleibt unsichtbar
 		FlowStartWalk(Q, EGEFlowGoal::Wait);
@@ -540,13 +574,45 @@ void AGERailwayActor::UpdateFlow(float DeltaSeconds)
 
 	// --- Gehen ---
 	FlowWalkers.Reset();
+	TArray<const FGEFlowPerson*> Moving;
+	for (const FGEFlowPerson& Q : Flow)
+	{
+		if (Q.State == EGEFlowState::Walking)
+		{
+			Moving.Add(&Q);
+		}
+	}
 	for (FGEFlowPerson& Q : Flow)
 	{
 		if (Q.State != EGEFlowState::Walking || !Q.Root || Q.Path.Num() < 2)
 		{
 			continue;
 		}
-		Q.Along += Q.Speed * Dt;
+		// Abstand zum Vordermann (gleiche Gehrichtung): kurz warten statt durch ihn hindurch zu laufen
+		bool bBlocked = false;
+		if (Q.Wait < 4.0f && Q.Along > 1.0)
+		{
+			for (const FGEFlowPerson* R : Moving)
+			{
+				if (R == &Q)
+				{
+					continue;
+				}
+				const FVector D = R->Pos - Q.Pos;
+				const double Ahead = FVector::DotProduct(D, Q.Heading);
+				if (Ahead > 10.0 && Ahead < 75.0 && FVector::Dist2D(R->Pos, Q.Pos) < 75.0 && FMath::Abs(D.Z) < 80.0 &&
+					FVector::DotProduct(R->Heading, Q.Heading) > 0.3 && (D - Q.Heading * Ahead).Size2D() < 45.0)
+				{
+					bBlocked = true;
+					break;
+				}
+			}
+		}
+		Q.Wait = bBlocked ? Q.Wait + Dt : 0.0f;
+		if (!bBlocked)
+		{
+			Q.Along += Q.Speed * Dt;
+		}
 		double Rest = Q.Along;
 		int32 Seg = 0;
 		while (Seg < Q.Path.Num() - 1 && Rest > FVector::Dist(Q.Path[Seg], Q.Path[Seg + 1]))
@@ -590,8 +656,10 @@ void AGERailwayActor::UpdateFlow(float DeltaSeconds)
 		const double Len = FMath::Max(1.0, FVector::Dist(A, B));
 		const FVector Pos = FMath::Lerp(A, B, Rest / Len);
 		const FVector D = (B - A).GetSafeNormal2D();
+		Q.Pos = Pos;
 		if (!D.IsNearlyZero())
 		{
+			Q.Heading = D;
 			const float Want = static_cast<float>(FMath::RadiansToDegrees(FMath::Atan2(D.Y, D.X)));
 			Q.Yaw = FMath::FixedTurn(Q.Yaw, Want, 300.0f * Dt);
 		}
