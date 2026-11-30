@@ -63,7 +63,8 @@ Bekannte Stolpersteine bei der Einrichtung:
 
 ## 4. Bedienung im Spiel (Kurzfassung)
 
-- **Esc** öffnet das Hauptmenü (Startpunkte, Betriebsart, Grafik, Lautstärke, Tastenübersicht).
+- **Esc** öffnet das Hauptmenü (Startpunkte, Übungen, Betriebsart, Grafik, Lautstärke, Tastenübersicht).
+- **H** Lernmodus: Erklärung des Bedienelements unter der Maus.
 
 - **Betriebsarten** (Schlüssel BETRIEBSART):
   - **Automatik:** alles automatisch

@@ -84,7 +84,7 @@ void SGEMainMenu::Construct(const FArguments& InArgs)
 		"Linksklick: Taster im Pult, Klinke der Fahrertür, Tor zur Maschinenhalle\n"
 		"1 Bahnsteig Tal · 2 Bahnsteig Berg · 3 Ausgangsstollen · 4 Parkplatz Tal · 5 Maschinenraum · 6 Leitstand\n"
 		"Im Fahrstand:  W / S Langsamfahrschalter · V oder Mausrad vorbeugen · Bild auf/ab Sitzhöhe · E aufstehen\n"
-		"Tab Steuerpult · F FREY-Touchpanel · C Kamera wechseln · F7 Grafikstufe · F9 Monitorbilder · F10 Tonaufnahme\n"
+		"Tab Steuerpult · F FREY-Touchpanel · C Kamera wechseln · H Lernmodus · F7 Grafikstufe · F10 Tonaufnahme\n"
 		"Türen: FG-WECHSEL = ganzer Fahrgastwechsel · AUSSTIEG / EINSTIEG je Seite · TÜREN ZU, dann START"));
 
 	ChildSlot

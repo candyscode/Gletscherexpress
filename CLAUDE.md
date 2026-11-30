@@ -64,7 +64,9 @@ Repo: GitHub `candyscode/Gletscherexpress` (öffentlich). Nicht im Git: Fab „C
    Treibscheibe) und Spannseil (halbe Steifigkeit bis Seilgrube Tal), angeregt durch die Seilbeschleunigung;
    `GetTrainSurge` nur für die Darstellung (`TrainTransform`), die Regelung sieht die Seilstellung. Im Stillstand
    Dämpfung 0,7. Test `TestRopeSurge`.
-11. Weitere Liste des Nutzers (Priorität offen): Skigebiet und Wetter außen, Lernmodus.
+11. **Lernmodus – erledigt (2026-11-30).** Taste H (Standard an): Maus über einem Bedienelement in Fahrstand/Leitstand
+   zeigt Titel und Erklärung (`Game/GEHelpTexts.h`, Tabelle je Id). Rundgang 82 legt die Maus über QUITT.
+12. Weitere Liste des Nutzers (Priorität offen): Skigebiet und Wetter außen.
 
 ## Aufbau
 - `Source/Gletscherexpress/SimCore/` – **Steuerungskern, reines C++ ohne Unreal-Typen**
