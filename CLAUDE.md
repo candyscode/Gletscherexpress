@@ -51,7 +51,13 @@ Repo: GitHub `candyscode/Gletscherexpress` (öffentlich). Nicht im Git: Fab „C
    Bahnsteig Tal, Bergstation, Leitstand, freie Kamera), Betriebsart, Grafikstufe, Lautstärke (`SetTransientPrimaryVolume`),
    Tastenübersicht. Bei `-GETour/-GECheck/-GEBench/-GENoMenu` aus. Steuerpult/FREY werden ausgeblendet, solange es offen
    ist (sie zeichnen sonst darüber). Rundgang 80 zeigt das Menü (Bild mit Oberfläche).
-8. Weitere Liste des Nutzers (Priorität offen):
+8. **Übungen mit Bewertung – erledigt (2026-11-30).** SimCore: `StartScenario(ScenarioId)` (Normalbetrieb, Störung im
+   Tunnel, Fahrgastnotruf, Seilstörung), `ScenarioStatus` (Aufgaben, erledigt, Notizen, Punkte). Ereignisse laufen über
+   `Emit()` (statt `Events.push_back`), damit die Übung sie sieht; Übungsfehler werden nach einer Strecke eingespielt und
+   nach dem Ruf an den Leitstand zurückgenommen; zusätzliche Störungen -15, Reaktionszeiten und Haltegenauigkeit werden
+   bewertet. Tests `TestScenarios` (alle vier durchgespielt). UE: Hauptmenü Abschnitt ÜBUNGEN (startet im führenden
+   Fahrstand), Aufgabenliste oben links (`GetScenarioText`), Rundgang 81.
+9. Weitere Liste des Nutzers (Priorität offen):
    Übungsszenarien mit Bewertung, zeitabhängige Fahrgastströme, Skigebiet und Wetter außen,
    Seildehnung und Schwingungen, Lernmodus.
 
@@ -87,7 +93,7 @@ Repo: GitHub `candyscode/Gletscherexpress` (öffentlich). Nicht im Git: Fab „C
 
 ## Stand (2026-11-25)
 - MVP spielbar: Berg-/Talfahrt, Ausweiche, 2 Züge am Seil, Steuerpult (Slate), Fahrstand + freie Kamera.
-- Steuerungskern: 232 Testprüfungen grün (Stand 2026-11-28). UE-Build per `Scripts\build.ps1` sauber (UE 5.8.4).
+- Steuerungskern: 248 Testprüfungen grün (Stand 2026-11-28). UE-Build per `Scripts\build.ps1` sauber (UE 5.8.4).
 - Im Spiel getestet: Start, Not-Halt, Quittieren, Zeitraffer, Kreuzung in der Ausweiche, Halt Bergstation.
 - Im Spiel getestet (2026-11-26): Automatik-Umlauf (x20), Übungsfehler Seillage (auslösen, beheben, quittieren).
 - Nicht im Spiel getestet: Umsehen mit rechter Maustaste (per Fernsteuerung nicht möglich).

@@ -20,6 +20,11 @@ enum class EGEMenuAction : uint8
 	Quality0,
 	Quality1,
 	Quality2,
+	ScenNormal,
+	ScenTunnel,
+	ScenNotruf,
+	ScenSeil,
+	ScenStop,
 	Quit
 };
 

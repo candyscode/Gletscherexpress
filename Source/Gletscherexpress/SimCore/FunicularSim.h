@@ -47,6 +47,20 @@ struct Permission
 	bool Ok = false;
 };
 
+/** Stand einer Übung: Aufgaben (Reihenfolge), erledigt, Bewertung. */
+struct ScenarioStatus
+{
+	ScenarioId Id = ScenarioId::Keins;
+	bool Running = false;
+	bool Finished = false;
+	int Score = 100;
+	double StartTime = 0.0;
+	double EndTime = 0.0;
+	std::vector<std::string> Tasks;
+	std::vector<bool> Done;
+	std::vector<std::string> Notes;   // Zeiten, Abzüge, Ergebnis
+};
+
 struct CurveSample
 {
 	float S = 0.0f;
@@ -95,6 +109,12 @@ public:
 	void IntercomCall(IntercomPartner target);
 	void IntercomAnswer();
 	void IntercomHangUp();
+	/** Übung starten (nur im Stillstand in einer Station, ohne anstehende Störung). */
+	bool StartScenario(ScenarioId id);
+	void StopScenario();
+	const ScenarioStatus& GetScenario() const { return Scen; }
+	/** Haltefehler des letzten Halts in einer Station [m] (Restweg zum Haltepunkt). */
+	double GetLastStopError() const { return LastStopError; }
 	/** Liefert die seit dem letzten Aufruf aufgetretenen Ereignisse und leert die Liste. */
 	std::vector<SimEvent> PopEvents();
 
@@ -206,6 +226,13 @@ private:
 	void UpdateIntercom(double h);
 	void UpdateBrakeTest(double h);
 	void UpdatePassengerExchange(double h);
+	void Emit(SimEvent e);
+	void UpdateScenario(double h);
+	void OnScenarioEvent(SimEvent e);
+	void ScenDone(int task, const std::string& note = std::string());
+	void ScenPenalty(int points, const std::string& note);
+	void ScenFinish();
+	int ScenInjectedCode() const;
 	bool CanOpenDoors();
 	void OpenSide(bool exitSide);
 	void OpenSideNow(bool exitSide);
@@ -271,6 +298,15 @@ private:
 	std::array<int, 2> Boarded{{0, 0}};
 	int PendingSide = -1;    // Seitenwechsel: 0 = Ausstieg, 1 = Einstieg öffnen, sobald alle Türen zu sind
 	bool SeqActive = false;  // Taste FAHRGASTWECHSEL
+	ScenarioStatus Scen;
+	bool ScenInjected = false;     // Übungsfehler eingespielt
+	bool ScenCleared = false;      // Übungsfehler nach dem Ruf an den Leitstand zurückgenommen
+	double ScenMark = 0.0;         // Zeitpunkt des Einspielens
+	double ScenStopTime = -1.0;    // Zeitpunkt des Stillstands danach
+	double ScenTripStartS = 0.0;
+	bool ScenTripStarted = false;
+	std::array<int, 2> ScenExchangeBase{{0, 0}};
+	double LastStopError = 0.0;
 
 	IntercomState Intercom = IntercomState::Ruhe;
 	IntercomPartner IntercomWith = IntercomPartner::Keiner;

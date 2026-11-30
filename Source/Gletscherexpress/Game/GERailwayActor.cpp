@@ -3133,6 +3133,7 @@ bool AGERailwayActor::GetTourShot(int32 Index, FString& OutName, FTransform& Out
 		OutView = At(TrackPoint(-24.0, -1.0, 2.2) + FVector(-600.0, 0.0, 0.0), 180.0, -6.0); return true;
 	case 70: OutName = TEXT("fg_berg_einsteigen"); OutView = At(TrackPoint(L + 19.5, 4.2, 3.8), 180.0 - 14.0, -16.0); return true;
 	case 80: OutName = TEXT("hauptmenue"); OutView = At(Tal, 180.0, -12.0); OutAction = 6; return true;
+	case 81: OutName = TEXT("uebung_normalbetrieb"); OutAction = 7; return true;   // Übung starten, Fahrstand, Bild mit Oberfläche
 	case 78: case 79:
 	{
 		// Ausweiche: wie die Leitstandkamera (78) und von oben über der Kreuzungsstelle (79)

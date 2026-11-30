@@ -130,6 +130,11 @@ void FunicularSim::Reset()
 	PendingSide = -1;
 	SeqActive = false;
 	ExchangeStep = Exchange::Keiner;
+	Scen = ScenarioStatus{};
+	ScenInjected = false;
+	ScenCleared = false;
+	ScenTripStarted = false;
+	LastStopError = 0.0;
 
 	ServiceBrake = Brake{true, 1.0};
 	SafetyBrake = Brake{};
@@ -340,6 +345,15 @@ void FunicularSim::SetMode(Mode mode)
 	Info(std::string("Betriebsart ") + ToText(mode));
 }
 
+void FunicularSim::Emit(SimEvent e)
+{
+	Events.push_back(e);
+	if (Scen.Running)
+	{
+		OnScenarioEvent(e);
+	}
+}
+
 void FunicularSim::PressStart()
 {
 	if (State != OpState::Stillstand)
@@ -364,7 +378,7 @@ void FunicularSim::PressStart()
 			Phase = AutoPhase::Abfahrtssignal;
 			PhaseTimer = P.DepartureWarnTime;
 			Info("Abfahrtssignal");
-			Events.push_back(SimEvent::Abfahrtssignal);
+			Emit(SimEvent::Abfahrtssignal);
 		}
 		return;
 	}
@@ -403,7 +417,7 @@ void FunicularSim::ToggleNotHalt()
 	NotHaltPressed = !NotHaltPressed;
 	if (NotHaltPressed)
 	{
-		Events.push_back(SimEvent::NotHalt);
+		Emit(SimEvent::NotHalt);
 	}
 	if (!NotHaltPressed)
 	{
@@ -608,7 +622,7 @@ void FunicularSim::OpenSideNow(bool exitSide)
 	std::snprintf(buffer, sizeof(buffer), "Türen %s öffnen (Tal %s, Berg %s)", exitSide ? "Ausstiegsseite" : "Einstiegsseite",
 		ToText(exitSide ? ExitSide(0) : EntrySide(0)), ToText(exitSide ? ExitSide(1) : EntrySide(1)));
 	Info(buffer);
-	Events.push_back(SimEvent::TuerenOeffnen);
+	Emit(SimEvent::TuerenOeffnen);
 }
 
 void FunicularSim::DoorsClose()
@@ -647,7 +661,7 @@ void FunicularSim::CloseAllDoors()
 	if (any)
 	{
 		Info("Türen schließen");
-		Events.push_back(SimEvent::TuerenSchliessen);
+		Emit(SimEvent::TuerenSchliessen);
 	}
 }
 
@@ -711,7 +725,7 @@ void FunicularSim::SetTrainingFault(TrainingFault fault, bool active)
 			{
 				Intercom = IntercomState::Ruhe;
 				IntercomWith = IntercomPartner::Keiner;
-				Events.push_back(SimEvent::SprechEnde);
+				Emit(SimEvent::SprechEnde);
 			}
 		}
 	}
@@ -726,7 +740,7 @@ void FunicularSim::Announce(Announcement kind)
 		return;
 	}
 	Info(ToText(kind));
-	Events.push_back(kind == Announcement::Tueren ? SimEvent::DurchsageTueren : SimEvent::DurchsageStoerung);
+	Emit(kind == Announcement::Tueren ? SimEvent::DurchsageTueren : SimEvent::DurchsageStoerung);
 }
 
 void FunicularSim::IntercomCall(IntercomPartner target)
@@ -746,7 +760,7 @@ void FunicularSim::IntercomCall(IntercomPartner target)
 	IntercomWith = target;
 	IntercomTimer = P.IntercomRingTime;
 	Info(std::string("Gegensprechen: Ruf an ") + ToText(target));
-	Events.push_back(SimEvent::SprechRuf);
+	Emit(SimEvent::SprechRuf);
 }
 
 void FunicularSim::IntercomAnswer()
@@ -759,7 +773,7 @@ void FunicularSim::IntercomAnswer()
 	Intercom = IntercomState::Verbunden;
 	Info("Gegensprechen: Fahrgastnotruf Zug " + std::to_string(EmergencyTrain + 1) + ", Abteil " +
 		std::to_string(EmergencyCompartment) + " angenommen");
-	Events.push_back(SimEvent::SprechVerbunden);
+	Emit(SimEvent::SprechVerbunden);
 }
 
 void FunicularSim::IntercomHangUp()
@@ -784,7 +798,7 @@ void FunicularSim::IntercomHangUp()
 	Info(std::string("Gegensprechen beendet (") + ToText(IntercomWith) + ")");
 	Intercom = IntercomState::Ruhe;
 	IntercomWith = IntercomPartner::Keiner;
-	Events.push_back(SimEvent::SprechEnde);
+	Emit(SimEvent::SprechEnde);
 }
 
 void FunicularSim::UpdateIntercom(double h)
@@ -797,7 +811,7 @@ void FunicularSim::UpdateIntercom(double h)
 			Intercom = IntercomState::Eingehend;
 			IntercomWith = IntercomPartner::Fahrgast;
 			Info("Fahrgastnotruf Zug " + std::to_string(EmergencyTrain + 1) + ", Abteil " + std::to_string(EmergencyCompartment));
-			Events.push_back(SimEvent::SprechNotruf);
+			Emit(SimEvent::SprechNotruf);
 		}
 		break;
 	case IntercomState::Rufen:
@@ -806,7 +820,7 @@ void FunicularSim::UpdateIntercom(double h)
 		{
 			Intercom = IntercomState::Verbunden;
 			Info(std::string("Gegensprechen verbunden: ") + ToText(IntercomWith));
-			Events.push_back(SimEvent::SprechVerbunden);
+			Emit(SimEvent::SprechVerbunden);
 		}
 		break;
 	case IntercomState::Eingehend:
@@ -918,7 +932,7 @@ void FunicularSim::SetSwitch(CabSwitch which, int position)
 	}
 	Switches[index] = position;
 	Info(std::string(ToText(which)) + ": " + SwitchPositionText(which, position));
-	Events.push_back(SimEvent::Schalter);
+	Emit(SimEvent::Schalter);
 }
 
 void FunicularSim::ToggleSwitch(CabSwitch which)
@@ -942,7 +956,7 @@ void FunicularSim::StartBrakeTest()
 	BrakeTestApplyTime = -1.0;
 	SafetyBrake.Commanded = true;
 	Info("Bremsprobe Sicherheitsbremse gestartet");
-	Events.push_back(SimEvent::Bremsprobe);
+	Emit(SimEvent::Bremsprobe);
 }
 
 void FunicularSim::UpdateBrakeTest(double h)
@@ -1144,7 +1158,7 @@ void FunicularSim::BeginTrip()
 		Phase = AutoPhase::Fahrt;
 	}
 	Info(std::string(ToText(Dir)) + " gestartet (" + ToText(CurrentMode) + ")");
-	Events.push_back(SimEvent::Abfahrt);
+	Emit(SimEvent::Abfahrt);
 }
 
 void FunicularSim::BeginStop()
@@ -1165,10 +1179,11 @@ void FunicularSim::FinishStop()
 	char buffer[160];
 	if (DistanceToGo(S, Dir) <= P.StationTolerance)
 	{
+		LastStopError = DistanceToGo(S, Dir);
 		std::snprintf(buffer, sizeof(buffer), "Zug 1 in Station %s, Fahrzeit %.0f s, Haltegenauigkeit %.2f m",
 			Dir == Direction::Berg ? "Berg" : "Tal", TripTime, DistanceToGo(S, Dir));
 		Info(buffer);
-		Events.push_back(Dir == Direction::Berg ? SimEvent::AnkunftBerg : SimEvent::AnkunftTal);
+		Emit(Dir == Direction::Berg ? SimEvent::AnkunftBerg : SimEvent::AnkunftTal);
 		Dir = Opposite(Dir);
 		for (int t = 0; t < 2; ++t)
 		{
@@ -1225,7 +1240,7 @@ void FunicularSim::React(int code)
 		break;
 	case Reaction::Schienenbremse:
 		TrackBrakeTripped = true;
-		Events.push_back(SimEvent::Schienenbremse);
+		Emit(SimEvent::Schienenbremse);
 		for (TrainState& train : Trains)
 		{
 			train.TrackBrake.Commanded = true;
@@ -1234,7 +1249,7 @@ void FunicularSim::React(int code)
 	case Reaction::Sicherheitsbremse:
 		if (!SafetyTripped)
 		{
-			Events.push_back(SimEvent::Sicherheitsbremse);
+			Emit(SimEvent::Sicherheitsbremse);
 		}
 		SafetyTripped = true;
 		SafetyBrake.Commanded = true;
@@ -1285,6 +1300,311 @@ void FunicularSim::Step(double h)
 	UpdateEnergy(h);
 	UpdateIntercom(h);
 	UpdateBrakeTest(h);
+	UpdateScenario(h);
+}
+
+// ---------------------------------------------------------------------------
+// Übungen
+// ---------------------------------------------------------------------------
+
+int FunicularSim::ScenInjectedCode() const
+{
+	switch (Scen.Id)
+	{
+	case ScenarioId::StoerungTunnel: return FaultCode::NotHaltFahrzeug;
+	case ScenarioId::Fahrgastnotruf: return FaultCode::Fahrgastnotruf;
+	case ScenarioId::Seilstoerung: return FaultCode::Seillage;
+	default: return -1;
+	}
+}
+
+bool FunicularSim::StartScenario(ScenarioId id)
+{
+	if (State != OpState::Stillstand || !IsAtStation())
+	{
+		SetHint("Übung nur im Stillstand in einer Station starten");
+		return false;
+	}
+	if (Faults.AnyPending() || NotHaltPressed)
+	{
+		SetHint("Übung: erst Not-Halt entriegeln und alle Störungen quittieren");
+		return false;
+	}
+	for (bool& f : TrainingFaults)
+	{
+		f = false;
+	}
+	SetMode(Mode::Halbautomatik);
+	Scen = ScenarioStatus{};
+	Scen.Id = id;
+	Scen.Running = true;
+	Scen.StartTime = Time;
+	ScenInjected = false;
+	ScenCleared = false;
+	ScenStopTime = -1.0;
+	ScenTripStarted = false;
+	ScenExchangeBase = ExchangeCount;
+	switch (id)
+	{
+	case ScenarioId::Normalbetrieb:
+		Scen.Tasks = {"Fahrgastwechsel durchführen (FG-WECHSEL oder AUSSTIEG/EINSTIEG)", "Türen schließen und mit START abfahren",
+			"Ohne Störung zur anderen Station fahren", "Genau am Haltepunkt halten (±0,30 m)", "Fahrgastwechsel in der Zielstation"};
+		break;
+	case ScenarioId::StoerungTunnel:
+		Scen.Tasks = {"Abfahren (Türen zu, START)", "Nach dem Not-Halt: Störungsdurchsage (DS STÖR)",
+			"Leitstand rufen (RUF BERG) und Rückmeldung abwarten", "Störung quittieren (QUITT)",
+			"Mit Langsamfahrt (L1 oder L2) weiterfahren", "Zielstation erreichen"};
+		break;
+	case ScenarioId::Fahrgastnotruf:
+		Scen.Tasks = {"Abfahren (Türen zu, START)", "Fahrgastnotruf annehmen (ANNEHMEN)", "Gespräch beenden (ENDE)",
+			"Notrufmeldung quittieren (QUITT)", "Zielstation erreichen"};
+		break;
+	case ScenarioId::Seilstoerung:
+		Scen.Tasks = {"Abfahren (Türen zu, START)", "Nach der Sicherheitsbremsung: Störungsdurchsage (DS STÖR)",
+			"Leitstand rufen (RUF BERG) – Seil wird kontrolliert", "Störung quittieren (QUITT)",
+			"Betriebsart Revision wählen und langsam weiterfahren", "Zielstation erreichen"};
+		break;
+	default:
+		Scen.Running = false;
+		return false;
+	}
+	Scen.Done.assign(Scen.Tasks.size(), false);
+	Info(std::string("Übung gestartet: ") + ToText(id));
+	return true;
+}
+
+void FunicularSim::StopScenario()
+{
+	if (Scen.Running)
+	{
+		Scen.Running = false;
+		Scen.Notes.push_back("Übung abgebrochen");
+		const int code = ScenInjectedCode();
+		if (ScenInjected && !ScenCleared)
+		{
+			SetTrainingFault(code == FaultCode::NotHaltFahrzeug ? TrainingFault::NotHaltFahrzeug
+				: (code == FaultCode::Seillage ? TrainingFault::Seillage : TrainingFault::Fahrgastnotruf), false);
+		}
+		Info("Übung abgebrochen");
+	}
+}
+
+void FunicularSim::ScenDone(int task, const std::string& note)
+{
+	if (task < 0 || task >= static_cast<int>(Scen.Done.size()) || Scen.Done[task])
+	{
+		return;
+	}
+	Scen.Done[task] = true;
+	if (!note.empty())
+	{
+		Scen.Notes.push_back(note);
+	}
+	Info("Übung: erledigt – " + Scen.Tasks[task]);
+	bool all = true;
+	for (const bool d : Scen.Done)
+	{
+		all = all && d;
+	}
+	if (all)
+	{
+		ScenFinish();
+	}
+}
+
+void FunicularSim::ScenPenalty(int points, const std::string& note)
+{
+	Scen.Score = std::max(0, Scen.Score - points);
+	Scen.Notes.push_back(note);
+}
+
+void FunicularSim::ScenFinish()
+{
+	Scen.Running = false;
+	Scen.Finished = true;
+	Scen.EndTime = Time;
+	char buffer[120];
+	std::snprintf(buffer, sizeof(buffer), "Ergebnis: %d von 100 Punkten, Dauer %.0f s", Scen.Score, Scen.EndTime - Scen.StartTime);
+	Scen.Notes.push_back(buffer);
+	Info(std::string("Übung beendet – ") + buffer);
+}
+
+void FunicularSim::OnScenarioEvent(SimEvent e)
+{
+	const ScenarioId id = Scen.Id;
+	const bool arrival = e == SimEvent::AnkunftBerg || e == SimEvent::AnkunftTal;
+	char buffer[160];
+	switch (id)
+	{
+	case ScenarioId::Normalbetrieb:
+		if (e == SimEvent::Abfahrt && Scen.Done[0] && !Scen.Done[1])
+		{
+			ScenTripStarted = true;
+			ScenDone(1);
+		}
+		else if (e == SimEvent::Abfahrt && !Scen.Done[0])
+		{
+			ScenPenalty(20, "Abfahrt ohne Fahrgastwechsel (-20)");
+			Scen.Done[0] = true;
+			ScenDone(1);
+		}
+		if (arrival && Scen.Done[1])
+		{
+			ScenDone(2);
+			std::snprintf(buffer, sizeof(buffer), "Haltegenauigkeit %.2f m", LastStopError);
+			if (LastStopError > 0.30)
+			{
+				const int pts = 10 * static_cast<int>(std::ceil((LastStopError - 0.30) / 0.1));
+				std::snprintf(buffer, sizeof(buffer), "Haltegenauigkeit %.2f m (-%d)", LastStopError, pts);
+				ScenPenalty(pts, buffer);
+				ScenDone(3);
+			}
+			else
+			{
+				ScenDone(3, buffer);
+			}
+			ScenExchangeBase = ExchangeCount;
+		}
+		break;
+	case ScenarioId::StoerungTunnel:
+	case ScenarioId::Seilstoerung:
+		if (e == SimEvent::Abfahrt && !Scen.Done[0])
+		{
+			ScenTripStarted = true;
+			ScenTripStartS = S;
+			ScenDone(0);
+		}
+		else if (e == SimEvent::Abfahrt && Scen.Done[3] && !Scen.Done[4])
+		{
+			const bool ok = id == ScenarioId::StoerungTunnel ? GetSwitch(CabSwitch::Langsamfahrt) >= 1 : CurrentMode == Mode::Revision;
+			if (!ok)
+			{
+				ScenPenalty(15, id == ScenarioId::StoerungTunnel ? "Weiterfahrt ohne Langsamfahrt (-15)" : "Weiterfahrt nicht in Revision (-15)");
+			}
+			ScenDone(4);
+		}
+		if (e == SimEvent::DurchsageStoerung && ScenInjected && !Scen.Done[1])
+		{
+			const double t = Time - (ScenStopTime >= 0.0 ? ScenStopTime : ScenMark);
+			std::snprintf(buffer, sizeof(buffer), "Störungsdurchsage nach %.0f s%s", t, t > 30.0 ? " (-10)" : "");
+			if (t > 30.0)
+			{
+				ScenPenalty(10, buffer);
+				ScenDone(1);
+			}
+			else
+			{
+				ScenDone(1, buffer);
+			}
+		}
+		if (e == SimEvent::SprechVerbunden && ScenInjected && IntercomWith == IntercomPartner::Leitstand && !Scen.Done[2])
+		{
+			ScenDone(2);
+			// Rückmeldung des Leitstands: Ursache behoben, Weiterfahrt freigegeben
+			ScenCleared = true;
+			SetTrainingFault(id == ScenarioId::StoerungTunnel ? TrainingFault::NotHaltFahrzeug : TrainingFault::Seillage, false);
+			Info(id == ScenarioId::StoerungTunnel ? "Leitstand: Fahrzeug-Not-Halt zurückgestellt, Weiterfahrt mit Langsamfahrt"
+				: "Leitstand: Seil kontrolliert, Weiterfahrt in Revision bis zur Station");
+		}
+		if (arrival && Scen.Done[4])
+		{
+			ScenDone(5);
+		}
+		break;
+	case ScenarioId::Fahrgastnotruf:
+		if (e == SimEvent::Abfahrt && !Scen.Done[0])
+		{
+			ScenTripStarted = true;
+			ScenTripStartS = S;
+			ScenDone(0);
+		}
+		if (e == SimEvent::SprechVerbunden && IntercomWith == IntercomPartner::Fahrgast && !Scen.Done[1])
+		{
+			const double t = Time - ScenMark;
+			std::snprintf(buffer, sizeof(buffer), "Notruf angenommen nach %.0f s%s", t, t > 20.0 ? " (-10)" : "");
+			if (t > 20.0)
+			{
+				ScenPenalty(10, buffer);
+				ScenDone(1);
+			}
+			else
+			{
+				ScenDone(1, buffer);
+			}
+		}
+		if (e == SimEvent::SprechEnde && Scen.Done[1] && !Scen.Done[2])
+		{
+			ScenCleared = true;
+			ScenDone(2);
+		}
+		if (arrival && Scen.Done[0])
+		{
+			if (!Scen.Done[3])
+			{
+				ScenPenalty(10, "Notrufmeldung bei Ankunft nicht quittiert (-10)");
+			}
+			for (int i = 1; i < 4; ++i)
+			{
+				if (!Scen.Done[i])
+				{
+					Scen.Done[i] = true;
+				}
+			}
+			ScenDone(4);
+		}
+		break;
+	default:
+		break;
+	}
+}
+
+void FunicularSim::UpdateScenario(double)
+{
+	if (!Scen.Running)
+	{
+		return;
+	}
+	switch (Scen.Id)
+	{
+	case ScenarioId::Normalbetrieb:
+	{
+		const bool both = ExchangeCount[0] > ScenExchangeBase[0] && ExchangeCount[1] > ScenExchangeBase[1];
+		if (!Scen.Done[0] && both)
+		{
+			ScenDone(0);
+		}
+		if (Scen.Done[3] && !Scen.Done[4] && both)
+		{
+			ScenDone(4);
+		}
+		break;
+	}
+	case ScenarioId::StoerungTunnel:
+	case ScenarioId::Seilstoerung:
+	case ScenarioId::Fahrgastnotruf:
+	{
+		// Übungsfehler nach einer Strecke einspielen (Not-Halt Fahrzeug 900 m, Notruf 500 m, Seil 1500 m)
+		const double at = Scen.Id == ScenarioId::StoerungTunnel ? 900.0 : (Scen.Id == ScenarioId::Fahrgastnotruf ? 500.0 : 1500.0);
+		if (ScenTripStarted && !ScenInjected && std::fabs(S - ScenTripStartS) >= at)
+		{
+			ScenInjected = true;
+			ScenMark = Time;
+			SetTrainingFault(Scen.Id == ScenarioId::StoerungTunnel ? TrainingFault::NotHaltFahrzeug
+				: (Scen.Id == ScenarioId::Seilstoerung ? TrainingFault::Seillage : TrainingFault::Fahrgastnotruf), true);
+		}
+		if (ScenInjected && ScenStopTime < 0.0 && State == OpState::Stillstand)
+		{
+			ScenStopTime = Time;
+		}
+		if (ScenCleared && !Scen.Done[3] && !Faults.AnyPending())
+		{
+			ScenDone(3);
+		}
+		break;
+	}
+	default:
+		break;
+	}
 }
 
 void FunicularSim::UpdateDoors(double h)
@@ -1335,6 +1655,13 @@ void FunicularSim::UpdateSupervision(double h)
 		if (Faults.Update(item.Code, item.Cause, Time))
 		{
 			React(item.Code);
+			if (Scen.Running && item.Code != ScenInjectedCode())
+			{
+				const FaultDef* def = Faults.Find(item.Code);
+				char buffer[160];
+				std::snprintf(buffer, sizeof(buffer), "Zusätzliche Störung F%03d %s (-15)", item.Code, def ? def->Text : "");
+				ScenPenalty(15, buffer);
+			}
 		}
 	}
 }
@@ -1436,7 +1763,7 @@ void FunicularSim::UpdateAutomatic(double h)
 			Phase = AutoPhase::Abfahrtssignal;
 			PhaseTimer = P.DepartureWarnTime;
 			Info("Abfahrtssignal");
-			Events.push_back(SimEvent::Abfahrtssignal);
+			Emit(SimEvent::Abfahrtssignal);
 		}
 		else if (Hint.empty() || Time - HintTime > 10.0)
 		{
@@ -1525,7 +1852,7 @@ void FunicularSim::UpdateControl(double h)
 			ArrivalAnnounced = true;
 			if (GetSwitch(CabSwitch::Lautsprecher) == 1)
 			{
-				Events.push_back(SimEvent::DurchsageAnkunft);
+				Emit(SimEvent::DurchsageAnkunft);
 			}
 		}
 

@@ -124,6 +124,15 @@ void SGEMainMenu::Construct(const FArguments& InArgs)
 					]
 					+ SVerticalBox::Slot().AutoHeight()
 					[
+						MakeSection(LOCTEXT("Scen", "ÜBUNGEN (mit Aufgaben und Bewertung, Start im Fahrstand)"), Row({
+							MakeButton(LOCTEXT("S1", "Normalbetrieb"), EGEMenuAction::ScenNormal),
+							MakeButton(LOCTEXT("S2", "Störung im Tunnel"), EGEMenuAction::ScenTunnel),
+							MakeButton(LOCTEXT("S3", "Fahrgastnotruf"), EGEMenuAction::ScenNotruf),
+							MakeButton(LOCTEXT("S4", "Seilstörung"), EGEMenuAction::ScenSeil),
+							MakeButton(LOCTEXT("S0", "Übung beenden"), EGEMenuAction::ScenStop)}))
+					]
+					+ SVerticalBox::Slot().AutoHeight()
+					[
 						MakeSection(LOCTEXT("Mode", "BETRIEBSART (nur im Stillstand)"), Row({
 							MakeButton(LOCTEXT("Auto", "Automatik"), EGEMenuAction::ModeAutomatik, ModeIs(0)),
 							MakeButton(LOCTEXT("Halb", "Halbautomatik"), EGEMenuAction::ModeHalbautomatik, ModeIs(1)),

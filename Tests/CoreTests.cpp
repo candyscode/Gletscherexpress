@@ -687,6 +687,87 @@ void TestDoorSides()
 	}
 }
 
+void TestScenarios()
+{
+	std::printf("Test: Übungen (Normalbetrieb, Störung im Tunnel, Fahrgastnotruf, Seilstörung)\n");
+	auto Exchange = [](FunicularSim& sim)
+	{
+		sim.StartExchange();
+		RunUntil(sim, [&] { return sim.GetAutoPhase() == AutoPhase::Bereit; }, 300.0);
+		sim.DoorsClose();
+		Run(sim, 6.0);
+	};
+	{
+		FunicularSim sim;
+		Expect(sim.StartScenario(ScenarioId::Normalbetrieb), "Normalbetrieb startet");
+		Exchange(sim);
+		Expect(sim.GetScenario().Done[0], "Aufgabe Fahrgastwechsel erledigt");
+		sim.PressStart();
+		RunUntil(sim, [&] { return InStillstand(sim) && sim.IsAtStation() && sim.GetTime() > 60.0; }, 900.0);
+		Expect(sim.GetScenario().Done[2] && sim.GetScenario().Done[3], "Fahrt und Halt bewertet");
+		sim.StartExchange();
+		RunUntil(sim, [&] { return sim.GetScenario().Finished; }, 300.0);
+		Expect(sim.GetScenario().Finished, "Normalbetrieb abgeschlossen");
+		Expect(sim.GetScenario().Score >= 90, Fmt("Punkte %.0f", sim.GetScenario().Score));
+	}
+	{
+		FunicularSim sim;
+		Expect(sim.StartScenario(ScenarioId::StoerungTunnel), "Störung im Tunnel startet");
+		sim.PressStart();
+		RunUntil(sim, [&] { return sim.GetFaults().IsPending(FaultCode::NotHaltFahrzeug) && InStillstand(sim); }, 600.0);
+		Expect(InStillstand(sim) && !sim.IsAtStation(), "Zug steht im Tunnel");
+		sim.Announce(Announcement::Stoerung);
+		sim.IntercomCall(IntercomPartner::Leitstand);
+		RunUntil(sim, [&] { return sim.GetScenario().Done[2]; }, 60.0);
+		Expect(sim.GetScenario().Done[1] && sim.GetScenario().Done[2], "Durchsage und Leitstand erledigt");
+		sim.IntercomHangUp();
+		Run(sim, 1.0);
+		sim.Acknowledge();
+		Run(sim, 1.0);
+		Expect(sim.GetScenario().Done[3], "quittiert");
+		sim.SetSwitch(CabSwitch::Langsamfahrt, 1);
+		sim.PressStart();
+		RunUntil(sim, [&] { return sim.GetScenario().Finished; }, 1500.0);
+		Expect(sim.GetScenario().Finished, "Störung im Tunnel abgeschlossen");
+		Expect(sim.GetScenario().Score == 100, Fmt("volle Punkte (%.0f)", sim.GetScenario().Score));
+	}
+	{
+		FunicularSim sim;
+		Expect(sim.StartScenario(ScenarioId::Fahrgastnotruf), "Fahrgastnotruf startet");
+		sim.PressStart();
+		RunUntil(sim, [&] { return sim.GetIntercomState() == IntercomState::Eingehend; }, 600.0);
+		Run(sim, 3.0);
+		sim.IntercomAnswer();
+		Run(sim, 5.0);
+		sim.IntercomHangUp();
+		Run(sim, 1.0);
+		sim.Acknowledge();
+		RunUntil(sim, [&] { return sim.GetScenario().Finished; }, 900.0);
+		Expect(sim.GetScenario().Finished && sim.GetScenario().Score == 100, Fmt("Notruf abgeschlossen (%.0f Punkte)", sim.GetScenario().Score));
+	}
+	{
+		FunicularSim sim;
+		Expect(sim.StartScenario(ScenarioId::Seilstoerung), "Seilstörung startet");
+		sim.PressStart();
+		RunUntil(sim, [&] { return sim.GetFaults().IsPending(FaultCode::Seillage) && InStillstand(sim); }, 900.0);
+		sim.Announce(Announcement::Stoerung);
+		sim.IntercomCall(IntercomPartner::Leitstand);
+		RunUntil(sim, [&] { return sim.GetScenario().Done[2]; }, 60.0);
+		sim.IntercomHangUp();
+		Run(sim, 1.0);
+		sim.Acknowledge();
+		Run(sim, 1.0);
+		sim.SetMode(Mode::Revision);
+		sim.PressStart();
+		RunUntil(sim, [&] { return sim.GetScenario().Finished; }, 3000.0);
+		Expect(sim.GetScenario().Finished, Fmt("Seilstörung abgeschlossen (%.0f Punkte)", sim.GetScenario().Score));
+		// ohne Störung starten geht nicht
+		FunicularSim blocked;
+		blocked.ToggleNotHalt();
+		Expect(!blocked.StartScenario(ScenarioId::Normalbetrieb), "Übung startet nicht bei gedrücktem Not-Halt");
+	}
+}
+
 void TestInfoScreens()
 {
 	std::printf("Test: Fahrgastanzeige (Zustandsautomat)\n");
@@ -790,6 +871,7 @@ int main()
 	TestPlantSwitches();
 	TestCabDoors();
 	TestDoorSides();
+	TestScenarios();
 
 	std::printf("\n%d Prüfungen, %d Fehler\n", Checks, Failures);
 	return Failures == 0 ? 0 : 1;

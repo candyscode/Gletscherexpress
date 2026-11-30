@@ -136,6 +136,27 @@ void AGEPlayerController::BeginPlay()
 				]
 			]
 			+ SOverlay::Slot()
+			.HAlign(HAlign_Left)
+			.VAlign(VAlign_Top)
+			.Padding(FMargin(12.0f, 70.0f, 0.0f, 0.0f))
+			[
+				// Übung: Aufgaben, Zeiten, Bewertung
+				SNew(SBorder)
+				.BorderImage(FCoreStyle::Get().GetBrush("WhiteBrush"))
+				.BorderBackgroundColor(FLinearColor(0.03f, 0.04f, 0.06f, 0.78f))
+				.Padding(10.0f)
+				.Visibility_Lambda([WeakThis]()
+				{
+					return WeakThis.IsValid() && !WeakThis->GetScenarioText().IsEmpty() ? EVisibility::HitTestInvisible : EVisibility::Collapsed;
+				})
+				[
+					SNew(STextBlock)
+					.Font(FCoreStyle::GetDefaultFontStyle("Regular", 11))
+					.ColorAndOpacity(FLinearColor(1.0f, 0.86f, 0.55f))
+					.Text_Lambda([WeakThis]() { return WeakThis.IsValid() ? WeakThis->GetScenarioText() : FText::GetEmpty(); })
+				]
+			]
+			+ SOverlay::Slot()
 			.HAlign(HAlign_Fill)
 			.VAlign(VAlign_Fill)
 			[
@@ -214,6 +235,52 @@ void AGEPlayerController::WalkTo(int32 Station)
 	}
 }
 
+void AGEPlayerController::StartScenario(int32 Id)
+{
+	if (!Railway.IsValid())
+	{
+		return;
+	}
+	gex::FunicularSim& Sim = Railway->GetSim();
+	if (Sim.StartScenario(static_cast<gex::ScenarioId>(Id)))
+	{
+		SetMenuVisible(false);
+		// in den führenden Fahrstand von Zug 1 (Zug 1 fährt in Fahrtrichtung, Ende 0 = bergseitig)
+		EnterCab(0, Sim.GetDirection() == gex::Direction::Berg ? 0 : 1);
+	}
+}
+
+FText AGEPlayerController::GetScenarioText() const
+{
+	if (!Railway.IsValid())
+	{
+		return FText::GetEmpty();
+	}
+	const gex::ScenarioStatus& Sc = Railway->GetSim().GetScenario();
+	if (!Sc.Running && !Sc.Finished)
+	{
+		return FText::GetEmpty();
+	}
+	FString Out = FString::Printf(TEXT("ÜBUNG: %s%s\n"), UTF8_TO_TCHAR(gex::ToText(Sc.Id)), Sc.Finished ? TEXT("  –  beendet") : TEXT(""));
+	bool bNextMarked = false;
+	for (int32 I = 0; I < static_cast<int32>(Sc.Tasks.size()); ++I)
+	{
+		const bool bDone = Sc.Done[I];
+		const bool bNext = !bDone && !bNextMarked && Sc.Running;
+		bNextMarked = bNextMarked || bNext;
+		Out += FString::Printf(TEXT("%s %s\n"), bDone ? TEXT("[x]") : (bNext ? TEXT("[>]") : TEXT("[ ]")), UTF8_TO_TCHAR(Sc.Tasks[I].c_str()));
+	}
+	for (const std::string& N : Sc.Notes)
+	{
+		Out += FString::Printf(TEXT("  · %s\n"), UTF8_TO_TCHAR(N.c_str()));
+	}
+	if (Sc.Running)
+	{
+		Out += FString::Printf(TEXT("Punkte bisher: %d"), Sc.Score);
+	}
+	return FText::FromString(Out.TrimEnd());
+}
+
 void AGEPlayerController::HandleMenuAction(uint8 Action)
 {
 	const EGEMenuAction A = static_cast<EGEMenuAction>(Action);
@@ -247,6 +314,16 @@ void AGEPlayerController::HandleMenuAction(uint8 Action)
 	case EGEMenuAction::Quality0: SetQuality(0); break;
 	case EGEMenuAction::Quality1: SetQuality(1); break;
 	case EGEMenuAction::Quality2: SetQuality(2); break;
+	case EGEMenuAction::ScenNormal: StartScenario(static_cast<int32>(gex::ScenarioId::Normalbetrieb)); break;
+	case EGEMenuAction::ScenTunnel: StartScenario(static_cast<int32>(gex::ScenarioId::StoerungTunnel)); break;
+	case EGEMenuAction::ScenNotruf: StartScenario(static_cast<int32>(gex::ScenarioId::Fahrgastnotruf)); break;
+	case EGEMenuAction::ScenSeil: StartScenario(static_cast<int32>(gex::ScenarioId::Seilstoerung)); break;
+	case EGEMenuAction::ScenStop:
+		if (Railway.IsValid())
+		{
+			Railway->GetSim().StopScenario();
+		}
+		break;
 	case EGEMenuAction::Quit: ConsoleCommand(TEXT("quit")); break;
 	}
 }
@@ -685,6 +762,10 @@ void AGEPlayerController::TickTour(float DeltaTime)
 			SetControlRotation(View.Rotator());
 		}
 		SetMenuVisible(Action == 6);   // 6: Hauptmenü zeigen (Bild mit Oberfläche)
+		if (Action == 7)
+		{
+			StartScenario(static_cast<int32>(gex::ScenarioId::Normalbetrieb));
+		}
 		if (Action == 3)
 		{
 			Rail->GetSim().StartExchange();   // Fahrgastwechsel für die folgenden Ansichten
@@ -716,7 +797,7 @@ void AGEPlayerController::TickTour(float DeltaTime)
 		FString ShotName;
 		FTransform ShotView;
 		Rail->GetTourShot(TourIndex, ShotName, ShotView, ShotAction);
-		FScreenshotRequest::RequestScreenshot(File, ShotAction == 6, false);
+		FScreenshotRequest::RequestScreenshot(File, ShotAction == 6 || ShotAction == 7, false);
 		UE_LOG(LogTemp, Log, TEXT("GETour: Bild %s"), *File);
 		bTourShotTaken = true;
 	}

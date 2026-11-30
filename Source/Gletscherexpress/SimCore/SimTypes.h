@@ -108,6 +108,29 @@ enum class TrainingFault
 	Count
 };
 
+// Übungen mit Aufgaben und Bewertung (FunicularSim::StartScenario)
+enum class ScenarioId
+{
+	Keins,
+	Normalbetrieb,   // Fahrgastwechsel, Abfahrt, Fahrt ohne Störung, genauer Halt, Fahrgastwechsel am Ziel
+	StoerungTunnel,  // Fahrzeug-Not-Halt im Tunnel: Durchsage, Leitstand, Quittieren, Weiterfahrt mit Langsamfahrt
+	Fahrgastnotruf,  // Notruf während der Fahrt: annehmen, beenden, quittieren
+	Seilstoerung,    // Seillage-Überwachung: Durchsage, Leitstand, Quittieren, Revisionsfahrt bis zur Station
+	Count
+};
+
+inline const char* ToText(ScenarioId value)
+{
+	switch (value)
+	{
+	case ScenarioId::Normalbetrieb: return "Normalbetrieb";
+	case ScenarioId::StoerungTunnel: return "Störung im Tunnel";
+	case ScenarioId::Fahrgastnotruf: return "Fahrgastnotruf";
+	case ScenarioId::Seilstoerung: return "Seilstörung";
+	default: return "keine Übung";
+	}
+}
+
 // Gegensprechanlage im Kommandostand
 enum class IntercomState
 {

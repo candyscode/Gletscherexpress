@@ -95,4 +95,6 @@ private:
 	void SetMenuVisible(bool bVisible);
 	void HandleMenuAction(uint8 Action);
 	void WalkTo(int32 Station);
+	void StartScenario(int32 Id);
+	FText GetScenarioText() const;
 };
