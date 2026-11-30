@@ -1028,13 +1028,66 @@ def build_machine_hall():
                                         (x0 + 4.2, zf + 2.5, 0.6, 0.8), (x0 + 7.4, zf + 1.6, 0.8, 1.0))):
         bx(ex, ex + w, yr - 0.22, yr - 0.01, ez, ez + h, "MI_LegendWhite")
         b.cylinder((ex + w / 2, yr - 0.12, ez), (ex + w / 2, yr - 0.12, ez - 0.5), 0.02, "MI_Cable", segs=6)
-    lx = x0 + 6.3                                                      # Steigleiter zur Deckenkranbahn
+    # Brückenkran (Wartung der Fahrzeuge, Getriebe): Kranbahnträger auf Konsolen an beiden Längswänden, Kranbrücke
+    # mit Kopfträgern, Laufkatze und Hakenflasche; Steigleiter mit Rückenschutz zur Ausstiegsbühne an der Kranbahn
+    zr = zt - 1.7                                                      # Schienenoberkante Kranbahn
+    kx0, kx1 = x0 + 0.4, x1 - 1.2
+    for yw, sgn in ((yl, 1.0), (yr, -1.0)):
+        yb = yw + sgn * 0.45                                           # Trägerachse 45 cm vor der Wand
+        bx(kx0, kx1, yb - 0.15, yb + 0.15, zr - 0.06, zr - 0.04, "MI_Bogie")            # Obergurt
+        bx(kx0, kx1, yb - 0.015, yb + 0.015, zr - 0.56, zr - 0.06, "MI_Bogie")          # Steg
+        bx(kx0, kx1, yb - 0.15, yb + 0.15, zr - 0.58, zr - 0.56, "MI_Bogie")            # Untergurt
+        bx(kx0, kx1, yb - 0.03, yb + 0.03, zr - 0.04, zr, "MI_GalvSteel")               # Kranschiene
+        xk = kx0 + 0.3
+        while xk < kx1:                                                # Konsolen alle 3 m
+            ya, yz = sorted((yw, yb + sgn * 0.15))
+            bx(xk - 0.1, xk + 0.1, ya, yz, zr - 0.62, zr - 0.56, "MI_Bogie")
+            bx(xk - 0.1, xk + 0.1, ya if sgn > 0 else yz - 0.12, ya + 0.12 if sgn > 0 else yz, zr - 1.3, zr - 0.56, "MI_Bogie")
+            xk += 3.0
+    kx = x0 + 8.2                                                      # Parkstellung der Kranbrücke
+    ya, yz = yl + 0.3, yr - 0.3
+    for dx in (-0.45, 0.45):                                           # zwei Kastenträger, gelb
+        bx(kx + dx - 0.18, kx + dx + 0.18, ya + 0.4, yz - 0.4, zr + 0.25, zr + 0.95, "MI_YellowMark")
+    for yy in (ya, yz):                                                # Kopfträger mit Laufrädern
+        bx(kx - 1.3, kx + 1.3, yy - 0.2 if yy > 0 else yy, yy if yy > 0 else yy + 0.2, zr + 0.05, zr + 0.6, "MI_YellowMark")
+        for dx in (-1.0, 1.0):
+            b.cylinder((kx + dx, yy - 0.12 if yy > 0 else yy + 0.12, zr + 0.17), (kx + dx, yy if yy > 0 else yy, zr + 0.17),
+                       0.16, "MI_PanelDark", segs=16)
+        bx(kx - 1.35, kx - 1.25, yy - 0.25 if yy > 0 else yy, yy if yy > 0 else yy + 0.25, zr + 0.05, zr + 0.45, "MI_RedPaint")  # Puffer
+    ky = yr - 3.2                                                      # Laufkatze über dem Bahnsteigboden (nicht über dem Gleis)
+    bx(kx - 0.75, kx + 0.75, ky - 0.6, ky + 0.6, zr + 0.95, zr + 1.35, "MI_YellowMark")
+    b.cylinder((kx, ky - 0.45, zr + 0.6), (kx, ky + 0.45, zr + 0.6), 0.28, "MI_PanelDark", segs=20)   # Seiltrommel
+    bx(kx + 0.4, kx + 0.75, ky - 0.3, ky + 0.3, zr + 0.35, zr + 0.85, "MI_PanelDark")                   # Hubmotor
+    zh = zf + 3.4                                                      # Hakenflasche in Ruhestellung
+    for dy in (-0.12, 0.12):
+        b.cylinder((kx, ky + dy, zr + 0.35), (kx, ky + dy, zh + 0.35), 0.008, "MI_Cable", segs=6, caps=False)
+    bx(kx - 0.16, kx + 0.16, ky - 0.2, ky + 0.2, zh + 0.05, zh + 0.4, "MI_YellowMark")
+    b.cylinder((kx, ky, zh + 0.05), (kx, ky, zh - 0.15), 0.035, "MI_GalvSteel", segs=8)
+    b.cylinder((kx - 0.1, ky, zh - 0.2), (kx + 0.1, ky, zh - 0.2), 0.09, "MI_RedPaint", segs=12)     # Haken (vereinfacht)
+    # Steigleiter an der Wand Bahnsteigseite bis zur Ausstiegsbühne neben dem Kranbahnträger
+    lx = x0 + 6.3
+    zp = zr - 0.6                                                      # Bühne auf Höhe Trägerunterkante
     for yy in (yr - 0.10, yr - 0.55):
-        b.cylinder((lx, yy, zf), (lx, yy, zt), 0.02, "MI_RustySteel", segs=8)
+        b.cylinder((lx, yy, zf), (lx, yy, zp + 1.1), 0.02, "MI_GalvSteel", segs=8)
     z = zf + 0.3
-    while z < zt:
-        b.cylinder((lx, yr - 0.10, z), (lx, yr - 0.55, z), 0.012, "MI_RustySteel", segs=6)
+    while z < zp:
+        b.cylinder((lx, yr - 0.10, z), (lx, yr - 0.55, z), 0.012, "MI_GalvSteel", segs=6)
         z += 0.3
+    z = zf + 2.5                                                       # Rückenschutz ab 2,5 m
+    while z < zp + 1.0:
+        b.cylinder((lx - 0.36, yr - 0.08, z), (lx - 0.36, yr - 0.62, z), 0.01, "MI_GalvSteel", segs=6, caps=False)
+        b.cylinder((lx - 0.36, yr - 0.62, z), (lx + 0.0, yr - 0.62, z), 0.01, "MI_GalvSteel", segs=6, caps=False)
+        b.cylinder((lx - 0.36, yr - 0.08, z), (lx + 0.0, yr - 0.08, z), 0.01, "MI_GalvSteel", segs=6, caps=False)
+        z += 0.8
+    for yy in (yr - 0.08, yr - 0.62):
+        b.cylinder((lx - 0.36, yy, zf + 2.5), (lx - 0.36, yy, zp + 1.0), 0.01, "MI_GalvSteel", segs=6, caps=False)
+    bx(lx + 0.05, lx + 1.6, yr - 1.0, yr - 0.02, zp - 0.05, zp, "MI_Grating")                         # Bühne
+    for y1, y2 in ((yr - 1.0, yr - 1.0),):
+        b.cylinder((lx + 0.05, y1, zp + 1.05), (lx + 1.6, y2, zp + 1.05), 0.022, "MI_GalvSteel", segs=8, caps=False)
+        b.cylinder((lx + 0.05, y1, zp + 0.55), (lx + 1.6, y2, zp + 0.55), 0.018, "MI_GalvSteel", segs=8, caps=False)
+    for xp in (lx + 0.05, lx + 0.8, lx + 1.6):
+        b.cylinder((xp, yr - 1.0, zp), (xp, yr - 1.0, zp + 1.07), 0.022, "MI_GalvSteel", segs=8)
+    bx(lx + 1.55, lx + 1.6, yr - 1.0, yr - 0.02, zp - 1.0, zp, "MI_GalvSteel")                        # Stütze an der Wand
     rx0, rx1 = x0 + 9.0, x0 + 12.2                                     # Rolltor (geschlossen) mit Führungsschienen
     bx(rx0, rx1, yr - 0.06, yr - 0.01, zf, zf + 3.6, "MI_Corrugated")
     bx(rx0 - 0.12, rx0, yr - 0.14, yr - 0.01, zf, zf + 3.7, "MI_GalvSteel")
@@ -1273,13 +1326,46 @@ def build_berg_exit():
         for k in range(n + 1):
             q = p0 + (p1 - p0) * (k / n)
             b.cylinder(q, q + Vector((0, 0, 1.07)), 0.025, "MI_GalvSteel", segs=10)
-    railing((xc - 8.9, ty0 + 0.5, zf), (xc - 8.9, ty1 - 0.1, zf))
-    railing((xc + 8.9, ty0 + 0.5, zf), (xc + 8.9, ty1 - 0.1, zf))
-    railing((xc - 8.9, ty1 - 0.1, zf), (xc - 1.5, ty1 - 0.1, zf))
-    railing((xc + 1.5, ty1 - 0.1, zf), (xc + 8.9, ty1 - 0.1, zf))
-    # Treppe vom Terrassenende ins Gelände (Durchgang in der Brüstung)
-    for k in range(6):
-        b.box((xc, ty1 + 0.15 + k * 0.32, zf - 0.17 - k * 0.17), (2.8, 0.34, 0.34), "MI_ConcreteSteps")
+    # Terrasse offen zum Skigebiet: das Gelände ist ringsum auf Terrassenhöhe eingeebnet (build_terrain.py), man tritt
+    # direkt in den Schnee (vorher Geländer rundum -> Spieler kam nicht hinaus). Nur ein kurzes Windschutz-Geländer
+    # an der Fassade, damit niemand seitlich hinter die Böschung läuft.
+    railing((xc - 8.9, ty0 + 0.5, zf), (xc - 8.9, ty0 + 3.5, zf))
+    railing((xc + 8.9, ty0 + 0.5, zf), (xc + 8.9, ty0 + 3.5, zf))
+    # Skiständer an beiden Seiten mit abgestellten Skiern (Paare in verschiedenen Farben)
+    import random as _rnd
+    rnd = _rnd.Random(2840)
+    ski_mats = ("MI_RedPaint", "MI_YellowMark", "MI_WhitePaint", "MI_PanelDark", "MI_TrainGrey")
+    for sx in (-1.0, 1.0):
+        rx0 = xc + sx * 7.0 - 1.6                                        # an der Fassade, neben den Wartenden vorbei
+        ry = ty0 + 1.1
+        for zr in (0.35, 0.95):                                          # zwei Querrohre
+            b.cylinder((rx0, ry, zf + zr), (rx0 + 3.2, ry, zf + zr), 0.03, "MI_GalvSteel", segs=8, caps=False)
+        for xp in (rx0, rx0 + 3.2):
+            b.cylinder((xp, ry - 0.25, zf), (xp, ry, zf + 1.0), 0.035, "MI_GalvSteel", segs=8)
+            b.cylinder((xp, ry + 0.25, zf), (xp, ry, zf + 1.0), 0.035, "MI_GalvSteel", segs=8)
+        k = 0
+        xs = rx0 + 0.2
+        while xs < rx0 + 3.0:
+            if rnd.random() < 0.75:
+                mat = ski_mats[k % len(ski_mats)]
+                lean = 0.28 + rnd.uniform(-0.05, 0.05)
+                for d in (-0.045, 0.045):                                # ein Paar: flache Bretter 7,5 x 2 cm
+                    p0 = Vector((xs + d, ry + lean, zf + 0.01))
+                    p1 = Vector((xs + d, ry - 0.06, zf + 1.65))
+                    ax = (p1 - p0).normalized()
+                    ex = Vector((1.0, 0.0, 0.0))
+                    ey = ax.cross(ex)
+                    rot = Matrix((ex, ey, ax)).transposed()
+                    b.box((p0 + p1) / 2, (0.075, 0.02, (p1 - p0).length), mat, rot)
+                    b.box(p1 - ax * 0.02 + ey * 0.02, (0.07, 0.03, 0.06), mat, rot)   # aufgebogene Schaufel
+                    b.box(p0 + ax * 0.55 + ey * 0.04, (0.08, 0.06, 0.2), "MI_PanelDark", rot)   # Bindung
+                k += 1
+            xs += 0.22
+    # Pistentafel neben der Tür (Skigebiet, Lifte)
+    b.box((xc + 3.2, ty0 + 0.9, zf + 1.55), (2.4, 0.08, 1.5), "MI_LegendWhite")
+    b.box((xc + 3.2, ty0 + 0.86, zf + 2.38), (2.4, 0.08, 0.16), "MI_RedPaint")
+    for xp in (xc + 2.1, xc + 4.3):
+        b.box((xp, ty0 + 0.95, zf + 0.6), (0.08, 0.08, 1.2), "MI_GalvSteel")
     # Infotafel und Sitzbank auf der Terrasse
     b.box((xc - 6.5, ty0 + 3.0, zf + 1.2), (1.6, 0.08, 1.0), "MI_PanelDark")
     for xp in (xc - 7.1, xc - 5.9):

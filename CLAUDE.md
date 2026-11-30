@@ -203,7 +203,8 @@ Repo: GitHub `candyscode/Gletscherexpress` (öffentlich). Nicht im Git: Fab „C
   `Scripts\fetch_terrain.ps1` (10 x 10 km, nicht im Git), Mesh: `build_terrain.py` (SM_TerrainNear ±1,5 km/5 m,
   SM_TerrainFar ±4,4 km/20 m). Lage aus OSM (Weg 29006128), Umrechnung WGS84 -> GK M28 in `terrain_coords.py`.
   Schiene Berg ergibt 2839,5 m ü. A. (real 2840). Gelände über Kaverne/Stollen/Tunnel per Mindesthöhe mit Böschung.
-  Ausgang: Glas-Schiebetür (`SM_ExitDoorLeaf`, öffnet bei < 3,5 m), Fassade, Terrasse mit Geländer und Treppe.
+  Ausgang: Glas-Schiebetür (`SM_ExitDoorLeaf`, öffnet bei < 3,5 m), Fassade, Terrasse OFFEN zum Schnee (seit
+  2026-11-30; vorher Geländer rundum -> Spieler kam nicht hinaus), Skiständer an der Fassade, Pistentafel.
   Material `M_Terrain3` (vorher 2): Schnee nach Hangneigung (Poly Haven snow_02 + snow_field_aerial), Fels biplanar.
   Sonne (85 000 lx, SW 38°), SkyAtmosphere, Echtzeit-SkyLight, Volumenwolken. `UpdateOutside`: draußen klare Luft und
   Tagesbelichtung, drinnen Tunneldunst; Himmel/Atmosphäre/Wolken sind unter Tage AUS (sonst blaue Flecken im Tunnel).
@@ -217,7 +218,8 @@ Repo: GitHub `candyscode/Gletscherexpress` (öffentlich). Nicht im Git: Fab „C
   Schnellreise 4 = Parkplatz Tal. `TrackPoint`-Höhe ist senkrecht zum Gleis (Schilder im Tal sonst in der Wand).
 - Maschinenhalle (`SM_MachineHall`, u 36–50 m, `MachineHallEnd`): weiße Halle zwischen Talstation und Tunnelportal
   (Video-Screenshot 170059), waagrechter Boden auf Höhe der obersten Bahnsteigstufe, Gleisgraben mit Geländer, Gleis
-  auf Stahlstützen, Wartungstreppe beginnt auf dem Hallenboden. Bahnsteigzäune über die ganze Treppenlänge; vor den
+  auf Stahlstützen, Wartungstreppe beginnt auf dem Hallenboden. Brückenkran (Kranbahn auf Konsolen, gelbe Brücke,
+  Laufkatze über dem Hallenboden), Steigleiter mit Rückenschutz zur Ausstiegsbühne (vorher Leiter ins Nichts). Bahnsteigzäune über die ganze Treppenlänge; vor den
   Fahrertüren ein Zaunfeld, das nur bei stehendem Zug offen ist (`CabGateIsm`). Wartungstreppe im Tunnel: Handlauf an
   der Wand, Gleisseite offen (Notausstieg wie im Original).
 - Schnellreise zu Fuß: 1 = Bahnsteig Tal, 2 = Bahnsteig Berg, 3 = Ausgangsstollen, 4 = Parkplatz Tal,

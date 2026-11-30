@@ -3315,6 +3315,8 @@ bool AGERailwayActor::GetTourShot(int32 Index, FString& OutName, FTransform& Out
 	case 81: OutName = TEXT("uebung_normalbetrieb"); OutAction = 7; return true;
 	case 82: OutName = TEXT("lernmodus_quitt"); OutAction = 8; return true;   // Fahrstand, Maus über QUITT, Bild mit Oberfläche
 	case 86: OutName = TEXT("fahrt_begegnung"); OutAction = 9; return true;   // Fahrstand Zug 1, Fahrt bis zur Ausweiche
+	case 87: OutName = TEXT("stollen_mund_innen"); OutView = FTransform(FRotator(-8.0, -90.0, 0.0), ExitDoorCenter + FVector(0.0, 2650.0, 120.0)); return true;
+	case 88: OutName = TEXT("stollen_zur_kaverne"); OutView = FTransform(FRotator(-6.0, 90.0, 0.0), ExitDoorCenter + FVector(0.0, 1500.0, 120.0)); return true;
 	case 83: case 84: case 85:
 	{
 		// Skigebiet (GESkiArea.cpp): Blender-Koordinaten ab Haltepunkt Berg, Blender +Y = Unreal -Y
