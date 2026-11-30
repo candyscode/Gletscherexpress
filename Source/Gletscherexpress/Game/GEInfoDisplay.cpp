@@ -160,7 +160,9 @@ int32 SGEInfoDisplay::OnPaint(const FPaintArgs&, const FGeometry& Geo, const FSl
 	P.Text(42.0f, 52.0f, TEXT("Pitztaler Gletscherbahn"), 13, Soft, false, 0);
 	const FDateTime Now = FDateTime::Now();
 	static const TCHAR* Days[] = {TEXT("Mo"), TEXT("Di"), TEXT("Mi"), TEXT("Do"), TEXT("Fr"), TEXT("Sa"), TEXT("So")};
-	P.Text(W - 40.0f, 10.0f, FString::Printf(TEXT("%02d:%02d"), Now.GetHour(), Now.GetMinute()), 34, White, true, 2);
+	// Uhrzeit des Simulationstags (läuft mit dem Zeitraffer, Fahrgastandrang hängt daran), Datum vom Rechner
+	const int32 Tod = static_cast<int32>(Sim.GetTimeOfDay()) % 86400;
+	P.Text(W - 40.0f, 10.0f, FString::Printf(TEXT("%02d:%02d"), Tod / 3600, (Tod / 60) % 60), 34, White, true, 2);
 	P.Text(W - 40.0f, 54.0f, FString::Printf(TEXT("%s, %02d.%02d.%04d"), Days[static_cast<int32>(Now.GetDayOfWeek())],
 		Now.GetDay(), Now.GetMonth(), Now.GetYear()), 12, Soft, false, 2);
 

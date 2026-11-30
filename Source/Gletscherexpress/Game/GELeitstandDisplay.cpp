@@ -99,7 +99,7 @@ void PaintTrack(const FPaint& P, const gex::FunicularSim& S)
 	P.Rect(1600, 12, 220, 36, Pending > 0 ? Red : Panel, 1);
 	P.Text(1710, 16, Pending > 0 ? FString::Printf(TEXT("%d STÖRUNG%s"), Pending, Pending > 1 ? TEXT("EN") : TEXT("")) : TEXT("KEINE STÖRUNG"),
 		18, Pending > 0 ? FLinearColor::White : Green, true, 1);
-	P.Text(2020, 16, Clock(S.GetTime()), 20, Text, true, 2);
+	P.Text(2020, 16, Clock(S.GetTimeOfDay()), 20, Text, true, 2);
 
 	// Strecke: Tal links, Berg rechts, Ausweiche in der Mitte, Hektometer
 	const float X0 = 230.0f;
@@ -183,9 +183,10 @@ void PaintTrack(const FPaint& P, const gex::FunicularSim& S)
 	// Fußzeile: Anlagenlicht, Antrieb, letzter Hinweis
 	const bool bTun = S.GetSwitch(gex::CabSwitch::Tunnellicht) != 0;
 	const bool bSta = S.GetSwitch(gex::CabSwitch::Stationslicht) != 0;
-	P.Text(250, 300, FString::Printf(TEXT("Tunnellicht %s   ·   Stationslicht %s   ·   Antrieb %.0f %%   ·   Restfahrzeit %s"),
+	P.Text(250, 300, FString::Printf(TEXT("Tunnellicht %s   ·   Stationslicht %s   ·   Antrieb %.0f %%   ·   Restfahrzeit %s   ·   Andrang Tal %.0f %% / Berg %.0f %%"),
 		bTun ? TEXT("EIN") : TEXT("AUS"), bSta ? TEXT("EIN") : TEXT("AUS"), S.GetDriveTorquePercent(),
-		S.GetTimeToArrival() > 0.0 ? *FString::Printf(TEXT("%.0f s"), S.GetTimeToArrival()) : TEXT("–")), 14, Dim);
+		S.GetTimeToArrival() > 0.0 ? *FString::Printf(TEXT("%.0f s"), S.GetTimeToArrival()) : TEXT("–"),
+		100.0 * S.GetDemand(0), 100.0 * S.GetDemand(1)), 14, Dim);
 	if (!S.GetHint().empty() && S.GetTime() - S.GetHintTime() < 20.0)
 	{
 		P.Text(1800, 300, U8(S.GetHint().c_str()), 14, Yellow, false, 2);
@@ -197,7 +198,7 @@ void PaintLog(const FPaint& P, const gex::FunicularSim& S)
 	const FIntPoint Size = SGELeitstandDisplay::BaseSize(EGELeitstandView::Stoerprotokoll);
 	P.Rect(0, 0, Size.X, Size.Y, Bg, 0);
 	P.Text(20, 14, TEXT("STÖRPROTOKOLL"), 24, Text, true);
-	P.Text(1004, 18, Clock(S.GetTime()), 18, Dim, false, 2);
+	P.Text(1004, 18, Clock(S.GetTimeOfDay()), 18, Dim, false, 2);
 	// anstehende Störungen
 	float Y = 62.0f;
 	P.Rect(14, Y, 996, 30, Panel, 1);
@@ -214,7 +215,7 @@ void PaintLog(const FPaint& P, const gex::FunicularSim& S)
 		P.Rect(14, Y, 8, 26, C, 2);
 		P.Text(30, Y + 2, FString::Printf(TEXT("F%03d  %s"), F.Def.Code, *U8(F.Def.Text)), 16, Text);
 		P.Text(1004, Y + 2, FString::Printf(TEXT("%s  seit %s"), F.Active ? TEXT("STEHT AN") : TEXT("NICHT QUITTIERT"),
-			*Clock(F.Since)), 14, C, true, 2);
+			*Clock(S.GetParams().DayStartHour * 3600.0 + F.Since)), 14, C, true, 2);
 		Y += 32.0f;
 		++Rows;
 	}
@@ -233,7 +234,7 @@ void PaintLog(const FPaint& P, const gex::FunicularSim& S)
 	{
 		const bool bFault = It->Code != 0;
 		const FLinearColor C = It->Event == "KOMMT" ? Red : (It->Event == "QUITT" ? Yellow : (It->Event == "GEHT" ? Green : Dim));
-		P.Text(24, Y, Clock(It->Time), 14, Dim);
+		P.Text(24, Y, Clock(S.GetParams().DayStartHour * 3600.0 + It->Time), 14, Dim);
 		P.Text(130, Y, U8(It->Event.c_str()), 14, C, true);
 		P.Text(220, Y, bFault ? FString::Printf(TEXT("F%03d  %s"), It->Code, *U8(It->Text.c_str())) : U8(It->Text.c_str()), 14,
 			bFault ? Text : Dim);

@@ -158,6 +158,10 @@ public:
 	int GetSwitch(CabSwitch which) const { return Switches[static_cast<int>(which)]; }
 	/** Fahrgäste, die in der Station (0 = Tal, 1 = Berg) auf den nächsten Zug warten. */
 	int GetWaitingPassengers(int station) const;
+	/** Uhrzeit im Simulationstag [s ab Mitternacht] (Start DayStartHour, läuft mit Zeitraffer mit). */
+	double GetTimeOfDay() const { return P.DayStartHour * 3600.0 + Time; }
+	/** Andrang 0..1 je Station zur aktuellen Uhrzeit (Vormittag bergwärts, Nachmittag talwärts). */
+	double GetDemand(int station) const;
 	Exchange GetExchange() const { return ExchangeStep; }
 	/** Fahrgäste, die beim aktuellen Halt noch aussteigen müssen (beim Halt in der Station gesetzt). */
 	int GetToAlight(int train) const { return ToAlight[train == 0 ? 0 : 1]; }
@@ -238,7 +242,7 @@ private:
 	void OpenSideNow(bool exitSide);
 	void CloseAllDoors();
 	bool DoorCommandAllowed();
-	int RandomLoad();
+	int RandomLoad(int station);
 
 	void React(int code);
 	void BeginTrip();

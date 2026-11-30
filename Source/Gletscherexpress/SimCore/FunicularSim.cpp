@@ -123,7 +123,7 @@ void FunicularSim::Reset()
 	BrakeTestApplyTime = -1.0;
 	ArrivalAnnounced = false;
 	RandomState = 12345u;
-	NextLoad = {{RandomLoad(), RandomLoad()}};
+	NextLoad = {{RandomLoad(0), RandomLoad(1)}};
 	Exchanged = {{false, false}};
 	ExchangeCount = {{0, 0}};
 	Boarded = {{0, 0}};
@@ -992,10 +992,35 @@ void FunicularSim::UpdateBrakeTest(double h)
 	Info(buffer);
 }
 
-int FunicularSim::RandomLoad()
+double FunicularSim::GetDemand(int station) const
 {
+	// Skigebiet: vormittags fahren alle hinauf, mittags gemischt, nachmittags bis Betriebsschluss hinunter
+	const double hour = std::fmod(GetTimeOfDay() / 3600.0, 24.0);
+	struct Point { double Hour; double Tal; double Berg; };
+	static const Point Curve[] = {
+		{0.0, 0.02, 0.02}, {7.5, 0.05, 0.02}, {8.5, 0.75, 0.05}, {10.0, 0.95, 0.10}, {11.5, 0.45, 0.25},
+		{13.0, 0.30, 0.35}, {14.5, 0.15, 0.80}, {15.5, 0.08, 0.95}, {16.5, 0.03, 0.55}, {17.5, 0.02, 0.05}, {24.0, 0.02, 0.02}};
+	for (size_t i = 1; i < sizeof(Curve) / sizeof(Curve[0]); ++i)
+	{
+		if (hour <= Curve[i].Hour)
+		{
+			const Point& a = Curve[i - 1];
+			const Point& b = Curve[i];
+			const double t = (hour - a.Hour) / std::max(1e-6, b.Hour - a.Hour);
+			return station == 0 ? a.Tal + (b.Tal - a.Tal) * t : a.Berg + (b.Berg - a.Berg) * t;
+		}
+	}
+	return 0.02;
+}
+
+int FunicularSim::RandomLoad(int station)
+{
+	// Wartende für den nächsten Zug: Andrang der Uhrzeit ± 30 % Streuung
 	RandomState = RandomState * 1664525u + 1013904223u;
-	return static_cast<int>((RandomState >> 8) % static_cast<unsigned>(P.MaxPassengers + 1));
+	const double r = static_cast<double>((RandomState >> 8) % 1000u) / 1000.0;
+	const double mean = GetDemand(station) * P.MaxPassengers;
+	const double v = mean * (0.7 + 0.6 * r);
+	return std::max(0, std::min(P.MaxPassengers, static_cast<int>(std::lround(v))));
 }
 
 int FunicularSim::GetTrainDestination(int train) const
@@ -1113,7 +1138,7 @@ void FunicularSim::UpdatePassengerExchange(double h)
 			{
 				Exchanged[t] = true;
 				// wer nicht mehr hineinpasst, wartet auf den nächsten Zug (dazu kommen die Neuen)
-				NextLoad[station] = std::min(P.MaxPassengers, want - Boarded[t] + RandomLoad());
+				NextLoad[station] = std::min(P.MaxPassengers, want - Boarded[t] + RandomLoad(station));
 				++ExchangeCount[t];
 				char buffer[120];
 				std::snprintf(buffer, sizeof(buffer), "Fahrgastwechsel Zug %d in Station %s: %d Fahrgäste", t + 1,

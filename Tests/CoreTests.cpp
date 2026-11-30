@@ -768,6 +768,17 @@ void TestScenarios()
 	}
 }
 
+void TestDemand()
+{
+	std::printf("Test: Fahrgastandrang nach Uhrzeit\n");
+	FunicularSim sim;
+	Expect(std::fabs(sim.GetTimeOfDay() - 8.0 * 3600.0) < 1.0, "Tag beginnt um 8:00");
+	Run(sim, 2.0 * 3600.0);   // 10:00
+	Expect(sim.GetDemand(0) > 0.8 && sim.GetDemand(1) < 0.2, Fmt("10 Uhr: Andrang Tal %.2f", sim.GetDemand(0)));
+	Run(sim, 5.0 * 3600.0);   // 15:00
+	Expect(sim.GetDemand(1) > 0.8 && sim.GetDemand(0) < 0.2, Fmt("15 Uhr: Andrang Berg %.2f", sim.GetDemand(1)));
+}
+
 void TestInfoScreens()
 {
 	std::printf("Test: Fahrgastanzeige (Zustandsautomat)\n");
@@ -872,6 +883,7 @@ int main()
 	TestCabDoors();
 	TestDoorSides();
 	TestScenarios();
+	TestDemand();
 
 	std::printf("\n%d Prüfungen, %d Fehler\n", Checks, Failures);
 	return Failures == 0 ? 0 : 1;
