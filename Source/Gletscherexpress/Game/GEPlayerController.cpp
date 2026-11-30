@@ -13,7 +13,11 @@
 #include "Game/GEFlyPawn.h"
 #include "Game/GEFreyPanel.h"
 #include "Game/GERailwayActor.h"
+#include "Game/GEQuality.h"
 #include "Game/GEWalker.h"
+#include "DynamicRHI.h"
+#include "RenderTimer.h"
+#include "RHI.h"
 #include "GameFramework/CharacterMovementComponent.h"
 #include "InputCoreTypes.h"
 #include "HAL/PlatformFileManager.h"
@@ -64,6 +68,15 @@ void AGEPlayerController::BeginPlay()
 		return;
 	}
 	FindOrSpawnRailway();
+	QualityLevel = GEQuality::DefaultLevel;
+	FParse::Value(FCommandLine::Get(), TEXT("GEQuality="), QualityLevel);
+	{
+		GEQuality::Apply(QualityLevel);
+		if (Railway.IsValid())
+		{
+			Railway->ApplyQualityPostProcess(QualityLevel);
+		}
+	}
 
 	FInputModeGameAndUI Mode;
 	Mode.SetLockMouseToViewportBehavior(EMouseLockMode::DoNotLock);
@@ -320,6 +333,25 @@ void AGEPlayerController::PlayerTick(float DeltaTime)
 	{
 		bTour = true;
 		TickTour(DeltaTime);
+	}
+	if (BenchStep >= 0 || FParse::Param(FCommandLine::Get(), TEXT("GEBench")))
+	{
+		TickBench(DeltaTime);
+	}
+	// F7: Grafikstufe Ultra -> Hoch -> Mittel
+	if (WasInputKeyJustPressed(EKeys::F7))
+	{
+		QualityLevel = (QualityLevel + 1) % GEQuality::NumLevels;
+		GEQuality::Apply(QualityLevel);
+		if (Railway.IsValid())
+		{
+			Railway->ApplyQualityPostProcess(QualityLevel);
+		}
+		if (GEngine)
+		{
+			GEngine->AddOnScreenDebugMessage(INDEX_NONE, 3.0f, FColor::White,
+				FString::Printf(TEXT("Grafik: %s (%.0f %% Auflösung)"), GEQuality::Name(QualityLevel), GEQuality::ScreenPercentage(QualityLevel)));
+		}
 	}
 	if (WasInputKeyJustPressed(EKeys::C))
 	{
@@ -591,6 +623,145 @@ void AGEPlayerController::TickTour(float DeltaTime)
 namespace
 {
 	TArray<FGECheckFinding> GCheckFindings;
+
+	// Messlauf: Ansichten (Rundgang-Nummern) und Durchgänge (Stufe, Auflösungsfaktor 1 = 1080p, 2 = 4K-Last)
+	const int32 GBenchViews[] = {0, 3, 6, 10, 22, 26, 34, 61};
+	struct FBenchPass { int32 Level; float Scale; const TCHAR* Label; const TCHAR* Extra; };
+	const FBenchPass GBenchPasses[] = {
+		{0, 1.0f, TEXT("Ultra 1080p"), nullptr}, {1, 1.0f, TEXT("Hoch 1080p (67 %)"), nullptr},
+		{1, 2.0f, TEXT("Hoch 4K (67 %)"), nullptr}, {2, 2.0f, TEXT("Mittel 4K (50 %)"), nullptr}};
+
+	float Avg(const TArray<float>& V)
+	{
+		float S = 0.0f;
+		for (const float X : V) { S += X; }
+		return V.Num() ? S / V.Num() : 0.0f;
+	}
+	float P95(TArray<float> V)
+	{
+		if (V.Num() == 0) { return 0.0f; }
+		V.Sort();
+		return V[FMath::Min(V.Num() - 1, FMath::FloorToInt(V.Num() * 0.95f))];
+	}
+}
+
+void AGEPlayerController::TickBench(float DeltaTime)
+{
+	AGERailwayActor* Rail = Railway.Get();
+	if (!Rail || !bPlacedWalker)
+	{
+		return;
+	}
+	const int32 NumViews = UE_ARRAY_COUNT(GBenchViews);
+	const int32 NumSteps = NumViews * UE_ARRAY_COUNT(GBenchPasses);
+	if (BenchStep < 0)
+	{
+		BenchTimer += DeltaTime;
+		if (BenchTimer < 8.0f)                    // Laden, Shader, Lumen einschwingen
+		{
+			return;
+		}
+		ConsoleCommand(TEXT("r.VSync 0"));
+		ConsoleCommand(TEXT("t.MaxFPS 0"));
+		Rail->GetSim().PressStart();              // Züge fahren (Seile, Fahrgäste, Monitore wie im Betrieb)
+		BenchReport = FString::Printf(TEXT("# Messlauf %s\n\nGPU: %s, Fenster %dx%d. 4K = r.ScreenPercentage x2 (gleiche Pixelzahl wie 3840x2160).\n\n")
+			TEXT("| Durchgang | Ansicht | Bild ms (Mittel / 95 %%) | FPS | GPU ms | Spiel ms | Render ms |\n|---|---|---|---|---|---|---|\n"),
+			*FDateTime::Now().ToString(TEXT("%Y-%m-%d %H:%M")), *GRHIAdapterName,
+			GEngine && GEngine->GameViewport ? static_cast<int32>(GEngine->GameViewport->Viewport->GetSizeXY().X) : 0,
+			GEngine && GEngine->GameViewport ? static_cast<int32>(GEngine->GameViewport->Viewport->GetSizeXY().Y) : 0);
+		BenchStep = 0;
+		BenchTimer = 0.0f;
+	}
+	if (BenchStep >= NumSteps)
+	{
+		return;
+	}
+	const FBenchPass& Pass = GBenchPasses[BenchStep / NumViews];
+	const int32 View = GBenchViews[BenchStep % NumViews];
+	if (BenchTimer <= 0.0f)
+	{
+		GEQuality::Apply(Pass.Level, Pass.Scale);
+		Rail->ApplyQualityPostProcess(Pass.Level);
+		if (Pass.Extra)
+		{
+			TArray<FString> Cmds;
+			FString(Pass.Extra).ParseIntoArray(Cmds, TEXT("|"));
+			for (const FString& C : Cmds)
+			{
+				ConsoleCommand(C.TrimStartAndEnd());
+			}
+		}
+		FString Name;
+		FTransform T;
+		int32 Action = 0;
+		Rail->GetTourShot(View, Name, T, Action);
+		if (Action == 2)
+		{
+			EnterCab(0, 0);
+		}
+		else
+		{
+			if (ViewMode != EViewMode::Fly)
+			{
+				SetViewMode(EViewMode::Fly);
+			}
+			if (APawn* P = GetPawn())
+			{
+				P->SetActorLocation(T.GetLocation(), false, nullptr, ETeleportType::TeleportPhysics);
+			}
+			SetControlRotation(T.Rotator());
+		}
+		BenchFrame.Reset();
+		BenchGpu.Reset();
+		BenchGame.Reset();
+		BenchRender.Reset();
+	}
+	BenchTimer += DeltaTime;
+	// -GEBenchProfile: GPU-Profil (ProfileGPU ins Log) der Talstation in Ultra 1080p, dann Ende
+	// -GEBenchProfile=N: GPU-Profil (ProfileGPU ins Log) bei Messschritt N, danach Ende
+	static int32 ProfiledStep = -1;
+	int32 ProfileStep = -1;
+	if (FParse::Value(FCommandLine::Get(), TEXT("GEBenchProfile="), ProfileStep))
+	{
+		if (BenchStep == ProfileStep && BenchTimer > 3.0f && ProfiledStep != BenchStep)
+		{
+			ProfiledStep = BenchStep;
+			ConsoleCommand(TEXT("profilegpu"));
+		}
+		if (BenchStep > ProfileStep)
+		{
+			ConsoleCommand(TEXT("quit"));
+			return;
+		}
+	}
+	if (BenchTimer > 2.5f)                         // einschwingen, dann 4 s messen
+	{
+		BenchFrame.Add(DeltaTime * 1000.0f);
+		BenchGpu.Add(FPlatformTime::ToMilliseconds(RHIGetGPUFrameCycles(0)));
+		BenchGame.Add(FPlatformTime::ToMilliseconds(GGameThreadTime));
+		BenchRender.Add(FPlatformTime::ToMilliseconds(GRenderThreadTime));
+	}
+	if (BenchTimer > 6.5f)
+	{
+		FString Name;
+		FTransform T;
+		int32 Action = 0;
+		Rail->GetTourShot(View, Name, T, Action);
+		const float Fa = Avg(BenchFrame);
+		BenchReport += FString::Printf(TEXT("| %s | %s | %.1f / %.1f | %.0f | %.1f | %.1f | %.1f |\n"), Pass.Label, *Name, Fa, P95(BenchFrame),
+			Fa > 0.0f ? 1000.0f / Fa : 0.0f, Avg(BenchGpu), Avg(BenchGame), Avg(BenchRender));
+		UE_LOG(LogTemp, Log, TEXT("GEBench: %s %s %.1f ms"), Pass.Label, *Name, Fa);
+		++BenchStep;
+		BenchTimer = 0.0f;
+		if (BenchStep >= NumSteps)
+		{
+			const FString Dir = FPaths::ProjectSavedDir() / TEXT("Bench");
+			FPlatformFileManager::Get().GetPlatformFile().CreateDirectoryTree(*Dir);
+			FFileHelper::SaveStringToFile(BenchReport, *(Dir / TEXT("Bench.md")), FFileHelper::EEncodingOptions::ForceUTF8);
+			UE_LOG(LogTemp, Log, TEXT("GEBench: fertig"));
+			ConsoleCommand(TEXT("quit"));
+		}
+	}
 }
 
 void AGEPlayerController::TickCheck(float DeltaTime)

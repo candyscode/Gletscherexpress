@@ -196,6 +196,10 @@ private:
 	void BuildTrains();
 	void BuildCabs();
 	void BuildAtmosphere();
+public:
+	/** Lumen-Qualität im Post-Process der Anlage je Grafikstufe (0 Ultra, 1 Hoch, 2 Mittel; GEQuality.h). */
+	void ApplyQualityPostProcess(int32 Level);
+private:
 	void BuildSound();
 	void UpdateDynamic(float DeltaSeconds);
 	void UpdateMonitors(float DeltaSeconds);

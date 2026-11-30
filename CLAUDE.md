@@ -38,7 +38,15 @@ Repo: GitHub `candyscode/Gletscherexpress` (öffentlich). Nicht im Git: Fab „C
    Türmotor, Schiebetüren, Sperren bleiben synthetisch (keine passende freie Aufnahme; SNCF-Jingle bewusst nicht –
    geschützte Hörmarke). Türgeräusche kommen jetzt von der offenen Seite; die Abfahrtsdurchsage entfällt beim
    Seitenwechsel (`IsSideChangePending`). Ton des Rundgangs aufnehmen: `-GETourAudio`.
-6. Weitere Liste des Nutzers (Priorität offen): 4K-Messung und Qualitätsstufen, Hauptmenü und Einstellungen,
+6. **Leistung / Grafikstufen – erledigt (2026-11-30).** `Game/GEQuality.*`: Ultra (Raytracing-Schatten, Lumen-
+   Qualität 4), **Hoch = Standard** (virtuelle Schattenkarten, Lumen-Qualität 1, 67 % + TSR), Mittel (50 %, Skalierung 2);
+   F7 schaltet um, `-GEQuality=0..2`. Konsolenvariablen mit `ECVF_SetByCode` setzen (Spieleinstellung liegt UNTER den
+   Projekteinstellungen der `DefaultEngine.ini` und wäre wirkungslos); Lumen-Qualität steckt im Post-Process der
+   Anlage (`ApplyQualityPostProcess`). Messlauf `Scriptsench.ps1` (`-GEBench`, 8 Ansichten x 4 Durchgänge,
+   Bericht `Saved/Bench/Bench.md`, `-GEBenchProfile=N` schreibt ein GPU-Profil ins Log). RTX 5080: Ultra 1080p 20–48 FPS
+   (Raytracing-Schatten der ~25 Hallenleuchten ~23 ms, Lumen-Qualität 4 ~10 ms), Hoch 1080p 47–72, Hoch 4K 31–51,
+   Mittel 4K 54–73 FPS. Grenze danach die CPU (Spiel-Thread ~14 ms).
+7. Weitere Liste des Nutzers (Priorität offen): Hauptmenü und Einstellungen,
    Übungsszenarien mit Bewertung, zeitabhängige Fahrgastströme, Skigebiet und Wetter außen,
    Seildehnung und Schwingungen, Lernmodus.
 
@@ -167,8 +175,8 @@ Repo: GitHub `candyscode/Gletscherexpress` (öffentlich). Nicht im Git: Fab „C
   der Wand, Gleisseite offen (Notausstieg wie im Original).
 - Schnellreise zu Fuß: 1 = Bahnsteig Tal, 2 = Bahnsteig Berg, 3 = Ausgangsstollen, 4 = Parkplatz Tal,
   5 = Maschinenraum Berg, 6 = Leitstand Tal. Sitzhöhe im Fahrstand: Bild auf/ab.
-- Grafik: Raytracing-Schatten an, alle Leuchten werfen Schatten, Lumen-Qualität 4, Hit Lighting, Reflexionen
-  volle Auflösung, sg.*=4. Flächenmaterialien hängen an `M_SurfaceHQ2` (Anti-Kachelung). ARM-Texturen sind als
+- Grafik (Stufe Ultra, `GEQuality`): Raytracing-Schatten an, alle Leuchten werfen Schatten, Lumen-Qualität 4, Hit
+  Lighting, Reflexionen volle Auflösung, sg.*=4. Im Spiel Standard ist Stufe Hoch (siehe Baustelle 6). Flächenmaterialien hängen an `M_SurfaceHQ2` (Anti-Kachelung). ARM-Texturen sind als
   Masks komprimiert -> Sampler-Typ Masks verwenden, sonst „Failed to compile Material“ (Gitter-Ersatzmaterial).
 - Ton per Aufnahme (F10) geprüft; Durchsagen per Windows-Spracherkennung gegengeprüft (Umlaute korrekt).
 - Grundgeräusch: `AmbTunnel` (Tal, Ausweiche, Berg) und `AmbCabin` (Lüfter je Zug), Stillstand im Fahrstand ≈ −35 dB.

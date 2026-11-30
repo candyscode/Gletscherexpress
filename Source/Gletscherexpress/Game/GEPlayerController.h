@@ -50,6 +50,16 @@ private:
 	/** Bildschirmfoto-Rundgang (Startoption -GETour): fährt feste Ansichten ab, speichert Saved/Screenshots/…/Tour_*.png
 	 *  und beendet das Spiel. Zum Prüfen der Grafik ohne Fernsteuerung. */
 	void TickTour(float DeltaTime);
+	/** Messlauf (-GEBench): feste Ansichten je Qualitätsstufe in 1080p und 4K-Last, Bericht Saved/Bench/Bench.md. */
+	void TickBench(float DeltaTime);
+	int32 BenchStep = -1;
+	float BenchTimer = 0.0f;
+	TArray<float> BenchFrame;
+	TArray<float> BenchGpu;
+	TArray<float> BenchGame;
+	TArray<float> BenchRender;
+	FString BenchReport;
+	int32 QualityLevel = 1;   // GEQuality::DefaultLevel (Hoch)
 	/** Automatischer Prüflauf (Startoption -GECheck): Prüfungen in AGERailwayActor::RunChecks, Bericht nach
 	 *  Saved/Check/Bericht.md, je Fund (die schwersten zuerst, höchstens -GECheckShots=N) ein Bild Check_NNN. */
 	void TickCheck(float DeltaTime);

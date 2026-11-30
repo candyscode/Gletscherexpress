@@ -16,6 +16,7 @@ public class Gletscherexpress : ModuleRules
 			"SlateCore",
 			"UMG",
 			"RenderCore",
+			"RHI",
 			"AudioMixer"
 		});
 

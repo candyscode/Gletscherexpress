@@ -1748,6 +1748,17 @@ void AGERailwayActor::UpdatePlantLights()
 	}
 }
 
+void AGERailwayActor::ApplyQualityPostProcess(int32 Level)
+{
+	// Lumen-Sammelqualität: 4 = sehr teuer (Ultra, Standbilder), sonst 1 = Engine-Standard (Bildvergleich Talhalle:
+	// 2 sah wie 1 aus, kostete in 4K aber ~3x so viel)
+	const float Q = Level <= 0 ? 4.0f : 1.0f;
+	FPostProcessSettings& S = PostProcess->Settings;
+	S.LumenSceneLightingQuality = Q;
+	S.LumenFinalGatherQuality = Q;
+	S.LumenReflectionQuality = Level <= 0 ? 4.0f : 1.0f;
+}
+
 void AGERailwayActor::BuildAtmosphere()
 {
 	const gex::Params& P = Sim->GetParams();
@@ -1790,6 +1801,9 @@ void AGERailwayActor::BuildAtmosphere()
 	S.LumenFinalGatherQuality = 4.0f;
 	S.bOverride_LumenReflectionQuality = true;
 	S.LumenReflectionQuality = 4.0f;
+	int32 Quality = 1;                       // GEQuality::DefaultLevel (Hoch); Startoption -GEQuality=0..2
+	FParse::Value(FCommandLine::Get(), TEXT("GEQuality="), Quality);
+	ApplyQualityPostProcess(Quality);
 	S.bOverride_LumenFrontLayerTranslucencyReflections = true;
 	S.LumenFrontLayerTranslucencyReflections = true;   // Spiegelungen auf Zugglas
 	S.bOverride_LumenRayLightingMode = true;
