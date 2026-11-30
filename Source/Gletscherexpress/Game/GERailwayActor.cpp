@@ -1478,7 +1478,7 @@ USceneCaptureComponent2D* AGERailwayActor::MakeCapture(UTextureRenderTarget2D*& 
 	Cap->PostProcessSettings.bOverride_ReflectionMethod = true;
 	Cap->PostProcessSettings.ReflectionMethod = EReflectionMethod::None;
 	Cap->PostProcessSettings.bOverride_AutoExposureBias = true;
-	Cap->PostProcessSettings.AutoExposureBias = 0.9f;
+	Cap->PostProcessSettings.AutoExposureBias = 1.4f;   // ohne indirektes Licht sonst zu dunkel (Kaverne, Maschinenraum)
 	Cap->RegisterComponent();
 	return Cap;
 }
@@ -1682,8 +1682,10 @@ bool AGERailwayActor::CameraView(int32 Source, int32 Train, FVector& OutLoc, FRo
 		// Ausweiche: Kamera über der Gleismitte am bergseitigen Ende des geraden Teils, Blick talwärts
 		const double Um = 0.5 * P.TrackLength;
 		// Gleismitte zwischen beiden Gleisen (±2,6 m), unter den Leuchten (4,1 m): beide Gleise links und rechts im Bild
-		OutLoc = TrackPoint(Um + 36.0, 0.0, 3.0);
-		OutRot = (TrackPoint(Um - 20.0, 0.0, 0.5) - OutLoc).Rotation();
+		// nah an der Kreuzungsstelle und steiler nach unten: beide Gleise füllen das Bild (weiter weg sah man nur den
+		// dunklen Kavernenraum und hinten die eingleisige Röhre)
+		OutLoc = TrackPoint(Um + 12.0, 0.0, 3.8);
+		OutRot = (TrackPoint(Um - 8.0, 0.0, 0.0) - OutLoc).Rotation();
 		return true;
 	}
 	case 5:
@@ -3059,6 +3061,17 @@ bool AGERailwayActor::GetTourShot(int32 Index, FString& OutName, FTransform& Out
 	case 73: case 75: OutName = FString::Printf(TEXT("fg_tal_ausgangsgang_%d"), Index);
 		OutView = At(TrackPoint(-24.0, -1.0, 2.2) + FVector(-600.0, 0.0, 0.0), 180.0, -6.0); return true;
 	case 70: OutName = TEXT("fg_berg_einsteigen"); OutView = At(TrackPoint(L + 19.5, 4.2, 3.8), 180.0 - 14.0, -16.0); return true;
+	case 78: case 79:
+	{
+		// Ausweiche: wie die Leitstandkamera (78) und von oben über der Kreuzungsstelle (79)
+		FVector Loc;
+		FRotator Rot;
+		CameraView(4, 0, Loc, Rot);
+		OutName = Index == 78 ? TEXT("ausweiche_kamera") : TEXT("ausweiche_oben");
+		OutView = Index == 78 ? FTransform(Rot, Loc) : FTransform(FRotator(-55.0, TrackForward().Rotation().Yaw, 0.0),
+			TrackPoint(0.5 * P.TrackLength - 6.0, 0.0, 6.5));
+		return true;
+	}
 	case 76: case 77:
 	{
 		// Leitstand: Störprotokoll am Seitentisch (76), Streckenbild über der Monitorwand (77)

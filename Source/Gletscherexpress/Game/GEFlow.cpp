@@ -12,9 +12,11 @@
 
 #include "Algo/Reverse.h"
 #include "Animation/AnimSequence.h"
+#include "Camera/PlayerCameraManager.h"
 #include "CollisionQueryParams.h"
 #include "Components/StaticMeshComponent.h"
 #include "Engine/World.h"
+#include "GameFramework/PlayerController.h"
 #include "WorldCollision.h"
 
 namespace
@@ -572,6 +574,28 @@ void AGERailwayActor::UpdateFlow(float DeltaSeconds)
 		FlowSpawnTimer[St] = FMath::FRandRange(2.0f, 4.0f);
 	}
 
+	// --- Am Wegende Stehende verbergen, sobald die Kamera weit weg ist oder nicht hinsieht ---
+	{
+		const APlayerController* Pc = GetWorld()->GetFirstPlayerController();
+		const bool bCam = Pc && Pc->PlayerCameraManager;
+		const FVector CamPos = bCam ? Pc->PlayerCameraManager->GetCameraLocation() : FVector::ZeroVector;
+		const FVector CamDir = bCam ? Pc->PlayerCameraManager->GetCameraRotation().Vector() : FVector::ForwardVector;
+		for (FGEFlowPerson& Q : Flow)
+		{
+			if (Q.State != EGEFlowState::Leaving || !Q.Root)
+			{
+				continue;
+			}
+			const FVector To = Q.Pos + FVector(0.0, 0.0, 100.0) - CamPos;
+			const bool bSeen = bCam && To.Size() < 4500.0 && FVector::DotProduct(To.GetSafeNormal(), CamDir) > 0.35;
+			if (!bSeen)
+			{
+				Q.State = EGEFlowState::Pooled;
+				Q.Root->SetHiddenInGame(true, true);
+			}
+		}
+	}
+
 	// --- Gehen ---
 	FlowWalkers.Reset();
 	TArray<const FGEFlowPerson*> Moving;
@@ -600,7 +624,7 @@ void AGERailwayActor::UpdateFlow(float DeltaSeconds)
 				}
 				const FVector D = R->Pos - Q.Pos;
 				const double Ahead = FVector::DotProduct(D, Q.Heading);
-				if (Ahead > 10.0 && Ahead < 75.0 && FVector::Dist2D(R->Pos, Q.Pos) < 75.0 && FMath::Abs(D.Z) < 80.0 &&
+				if (Ahead > 10.0 && Ahead < 105.0 && FVector::Dist2D(R->Pos, Q.Pos) < 105.0 && FMath::Abs(D.Z) < 80.0 &&
 					FVector::DotProduct(R->Heading, Q.Heading) > 0.3 && (D - Q.Heading * Ahead).Size2D() < 45.0)
 				{
 					bBlocked = true;
@@ -637,10 +661,11 @@ void AGERailwayActor::UpdateFlow(float DeltaSeconds)
 				FlowStand(Q);
 				break;
 			case EGEFlowGoal::Leave:
-				Q.State = EGEFlowState::Pooled;
+				// nicht vor den Augen des Spielers verschwinden: erst stehen bleiben, verborgen wird später (s. o.)
+				Q.State = EGEFlowState::Leaving;
 				Q.Train = -1;
 				Q.Station = -1;
-				Q.Root->SetHiddenInGame(true, true);
+				Q.Pos = End;
 				FlowStand(Q);
 				break;
 			default:

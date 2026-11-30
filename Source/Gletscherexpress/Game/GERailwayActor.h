@@ -73,7 +73,8 @@ enum class EGEFlowState : uint8
 	Riding,   // im Abteil (am Wagenkasten befestigt)
 	Waiting,  // steht am Warteplatz einer Station
 	Walking,  // unterwegs auf einem Weg (Ziel: Goal)
-	Pooled    // verborgen, wird als neuer Fahrgast wieder eingesetzt
+	Pooled,   // verborgen, wird als neuer Fahrgast wieder eingesetzt
+	Leaving   // am Ende des Ausgangswegs angekommen: steht, bis die Kamera nicht mehr hinsieht, dann verborgen
 };
 
 enum class EGEFlowGoal : uint8

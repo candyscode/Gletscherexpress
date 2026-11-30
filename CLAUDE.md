@@ -20,12 +20,12 @@ Repo: GitHub `candyscode/Gletscherexpress` (öffentlich). Nicht im Git: Fab „C
    Rundgang 62–75 (62 löst FG-WECHSEL aus), Prüflauf „Laufweg“ tastet 82 Wege mit einer Figurkapsel ab (0 Funde).
    Dabei behoben: Gelände ragte am Bergausgang in Stollen/Türdurchgang (neu `SM_TerrainExit`, 0,5-m-Raster,
    Fernbereich dort ausgeschnitten), Außengeländer Bergbahnsteig versperrte den Stollen (`outer_gap`), fehlende
-   Schwelle in den Parkplatztüren Tal. Offen: im Ausgangsgang Tal gehen Figuren dicht hintereinander; Figuren
-   verschwinden am Wegende einfach (Parkplatz/Terrasse) statt auszublenden.
+   Schwelle in den Parkplatztüren Tal. Am Wegende bleiben Figuren stehen (`EGEFlowState::Leaving`), bis die Kamera
+   weit weg ist oder nicht hinsieht, erst dann werden sie verborgen; Abstand zum Vordermann 1,05 m.
 3. **Leitstand – erledigt (2026-11-30).** Streckenbild als Wandanzeige über der Monitorwand und Störprotokoll am
    Seitentisch (`Game/GELeitstandDisplay.*`, `EGELeitstandView`, 4 Hz solange jemand im Raum ist), Fernquittieren
-   über QUITT am Leitstandpult. Rundgang 76/77. Offen: Ausweichkamera (`CameraView` 4) zeigt vor allem die dunkle
-   Kaverne – Lage der Gleise in der Ausweiche prüfen und Kamera/Licht nachstellen.
+   über QUITT am Leitstandpult. Rundgang 76/77, Ausweiche 78/79 (Kamera nah über der Kreuzungsstelle; die
+   Überwachungsbilder rendern ohne indirektes Licht, daher Belichtung +1,4).
 4. **Durchsagestimme – erledigt (2026-11-30).** Freie Piper-Stimmen (CC0): `de_DE-thorsten-high` (Durchsagen,
    Leitstand), `de_DE-kerstin-medium` (Kassa, Notruf); `Scripts/make_announcements_piper.py`, Stimmmodelle in
    `SourceArt/Voices` (nicht im Git, Download-Befehl im Skript). `build_art.ps1` nimmt Piper, sonst Hedda als Ersatz.
