@@ -199,6 +199,8 @@ private:
 public:
 	/** Lumen-Qualität im Post-Process der Anlage je Grafikstufe (0 Ultra, 1 Hoch, 2 Mittel; GEQuality.h). */
 	void ApplyQualityPostProcess(int32 Level);
+	/** Weltlage eines Bedienelements am Pult (Rundgang: Maus darüber legen für den Lernmodus). */
+	bool GetControlLocation(int32 Console, FName Id, FVector& Out) const;
 private:
 	void BuildSound();
 	void UpdateDynamic(float DeltaSeconds);

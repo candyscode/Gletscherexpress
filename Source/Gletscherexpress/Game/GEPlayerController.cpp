@@ -13,6 +13,7 @@
 #include "Game/GEFlyPawn.h"
 #include "Game/GEFreyPanel.h"
 #include "Game/GEMainMenu.h"
+#include "Game/GEHelpTexts.h"
 #include "AudioDevice.h"
 #include "Game/GERailwayActor.h"
 #include "Game/GEQuality.h"
@@ -157,6 +158,31 @@ void AGEPlayerController::BeginPlay()
 				]
 			]
 			+ SOverlay::Slot()
+			.HAlign(HAlign_Center)
+			.VAlign(VAlign_Bottom)
+			.Padding(FMargin(0.0f, 0.0f, 560.0f, 40.0f))
+			[
+				// Lernmodus: Erklärung des Bedienelements unter der Maus
+				SNew(SBorder)
+				.BorderImage(FCoreStyle::Get().GetBrush("WhiteBrush"))
+				.BorderBackgroundColor(FLinearColor(0.03f, 0.04f, 0.06f, 0.85f))
+				.Padding(FMargin(14.0f, 10.0f))
+				.Visibility_Lambda([WeakThis]()
+				{
+					return WeakThis.IsValid() && !WeakThis->HoverHelp.IsEmpty() ? EVisibility::HitTestInvisible : EVisibility::Collapsed;
+				})
+				[
+					SNew(SBox).MaxDesiredWidth(640.0f)
+					[
+						SNew(STextBlock)
+						.AutoWrapText(true)
+						.Font(FCoreStyle::GetDefaultFontStyle("Regular", 12))
+						.ColorAndOpacity(FLinearColor(0.92f, 0.95f, 1.0f))
+						.Text_Lambda([WeakThis]() { return WeakThis.IsValid() ? WeakThis->HoverHelp : FText::GetEmpty(); })
+					]
+				]
+			]
+			+ SOverlay::Slot()
 			.HAlign(HAlign_Fill)
 			.VAlign(VAlign_Fill)
 			[
@@ -232,6 +258,39 @@ void AGEPlayerController::WalkTo(int32 Station)
 		const FTransform Start = Railway->GetWalkStart(Station);
 		Walker->TeleportTo(Start.GetLocation(), Start.Rotator(), false, true);
 		SetControlRotation(Start.Rotator());
+	}
+}
+
+void AGEPlayerController::UpdateHoverHelp()
+{
+	HoverHelp = FText::GetEmpty();
+	if (!bLearnMode || bMenuVisible || !Railway.IsValid())
+	{
+		return;
+	}
+	FVector Origin;
+	FVector Dir;
+	if (!DeprojectMousePositionToWorld(Origin, Dir))
+	{
+		return;
+	}
+	FCollisionQueryParams Params(TEXT("GEHover"), true);
+	if (APawn* MyPawn = GetPawn())
+	{
+		Params.AddIgnoredActor(MyPawn);
+	}
+	if (Walker.IsValid())
+	{
+		Params.AddIgnoredActor(Walker.Get());
+	}
+	FHitResult Hit;
+	if (!GetWorld()->LineTraceSingleByChannel(Hit, Origin, Origin + Dir * 300.0f, ECC_Visibility, Params))
+	{
+		return;
+	}
+	if (const GEHelp::FEntry* E = GEHelp::Find(FGECabControls::IdFromComponent(Hit.GetComponent())))
+	{
+		HoverHelp = FText::FromString(FString::Printf(TEXT("%s\n%s"), E->Title, E->Text));
 	}
 }
 
@@ -518,6 +577,15 @@ void AGEPlayerController::PlayerTick(float DeltaTime)
 	{
 		SetMenuVisible(!bMenuVisible);
 	}
+	if (WasInputKeyJustPressed(EKeys::H))
+	{
+		bLearnMode = !bLearnMode;
+		if (GEngine)
+		{
+			GEngine->AddOnScreenDebugMessage(INDEX_NONE, 2.5f, FColor::White, bLearnMode ? TEXT("Lernmodus an (H)") : TEXT("Lernmodus aus (H)"));
+		}
+	}
+	UpdateHoverHelp();
 	// F7: Grafikstufe Ultra -> Hoch -> Mittel
 	if (WasInputKeyJustPressed(EKeys::F7))
 	{
@@ -762,6 +830,10 @@ void AGEPlayerController::TickTour(float DeltaTime)
 			SetControlRotation(View.Rotator());
 		}
 		SetMenuVisible(Action == 6);   // 6: Hauptmenü zeigen (Bild mit Oberfläche)
+		if (Action == 8)
+		{
+			EnterCab(0, 0);
+		}
 		if (Action == 7)
 		{
 			StartScenario(static_cast<int32>(gex::ScenarioId::Normalbetrieb));
@@ -790,6 +862,16 @@ void AGEPlayerController::TickTour(float DeltaTime)
 				bHit && Hit.GetComponent() ? *Hit.GetComponent()->GetName() : TEXT("-"), bDone ? 1 : 0);
 		}
 	}
+	if (Action == 8 && TourTimer > 1.0f)
+	{
+		// Maus auf den QUITT-Taster des besetzten Pults legen (Lernmodus zeigt die Erklärung)
+		FVector P;
+		FVector2D Screen;
+		if (Rail->GetControlLocation(0, FName(TEXT("QUITT")), P) && ProjectWorldLocationToScreen(P, Screen))
+		{
+			SetMouseLocation(FMath::RoundToInt(Screen.X), FMath::RoundToInt(Screen.Y));
+		}
+	}
 	if (!bTourShotTaken && TourTimer > 3.5f)
 	{
 		const FString File = FString::Printf(TEXT("Tour_%02d_%s"), TourIndex, *Name);
@@ -797,7 +879,7 @@ void AGEPlayerController::TickTour(float DeltaTime)
 		FString ShotName;
 		FTransform ShotView;
 		Rail->GetTourShot(TourIndex, ShotName, ShotView, ShotAction);
-		FScreenshotRequest::RequestScreenshot(File, ShotAction == 6 || ShotAction == 7, false);
+		FScreenshotRequest::RequestScreenshot(File, ShotAction >= 6, false);
 		UE_LOG(LogTemp, Log, TEXT("GETour: Bild %s"), *File);
 		bTourShotTaken = true;
 	}

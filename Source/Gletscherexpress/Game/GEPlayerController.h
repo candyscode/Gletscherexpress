@@ -96,5 +96,9 @@ private:
 	void HandleMenuAction(uint8 Action);
 	void WalkTo(int32 Station);
 	void StartScenario(int32 Id);
+	/** Lernmodus (Taste H): Erklärung des Bedienelements unter der Maus (GEHelpTexts.h). */
+	bool bLearnMode = true;
+	FText HoverHelp;
+	void UpdateHoverHelp();
 	FText GetScenarioText() const;
 };
