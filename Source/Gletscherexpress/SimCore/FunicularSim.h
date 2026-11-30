@@ -123,6 +123,9 @@ public:
 	double GetTime() const { return Time; }
 	double GetPosition() const { return S; }
 	double GetTrainPosition(int train) const { return train == 0 ? S : P.TrackLength - S; }
+	/** Längsschwingung des Zuges am elastischen Seil [m, + = bergwärts] gegenüber der Seilstellung am Antrieb
+	 *  (nur Darstellung/Fahrgefühl, die Regelung sieht die Seilstellung). */
+	double GetTrainSurge(int train) const { return Surge[train == 0 ? 0 : 1]; }
 	double GetVelocity() const { return V; }
 	double GetAcceleration() const { return A; }
 	double GetVelocitySetpoint() const { return VSet; }
@@ -226,6 +229,7 @@ private:
 	void UpdateControl(double h);
 	void UpdateAutomatic(double h);
 	void UpdatePhysics(double h);
+	void UpdateSurge(double h);
 	void UpdateEnergy(double h);
 	void UpdateIntercom(double h);
 	void UpdateBrakeTest(double h);
@@ -311,6 +315,8 @@ private:
 	bool ScenTripStarted = false;
 	std::array<int, 2> ScenExchangeBase{{0, 0}};
 	double LastStopError = 0.0;
+	std::array<double, 2> Surge{{0.0, 0.0}};
+	std::array<double, 2> SurgeV{{0.0, 0.0}};
 
 	IntercomState Intercom = IntercomState::Ruhe;
 	IntercomPartner IntercomWith = IntercomPartner::Keiner;

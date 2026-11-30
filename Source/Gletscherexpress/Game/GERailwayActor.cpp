@@ -2576,7 +2576,8 @@ void AGERailwayActor::UpdateLights()
 
 FTransform AGERailwayActor::TrainTransform(int32 TrainIndex) const
 {
-	const double Xc = Sim->GetTrainPosition(TrainIndex);
+	// Seilstellung + Längsschwingung am elastischen Seil (Steuerungskern), sichtbares Nachfedern beim Anfahren/Bremsen
+	const double Xc = Sim->GetTrainPosition(TrainIndex) + Sim->GetTrainSurge(TrainIndex);
 	return FTransform(FRotator(0.0, TrainYaw(TrainIndex, Xc), 0.0), TrackPoint(Xc, TrainLateral(TrainIndex, Xc), 0.0));
 }
 

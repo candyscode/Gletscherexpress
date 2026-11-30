@@ -27,7 +27,7 @@ Weitere Hintergründe: `Docs/Umbau-Bahnsteige.md` (Bahnsteige/Treppen, Türseite
    - Fahrgäste: Fab-Paket **„City Sample Crowds“** (kostenlos, braucht eigenen Epic-Login) im Editor über
      Window → Fab → Add to Project nach `Content/CitySampleCrowd`. Ohne das Paket läuft das Spiel, nur ohne Fahrgäste.
 4. **Grafik, Töne und Durchsagen erzeugen** (Blender → Materialien → Import): `Scripts\build_art.ps1`
-5. **Bauen** mit `Scripts\build.ps1`, **Steuerungskern-Tests** mit `Tests\run_tests.ps1` (erwartet: 251 Prüfungen, 0 Fehler).
+5. **Bauen** mit `Scripts\build.ps1`, **Steuerungskern-Tests** mit `Tests\run_tests.ps1` (erwartet: 253 Prüfungen, 0 Fehler).
 6. **Level erzeugen** (falls nötig) mit `Scripts\make_level.ps1`, **starten** mit `Scripts\run.ps1 -Windowed`.
 
 Bekannte Stolpersteine bei der Einrichtung:

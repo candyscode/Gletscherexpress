@@ -60,8 +60,11 @@ Repo: GitHub `candyscode/Gletscherexpress` (öffentlich). Nicht im Git: Fab „C
 9. **Fahrgastandrang nach Uhrzeit – erledigt (2026-11-30).** `GetTimeOfDay` (Start `DayStartHour` 8:00, läuft mit dem
    Zeitraffer), `GetDemand(Station)`: vormittags Tal ~95 %, mittags gemischt, nachmittags Berg ~95 %; `RandomLoad(Station)`
    ± 30 %. Uhren in Fahrgastanzeige und Leitstand zeigen die Simulationszeit. Test `TestDemand`.
-10. Weitere Liste des Nutzers (Priorität offen): Skigebiet und Wetter außen,
-   Seildehnung und Schwingungen, Lernmodus.
+10. **Seildehnung – erledigt (2026-11-30).** `UpdateSurge`: Zug als gedämpfter Schwinger zwischen Zugseil (EA/Länge bis
+   Treibscheibe) und Spannseil (halbe Steifigkeit bis Seilgrube Tal), angeregt durch die Seilbeschleunigung;
+   `GetTrainSurge` nur für die Darstellung (`TrainTransform`), die Regelung sieht die Seilstellung. Im Stillstand
+   Dämpfung 0,7. Test `TestRopeSurge`.
+11. Weitere Liste des Nutzers (Priorität offen): Skigebiet und Wetter außen, Lernmodus.
 
 ## Aufbau
 - `Source/Gletscherexpress/SimCore/` – **Steuerungskern, reines C++ ohne Unreal-Typen**
@@ -95,7 +98,7 @@ Repo: GitHub `candyscode/Gletscherexpress` (öffentlich). Nicht im Git: Fab „C
 
 ## Stand (2026-11-25)
 - MVP spielbar: Berg-/Talfahrt, Ausweiche, 2 Züge am Seil, Steuerpult (Slate), Fahrstand + freie Kamera.
-- Steuerungskern: 251 Testprüfungen grün (Stand 2026-11-28). UE-Build per `Scripts\build.ps1` sauber (UE 5.8.4).
+- Steuerungskern: 253 Testprüfungen grün (Stand 2026-11-28). UE-Build per `Scripts\build.ps1` sauber (UE 5.8.4).
 - Im Spiel getestet: Start, Not-Halt, Quittieren, Zeitraffer, Kreuzung in der Ausweiche, Halt Bergstation.
 - Im Spiel getestet (2026-11-26): Automatik-Umlauf (x20), Übungsfehler Seillage (auslösen, beheben, quittieren).
 - Nicht im Spiel getestet: Umsehen mit rechter Maustaste (per Fernsteuerung nicht möglich).

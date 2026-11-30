@@ -779,6 +779,24 @@ void TestDemand()
 	Expect(sim.GetDemand(1) > 0.8 && sim.GetDemand(0) < 0.2, Fmt("15 Uhr: Andrang Berg %.2f", sim.GetDemand(1)));
 }
 
+void TestRopeSurge()
+{
+	std::printf("Test: Längsschwingung am elastischen Seil\n");
+	FunicularSim sim;
+	sim.PressStart();
+	double maxSurge = 0.0;
+	for (int i = 0; i < 400; ++i)
+	{
+		Run(sim, 0.1);
+		maxSurge = std::max(maxSurge, std::fabs(sim.GetTrainSurge(0)));
+	}
+	Expect(maxSurge > 0.02 && maxSurge < 1.5, Fmt("Zug federt beim Anfahren nach (%.2f m)", maxSurge));
+	RunUntil(sim, [&] { return InStillstand(sim) && sim.IsAtStation(); }, 900.0);
+	Run(sim, 15.0);
+	Expect(std::fabs(sim.GetTrainSurge(0)) < 0.02 && std::fabs(sim.GetTrainSurge(1)) < 0.02,
+		Fmt("im Stillstand abgeklungen (%.3f m)", sim.GetTrainSurge(0)));
+}
+
 void TestInfoScreens()
 {
 	std::printf("Test: Fahrgastanzeige (Zustandsautomat)\n");
@@ -884,6 +902,7 @@ int main()
 	TestDoorSides();
 	TestScenarios();
 	TestDemand();
+	TestRopeSurge();
 
 	std::printf("\n%d Prüfungen, %d Fehler\n", Checks, Failures);
 	return Failures == 0 ? 0 : 1;

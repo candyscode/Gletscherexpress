@@ -27,6 +27,9 @@ struct Params
 
 	// --- Seil ---
 	double RopeMassPerMeter = 8.5;     // kg/m (Annahme)
+	double RopeEA = 1.0e8;             // N, Dehnsteifigkeit Zugseil (Ø ~52 mm, Metallquerschnitt ~1000 mm², Annahme)
+	double SurgeDamping = 0.12;        // Dämpfungsgrad der Längsschwingung Zug am Seil während der Fahrt (Annahme)
+	double SurgeDampingStill = 0.7;    // im Stillstand (Bremse am Antrieb, Reibung Laufwerk) klingt sie rasch ab
 	bool HasCounterRope = false;       // Unterseil gleicht Seilgewicht aus (Annahme: keins)
 
 	// --- Antrieb ---

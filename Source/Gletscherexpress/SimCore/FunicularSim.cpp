@@ -1322,6 +1322,7 @@ void FunicularSim::Step(double h)
 	UpdateControl(h);
 	UpdateBrakes(h);
 	UpdatePhysics(h);
+	UpdateSurge(h);
 	UpdateEnergy(h);
 	UpdateIntercom(h);
 	UpdateBrakeTest(h);
@@ -1974,6 +1975,28 @@ void FunicularSim::UpdateBrakes(double h)
 	for (TrainState& train : Trains)
 	{
 		UpdateBrake(train.TrackBrake, h, P.TrackBrakeApplyTime, P.BrakeReleaseTime);
+	}
+}
+
+void FunicularSim::UpdateSurge(double h)
+{
+	// Zug am Seil als gedämpfter Einmassenschwinger: Federsteifigkeit EA / Seillänge bis zur Treibscheibe (Berg),
+	// angeregt durch die Beschleunigung der Seilstellung (der Zug bleibt beim Anfahren zurück, schwingt beim Bremsen vor)
+	const bool still = State == OpState::Stillstand && std::fabs(V) < StandstillSpeed;
+	for (int t = 0; t < 2; ++t)
+	{
+		// oberes Seil bis zur Treibscheibe (Berg), Gegenseil bis zur Spannscheibe (Tal): zwei Federn parallel
+		const double upper = std::max(20.0, P.TrackLength - GetTrainPosition(t) + 30.0);
+		const double lower = std::max(20.0, GetTrainPosition(t) + 17.0);
+		// Spannseil zur Seilgrube Tal (Spannscheibe, build_world.py) mit halber Steifigkeit; HasCounterRope betrifft nur
+		// den Gewichtsausgleich
+		const double k = P.RopeEA / upper + 0.5 * P.RopeEA / lower;
+		const double w = std::sqrt(k / TrainMass(t));
+		const double zeta = still ? P.SurgeDampingStill : P.SurgeDamping;
+		const double aRope = t == 0 ? A : -A;     // Beschleunigung der Seilstellung am Zug, + = bergwärts
+		const double acc = -w * w * Surge[t] - 2.0 * zeta * w * SurgeV[t] - aRope;
+		SurgeV[t] += acc * h;
+		Surge[t] = std::clamp(Surge[t] + SurgeV[t] * h, -1.5, 1.5);
 	}
 }
 
