@@ -25,6 +25,9 @@ enum class EGEMenuAction : uint8
 	ScenNotruf,
 	ScenSeil,
 	ScenStop,
+	Weather0,
+	Weather1,
+	Weather2,
 	Quit
 };
 
@@ -35,6 +38,7 @@ public:
 		SLATE_ARGUMENT(TFunction<void(EGEMenuAction)>, OnAction)
 		SLATE_ARGUMENT(TFunction<int32()>, GetQuality)   // 0 Ultra, 1 Hoch, 2 Mittel
 		SLATE_ARGUMENT(TFunction<int32()>, GetMode)      // gex::Mode als Zahl
+		SLATE_ARGUMENT(TFunction<int32()>, GetWeather)   // 0 sonnig, 1 bewölkt, 2 Schneefall
 		SLATE_ARGUMENT(TFunction<float()>, GetVolume)
 		SLATE_ARGUMENT(TFunction<void(float)>, SetVolume)
 	SLATE_END_ARGS()
@@ -45,6 +49,7 @@ private:
 	TFunction<void(EGEMenuAction)> OnAction;
 	TFunction<int32()> GetQuality;
 	TFunction<int32()> GetMode;
+	TFunction<int32()> GetWeather;
 	TFunction<float()> GetVolume;
 	TFunction<void(float)> SetVolume;
 

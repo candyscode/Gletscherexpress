@@ -66,7 +66,10 @@ Repo: GitHub `candyscode/Gletscherexpress` (öffentlich). Nicht im Git: Fab „C
    Dämpfung 0,7. Test `TestRopeSurge`.
 11. **Lernmodus – erledigt (2026-11-30).** Taste H (Standard an): Maus über einem Bedienelement in Fahrstand/Leitstand
    zeigt Titel und Erklärung (`Game/GEHelpTexts.h`, Tabelle je Id). Rundgang 82 legt die Maus über QUITT.
-12. Weitere Liste des Nutzers (Priorität offen): Skigebiet und Wetter außen.
+12. **Wetter außen – angefangen (2026-11-30), wirkt noch zu schwach.** `SetWeather(0..2)` (Menü WETTER, Startoption
+   `-GEWeather=`), Sonne/Lichtwinkel/Höhennebel je Wetter in `UpdateOutside`, Schneeflocken `UpdateSnow` (ISM um die
+   Kamera). Rundgang 22 mit `-GEWeather=2` zeigt trotzdem blauen Himmel und harte Schatten: Belichtung/SkyAtmosphere/
+   Wolkenbedeckung mitziehen, Flocken größer. Danach Skigebiet (Lifte, Pisten) – noch nicht begonnen.
 
 ## Aufbau
 - `Source/Gletscherexpress/SimCore/` – **Steuerungskern, reines C++ ohne Unreal-Typen**

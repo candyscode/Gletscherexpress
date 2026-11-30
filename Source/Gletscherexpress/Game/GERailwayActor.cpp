@@ -1748,6 +1748,75 @@ void AGERailwayActor::UpdatePlantLights()
 	}
 }
 
+void AGERailwayActor::SetWeather(int32 Mode)
+{
+	Weather = FMath::Clamp(Mode, 0, 2);
+	bWeatherDirty = true;
+	OutsideBlend = -1.0f;   // Außenlicht neu anwenden
+}
+
+void AGERailwayActor::UpdateSnow(float DeltaSeconds, const FVector& Cam)
+{
+	// Schneefall ohne Partikel-Assets: kleine Würfel (1,2 cm) in einem Kasten um die Kamera, fallen mit leichtem Wind,
+	// werden oben wieder eingesetzt. Nur draußen und bei Wetter 2.
+	const bool bOn = Weather == 2 && OutsideBlend > 0.3f;
+	if (!SnowIsm)
+	{
+		if (!bOn || !CubeMesh)
+		{
+			return;
+		}
+		SnowIsm = NewObject<UInstancedStaticMeshComponent>(this);
+		SnowIsm->SetupAttachment(SceneRoot);
+		SnowIsm->SetStaticMesh(CubeMesh);
+		SnowIsm->SetMobility(EComponentMobility::Movable);
+		SnowIsm->SetCollisionEnabled(ECollisionEnabled::NoCollision);
+		SnowIsm->SetCastShadow(false);
+		SnowIsm->SetLightingChannels(true, true, false);
+		if (EmissiveMaterial)
+		{
+			UMaterialInstanceDynamic* Mid = UMaterialInstanceDynamic::Create(EmissiveMaterial, this);
+			Mid->SetVectorParameterValue(TEXT("Color"), FLinearColor(0.95f, 0.97f, 1.0f));
+			Mid->SetVectorParameterValue(TEXT("EmissiveColor"), FLinearColor(0.9f, 0.93f, 1.0f));
+			Mid->SetScalarParameterValue(TEXT("EmissiveStrength"), 0.6f);
+			SnowIsm->SetMaterial(0, Mid);
+		}
+		SnowIsm->RegisterComponent();
+		FRandomStream Rng(2840);
+		for (int32 I = 0; I < 2600; ++I)
+		{
+			SnowFlakes.Add(FVector(Rng.FRandRange(-1800.0f, 1800.0f), Rng.FRandRange(-1800.0f, 1800.0f), Rng.FRandRange(-600.0f, 900.0f)));
+		}
+	}
+	SnowIsm->SetVisibility(bOn);
+	if (!bOn)
+	{
+		return;
+	}
+	TArray<FTransform> T;
+	T.Reserve(SnowFlakes.Num());
+	const float Time = static_cast<float>(RealTime);
+	for (int32 I = 0; I < SnowFlakes.Num(); ++I)
+	{
+		FVector& F = SnowFlakes[I];
+		F.Z -= 110.0f * DeltaSeconds;                                     // ~1,1 m/s Fallgeschwindigkeit
+		F.X += (60.0f + 25.0f * FMath::Sin(Time * 0.7f + I)) * DeltaSeconds;   // Wind aus Südwest, leicht böig
+		F.Y += 35.0f * FMath::Sin(Time * 1.3f + I * 0.37f) * DeltaSeconds;
+		if (F.Z < -600.0f) { F.Z += 1500.0f; }
+		if (F.X > 1800.0f) { F.X -= 3600.0f; }
+		if (F.Y > 1800.0f) { F.Y -= 3600.0f; } else if (F.Y < -1800.0f) { F.Y += 3600.0f; }
+		T.Add(FTransform(FRotator(I * 37.0f, I * 11.0f, 0.0f), Cam + F, FVector(0.012f)));
+	}
+	if (SnowIsm->GetInstanceCount() == 0)
+	{
+		SnowIsm->AddInstances(T, false, true);
+	}
+	else
+	{
+		SnowIsm->BatchUpdateInstancesTransforms(0, T, true, true, true);
+	}
+}
+
 bool AGERailwayActor::GetControlLocation(int32 Console, FName Id, FVector& Out) const
 {
 	if (!Consoles.IsValidIndex(Console) || !Consoles[Console])
@@ -1821,6 +1890,8 @@ void AGERailwayActor::BuildAtmosphere()
 	S.LumenFinalGatherQuality = 4.0f;
 	S.bOverride_LumenReflectionQuality = true;
 	S.LumenReflectionQuality = 4.0f;
+	FParse::Value(FCommandLine::Get(), TEXT("GEWeather="), Weather);   // Startoption Wetter 0..2
+	Weather = FMath::Clamp(Weather, 0, 2);
 	int32 Quality = 1;                       // GEQuality::DefaultLevel (Hoch); Startoption -GEQuality=0..2
 	FParse::Value(FCommandLine::Get(), TEXT("GEQuality="), Quality);
 	ApplyQualityPostProcess(Quality);
@@ -2342,6 +2413,7 @@ void AGERailwayActor::UpdateOutside(float DeltaSeconds)
 	}
 	const FVector Cam = PC->PlayerCameraManager->GetCameraLocation();
 	UpdateTalEntrance(DeltaSeconds, Cam);
+	UpdateSnow(DeltaSeconds, Cam);
 	// Schiebetür: auf, wenn jemand näher als 3,5 m ist
 	bool bNear = FVector::Dist(Cam, ExitDoorCenter) < 350.0;
 	for (const FVector& Wk : FlowWalkers)
@@ -2397,6 +2469,12 @@ void AGERailwayActor::UpdateOutside(float DeltaSeconds)
 		return;
 	}
 	const float O = OutsideBlend;
+	// Wetter: sonnig / bewölkt (diffuses Licht) / Schneefall mit Nebel
+	const float SunLux = Weather == 0 ? 85000.0f : (Weather == 1 ? 22000.0f : 9000.0f);
+	Sun->SetIntensity(SunLux);
+	Sun->SetLightSourceAngle(Weather == 0 ? 0.53f : 6.0f);   // weiche Schatten bei Bewölkung
+	const float OutFog = Weather == 0 ? 0.0012f : (Weather == 1 ? 0.004f : 0.045f);
+	const FLinearColor OutFogColor = Weather == 2 ? FLinearColor(0.78f, 0.80f, 0.84f) : FLinearColor(0.35f, 0.45f, 0.62f);
 	// Unter Tage kein Himmelslicht: Reflexionsstrahlen laufen in der langen Röhre ins Leere und zeigten sonst den
 	// Himmel (blaue Flecken auf nassen Flächen)
 	SkyLight->SetIntensity(FMath::Lerp(0.0f, 1.0f, O));
@@ -2404,8 +2482,8 @@ void AGERailwayActor::UpdateOutside(float DeltaSeconds)
 	SkyLight->SetVisibility(O > 0.01f);
 	SkyAtmosphere->SetVisibility(O > 0.01f);
 	Clouds->SetVisibility(O > 0.01f);
-	Fog->SetFogDensity(FMath::Lerp(0.035f, 0.0012f, O));
-	Fog->SetFogInscatteringColor(FMath::Lerp(FLinearColor(0.012f, 0.012f, 0.014f), FLinearColor(0.35f, 0.45f, 0.62f), O));
+	Fog->SetFogDensity(FMath::Lerp(0.035f, OutFog, O));
+	Fog->SetFogInscatteringColor(FMath::Lerp(FLinearColor(0.012f, 0.012f, 0.014f), OutFogColor, O));
 	Fog->SetVolumetricFogExtinctionScale(FMath::Lerp(1.2f, 0.15f, O));
 	FPostProcessSettings& S = PostProcess->Settings;
 	S.AutoExposureMinBrightness = FMath::Lerp(1.0f, 9.0f, O);

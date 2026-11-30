@@ -201,6 +201,9 @@ public:
 	void ApplyQualityPostProcess(int32 Level);
 	/** Weltlage eines Bedienelements am Pult (Rundgang: Maus darüber legen für den Lernmodus). */
 	bool GetControlLocation(int32 Console, FName Id, FVector& Out) const;
+	/** Wetter draußen (Bergstation, Parkplatz): 0 sonnig, 1 bewölkt, 2 Schneefall mit Nebel. */
+	void SetWeather(int32 Mode);
+	int32 GetWeather() const { return Weather; }
 private:
 	void BuildSound();
 	void UpdateDynamic(float DeltaSeconds);
@@ -488,6 +491,12 @@ private:
 	TArray<bool> CrowdActive;
 	float CrowdLodTimer = 0.0f;
 	void UpdateCrowdLod(float DeltaSeconds);
+	int32 Weather = 0;
+	bool bWeatherDirty = true;
+	UPROPERTY()
+	TObjectPtr<UInstancedStaticMeshComponent> SnowIsm;   // Schneeflocken um die Kamera (nur draußen bei Schneefall)
+	TArray<FVector> SnowFlakes;                          // relativ zur Kamera, cm
+	void UpdateSnow(float DeltaSeconds, const FVector& Cam);
 	int32 FlowStop[2] = {-1, -1};          // Station, an der der Zug gerade hält (-1 = fährt)
 	int32 FlowAlightBase[2] = {0, 0};      // Aussteigende beim Halt (Steuerungskern)
 	int32 FlowRiderBase[2] = {0, 0};       // Figuren im Zug beim Halt

@@ -194,6 +194,7 @@ void AGEPlayerController::BeginPlay()
 					return WeakThis.IsValid() && WeakThis->Railway.IsValid() ? static_cast<int32>(WeakThis->Railway->GetSim().GetMode()) : 1;
 				})
 				.GetVolume([WeakThis]() { return WeakThis.IsValid() ? WeakThis->MasterVolume : 1.0f; })
+				.GetWeather([WeakThis]() { return WeakThis.IsValid() && WeakThis->Railway.IsValid() ? WeakThis->Railway->GetWeather() : 0; })
 				.SetVolume([WeakThis](float V)
 				{
 					if (WeakThis.IsValid())
@@ -381,6 +382,14 @@ void AGEPlayerController::HandleMenuAction(uint8 Action)
 		if (Railway.IsValid())
 		{
 			Railway->GetSim().StopScenario();
+		}
+		break;
+	case EGEMenuAction::Weather0:
+	case EGEMenuAction::Weather1:
+	case EGEMenuAction::Weather2:
+		if (Railway.IsValid())
+		{
+			Railway->SetWeather(static_cast<int32>(A) - static_cast<int32>(EGEMenuAction::Weather0));
 		}
 		break;
 	case EGEMenuAction::Quit: ConsoleCommand(TEXT("quit")); break;

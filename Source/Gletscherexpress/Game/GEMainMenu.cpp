@@ -64,6 +64,7 @@ void SGEMainMenu::Construct(const FArguments& InArgs)
 	OnAction = InArgs._OnAction;
 	GetQuality = InArgs._GetQuality;
 	GetMode = InArgs._GetMode;
+	GetWeather = InArgs._GetWeather;
 	GetVolume = InArgs._GetVolume;
 	SetVolume = InArgs._SetVolume;
 
@@ -78,6 +79,7 @@ void SGEMainMenu::Construct(const FArguments& InArgs)
 	};
 	auto Quality = [this](int32 Q) { return [this, Q]() { return GetQuality && GetQuality() == Q; }; };
 	auto ModeIs = [this](int32 M) { return [this, M]() { return GetMode && GetMode() == M; }; };
+	auto WeatherIs = [this](int32 W) { return [this, W]() { return GetWeather && GetWeather() == W; }; };
 
 	const FText Keys = FText::FromString(TEXT(
 		"Zu Fuß:  W A S D gehen · Maus (rechte Taste) umsehen · Leertaste springen · E einsteigen / Platz nehmen\n"
@@ -146,6 +148,13 @@ void SGEMainMenu::Construct(const FArguments& InArgs)
 							MakeButton(LOCTEXT("Q2", "Mittel"), EGEMenuAction::Quality2, Quality(2)),
 							SNew(STextBlock).Text(LOCTEXT("GfxHint", "Ultra: Raytracing-Schatten, für Standbilder · Hoch: Standard · Mittel: für 4K"))
 								.Font(Font(11)).ColorAndOpacity(Dim)}))
+					]
+					+ SVerticalBox::Slot().AutoHeight()
+					[
+						MakeSection(LOCTEXT("Wx", "WETTER (draußen an der Bergstation und am Parkplatz)"), Row({
+							MakeButton(LOCTEXT("W0", "Sonnig"), EGEMenuAction::Weather0, WeatherIs(0)),
+							MakeButton(LOCTEXT("W1", "Bewölkt"), EGEMenuAction::Weather1, WeatherIs(1)),
+							MakeButton(LOCTEXT("W2", "Schneefall"), EGEMenuAction::Weather2, WeatherIs(2))}))
 					]
 					+ SVerticalBox::Slot().AutoHeight()
 					[
