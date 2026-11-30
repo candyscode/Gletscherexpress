@@ -77,5 +77,5 @@ Bekannte Stolpersteine bei der Einrichtung:
   V oder Mausrad beugt sich im Fahrstand vor.
 - **Leitstand** (Taste 6): Pult wie im Fahrstand, zu Fuß per Mausklick bedienbar (unbemannter Betrieb), Tunnel- und
   Stationslicht, Monitorwand mit 6 Kameras.
-- **Grafik:** F7 schaltet Ultra / Hoch (Standard) / Mittel; Messlauf `Scriptsench.ps1`.
+- **Grafik:** F7 schaltet Ultra / Hoch (Standard) / Mittel; Messlauf `Scripts\bench.ps1`.
 - **Diagnose:** F9 schreibt die Monitorbilder, F10 nimmt Ton auf (`Saved\Audio`).
