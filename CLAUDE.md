@@ -94,7 +94,19 @@ Repo: GitHub `candyscode/Gletscherexpress` (öffentlich). Nicht im Git: Fab „C
    - Ton/Bewegung: `RollerThump` je Seilrollenstation (10-m-Takt), `SwitchClatter` an den Weichen, `PassBy` bei der
      Begegnung, Fahrklang lauter/heller im Wellblech, gedämpft in der Kaverne; Wanken (Schlingern + Neigung in den
      Bögen der Ausweiche, < 0,4°) in `TrainTransform`. Rundgang 86 fährt wirklich (x2,5) bis zur Begegnung.
-15. Offen (Ideen): Pistenmarkierungen, Skifahrer auf Pisten und Liften, Wetter auch am Parkplatz Tal prüfen,
+15. **Stationen verschönert (2026-11-30, laufend).** Schilder-Atlas `Scripts/make_signs.py` (Pillow, Bahnschrift):
+   Leuchtplakate aus Spielbildern (`Scripts/poster_src`), Wegweiser, Stationsnamen, Fluchtweg, Zifferblatt,
+   Abfahrtsanzeige, gelbe Liftwegweiser -> `SourceArt/Textures/T_signs_diff.jpg` + `signs_layout.json`; in Blender
+   `attach_signs` (Atlas-UVs, u gespiegelt wegen des Y-Spiegels beim FBX-Import; rechts-Vektor = Blickrichtung x oben),
+   Material `MI_SignAtlas` (M_ScreenRT, Leuchtkasten). Bahnsteige (`platform_dressing`): Granit (`MI_GraniteFloor`),
+   Alu-Paneele, Plakate, Stationsname, Stelen, Feuerlöscher, Notruf, Kameras, Bank, LED-Kante; Bahnhofsuhren mit
+   Zeigern nach Simulationszeit (`GEClocks.cpp`, Positionen im erzeugten `GEStationClocks.h`). Talstation: Fliesen,
+   Plakate, Hängeschilder, Abfahrtsanzeige, Zirben; außen Lärche, Fahnen, Skibus-Haltestelle, Autos, Bäume.
+   Bergstation: Stollen mit Lambris/Plakaten/Gitterrost, Fassade Lärche + Schriftzug, Liegestühle, Fahnen,
+   Liftwegweiser, Pistenraupe (`ground_at` nutzt build_terrain.py). Maschinenhalle: Werkbank, Rollenregal,
+   Gabelstapler, Palette, Bodenmarkierungen. Neue Poly-Haven-Texturen (2K): granite_tile, brown_planks_05,
+   anti_skid_tiles, floor_tiles_06.
+16. Offen (Ideen): Pistenmarkierungen, Skifahrer auf Pisten und Liften, Wetter auch am Parkplatz Tal prüfen,
    Stromausfall mit Notantrieb und Bergung, Evakuierung über die Wartungstreppe als Übung, Schichtbeginn-Ablauf.
 
 ## Aufbau

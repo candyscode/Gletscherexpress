@@ -400,8 +400,271 @@ def platform_gaps():
     return sorted(gaps)
 
 
+def flag(b, top, along, kind):
+    """Fahne am Mast (Mastspitze top), hängt in Richtung along: Österreich rot-weiß-rot, Tirol weiß-rot."""
+    stripes = ("MI_RedPaint", "MI_WhitePaint", "MI_RedPaint") if kind == "AT" else ("MI_WhitePaint", "MI_RedPaint")
+    h, w = 1.8, 1.2
+    n = len(stripes)
+    rot = Matrix((along.normalized(), Vector((0, 0, 1)).cross(along.normalized()), Vector((0, 0, 1)))).transposed()
+    for i, m in enumerate(stripes):
+        c = top + along.normalized() * (w / 2 + 0.06) + Vector((0, 0, -0.2 - (i + 0.5) * h / n))
+        b.box(c, (w, 0.015, h / n), m, rot)
+
+
+def conifer(b, base, height, radius):
+    """Nadelbaum aus vier übereinander gesetzten Kegeln (Fichte/Zirbe)."""
+    for k in range(4):
+        z0 = base.z + k * height * 0.22
+        r = radius * (1.0 - k * 0.22)
+        cone(b, Vector((base.x, base.y, z0)), r, height * 0.4, "MI_PineNeedles", 12)
+
+
+def cone(b, base, r, h, mat, segs=12):
+    ring = [base + Vector((r * math.cos(2 * math.pi * i / segs), r * math.sin(2 * math.pi * i / segs), 0.0)) for i in range(segs)]
+    apex = base + Vector((0, 0, h))
+    for i in range(segs):
+        b.face([ring[i], ring[(i + 1) % segs], apex], mat)
+    b.face(list(reversed(ring)), mat)
+
+
+def car(b, cx, cy, z0, mat, wagon):
+    """Pkw (Länge 4,3 m, x-Achse): Karosserie mit Motorhaube, schräger Front- und Heckscheibe, Stoßstangen,
+    Scheinwerfern, Rädern; Schnee auf dem Dach."""
+    L, W = 4.3, 1.8
+    xa, xb = cx - L / 2, cx + L / 2
+    ya, yb = cy - W / 2, cy + W / 2
+    zs, zt = z0 + 0.35, z0 + 0.9                                       # Schweller .. Gürtellinie
+    b.hexa([[[Vector((x, y, z)) for z in (zs, zt - (0.08 if x == xb else 0.0))] for y in (ya, yb)] for x in (xa, xb)], mat)
+    zr = z0 + 1.45                                                     # Dach
+    rear = xa + (0.3 if wagon else 0.75)
+    front_low, front_up = xb - 1.35, xb - 1.95
+    gl = [[[Vector((x, y, z)) for z in (zt, zr)] for y in (ya + 0.12, yb - 0.12)] for x in (rear, front_low)]
+    for i in range(2):                                                 # oben eingezogen: Dach kürzer und schmaler
+        for j in range(2):
+            gl[1][j][1] = Vector((front_up, gl[1][j][1].y, zr))
+            gl[0][j][1] = Vector((rear + (0.05 if wagon else 0.35), gl[0][j][1].y, zr))
+            gl[i][0][1].y = ya + 0.22
+            gl[i][1][1].y = yb - 0.22
+    b.hexa(gl, "MI_TrainGlass")
+    b.box(((rear + front_up) / 2 + (0.03 if wagon else 0.17), cy, zr + 0.03), (front_up - rear - 0.1, W - 0.5, 0.06), mat)
+    b.box(((rear + front_up) / 2 + (0.03 if wagon else 0.17), cy, zr + 0.09), (front_up - rear - 0.3, W - 0.6, 0.06), "MI_SnowPile")
+    for x in (xa - 0.03, xb + 0.03):                                   # Stoßstangen
+        b.box((x, cy, zs + 0.12), (0.12, W - 0.05, 0.18), "MI_KnobBlack")
+    for y in (ya + 0.25, yb - 0.25):
+        b.box((xb + 0.005, y, zt - 0.2), (0.02, 0.3, 0.1), "MI_LedWhite")       # Scheinwerfer
+        b.box((xa - 0.005, y, zt - 0.15), (0.02, 0.3, 0.08), "MI_LedRed")       # Rückleuchten
+    for wx in (xa + 0.8, xb - 0.8):
+        for wy in (ya + 0.05, yb - 0.05):
+            b.cylinder((wx, wy - 0.11, z0 + 0.32), (wx, wy + 0.11, z0 + 0.32), 0.32, "MI_KnobBlack", segs=16)
+
+
+_GROUND = None
+
+
+def ground_at(x, y):
+    """Geländehöhe [m] im Bergstations-System (wie build_terrain.py, inkl. Terrassen-Einebnung)."""
+    global _GROUND
+    if _GROUND is None:
+        try:
+            import build_terrain as bt
+            dem = bt.load_dem()
+            f, left = bt.frame()
+            tx, ty = bt.XC, bt.EXIT_Y1 + 7.0
+            import numpy as np
+            e = bt.BERG[0] + tx * f[0] + ty * left[0]
+            n = bt.BERG[1] + tx * f[1] + ty * left[1]
+            href = float(bt.sample(dem, np.array([e]), np.array([n]))[0]) - bt.ZF
+            _GROUND = (bt, dem, href)
+        except Exception as exc:                                   # ohne Geländedaten: Terrassenhöhe
+            print("Gelände nicht verfügbar (%s)" % exc)
+            _GROUND = False
+    if not _GROUND:
+        return exit_floor()[0] - 0.08
+    import numpy as np
+    bt, dem, href = _GROUND
+    return float(bt.heights(dem, np.array([x]), np.array([y]), href, False, fine_exit=True)[0])
+
+
+_SIGN_LAYOUT = None
+CLOCKS = []          # Bahnhofsuhren (Bahnsteig-Index, x, y, z der Zifferblattmitte, Blickrichtung y) -> GEStationClocks.h
+
+
+def clock_box(b, quads, x, y_face, z, normal_y, idx, r_vec):
+    """Bahnhofsuhr: dunkles Gehäuse, Zifferblatt aus dem Atlas; die Zeiger setzt Unreal (GEStationClocks.h)."""
+    b.box((x, y_face - normal_y * 0.035, z), (0.66, 0.06, 0.66), "MI_FrameBlack")
+    quads.append(((x, y_face + normal_y * 0.0005, z), r_vec, (0, 0, 1), 0.6, 0.6, "clock_face"))
+    CLOCKS.append((idx, x, y_face + normal_y * 0.0005, z, normal_y))
+
+
+def write_clock_header():
+    path = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "..", "Source", "Gletscherexpress", "Game",
+                        "GEStationClocks.h")
+    lines = ["// Erzeugt von Scripts/blender/build_world.py - nicht von Hand ändern.",
+             "// Bahnhofsuhren: Bahnsteig-Index (Station * 2 + Seite, wie Platforms in GERailwayActor), Mitte des",
+             "// Zifferblatts in Blender-Koordinaten des Bahnsteig-Meshes [m], Blickrichtung (Blender-y-Vorzeichen).",
+             "#pragma once", "", "namespace GEStationClocks", "{",
+             "\tstruct FClock { int Platform; double X, Y, Z; double FacingY; };",
+             "\tinline constexpr FClock Clocks[] = {"]
+    for idx, x, y, z, ny in CLOCKS:
+        lines.append("\t\t{%d, %.4f, %.4f, %.4f, %.1f}," % (idx, x, y, z, ny))
+    lines += ["\t};", "}", ""]
+    with open(path, "w", encoding="utf-8", newline="\r\n") as fh:
+        fh.write("\n".join(lines))
+    print("Uhren:", len(CLOCKS), "->", path)
+
+
+def sign_rect(name):
+    """UV-Rechteck (u0, v0, u1, v1, Bildkoordinaten oben-links) eines Schilds im Atlas (Scripts/make_signs.py)."""
+    global _SIGN_LAYOUT
+    if _SIGN_LAYOUT is None:
+        import json
+        path = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "..", "SourceArt", "Textures", "signs_layout.json")
+        try:
+            with open(path, encoding="utf-8") as fh:
+                _SIGN_LAYOUT = json.load(fh)
+        except OSError:
+            print("Kein Schilder-Atlas (Scripts/make_signs.py ausführen) - Schilder ohne Bild")
+            _SIGN_LAYOUT = {}
+    return _SIGN_LAYOUT.get(name, [0.0, 0.0, 0.01, 0.01])
+
+
+def attach_signs(obj, quads, mat="MI_SignAtlas"):
+    """Bildflächen mit Atlas-UVs an ein fertiges Objekt anhängen (der Builder projiziert UVs planar).
+    quads: (Mitte, Rechts-Vektor, Oben-Vektor, Breite, Höhe, Schildname). Der FBX-Import spiegelt Blender-Y; damit das
+    Bild richtig herum steht: rechts-Vektor = Blickrichtung x oben (Rundgang geprüft: ohne Spiegelung lesbar)."""
+    if not quads:
+        return
+    import bmesh as _bm
+    mesh = obj.data
+    mesh.materials.append(gx.get_material(mat))
+    mi = len(mesh.materials) - 1
+    bm = _bm.new()
+    bm.from_mesh(mesh)
+    uv = bm.loops.layers.uv.verify()
+    for c, r, up, w, h, name in quads:
+        c, r, up = Vector(c), Vector(r).normalized(), Vector(up).normalized()
+        u0, v0, u1, v1 = sign_rect(name)
+        corners = [c - r * w / 2 - up * h / 2, c + r * w / 2 - up * h / 2, c + r * w / 2 + up * h / 2, c - r * w / 2 + up * h / 2]
+        uvs = [(u0, 1 - v1), (u1, 1 - v1), (u1, 1 - v0), (u0, 1 - v0)]
+        f = bm.faces.new([bm.verts.new(p) for p in corners])
+        f.material_index = mi
+        for loop, t in zip(f.loops, uvs):
+            loop[uv].uv = t
+    bm.to_mesh(mesh)
+    bm.free()
+
+
+def platform_dressing(b, segs, width, side, wall, station, ref, floor, gaps_x):
+    pidx = (0 if station == "tal" else 2) + (0 if side == 1 else 1)
+    """Ausstattung eines Bahnsteigs: LED-Lichtband an der Kante, Alu-Wandpaneele und Leuchtplakate (Wand), Stelen mit
+    Wegweisern, Feuerlöscherschrank, Mülleimer, Bank, Kameras. Rückgabe: Bildflächen für attach_signs."""
+    Y = lambda y: side * y                                            # noqa: E731
+    quads = []
+    x_s, x_e = segs[0][0], segs[-1][1]
+    # LED-Lichtband in der Bahnsteigkante (Stirnseite zum Gleis, 6 cm unter der Oberkante)
+    for (xa, xb, z) in segs:
+        b.box(((xa + xb) / 2, Y(-0.004), z - 0.07), (xb - xa - 0.004, 0.008, 0.022), "MI_LedWarm")
+    level = level_areas(segs)
+    top = max(level, key=lambda s: s[2])                              # oberes Endpodest
+    bot = min(level, key=lambda s: s[2])
+    mid = (x_s + x_e) / 2
+    exit_name = {("tal", 1): "sign_ausgang_tal", ("tal", -1): "sign_ausgang_tal_l",
+                 ("berg", 1): "sign_ausgang_berg", ("berg", -1): "sign_ausgang_berg_l"}[(station, side)]
+    board_name = "sign_einstieg" if (station == "tal") == (side == 1) else "sign_ausstieg"
+    name_sign = "sign_name_tal" if station == "tal" else "sign_name_berg"
+    # Blickrichtung der Wandschilder: zur Bahnsteigmitte (weg von der Wand); "rechts" so, dass das Bild lesbar ist
+    n_in = Vector((0.0, -side, 0.0))
+    r_vec = Vector((side * 1.0, 0.0, 0.0))
+    if wall:
+        yw = width - 0.012
+        # Alu-Paneele 1,5 m, Fugen 2 cm, folgen der Bezugslinie (auf Treppen geneigt)
+        xp = x_s + 0.35
+        while xp + 1.5 < x_e - 0.3:
+            xa, xb = xp + 0.01, xp + 1.49
+            za, zb = ref(xa) + 0.12, ref(xb) + 0.12
+            corners = [[[Vector((x, Y(y), z0 + dz)) for dz in (0.0, 2.45)] for y in (yw - 0.01, yw)]
+                       for x, z0 in ((xa, za), (xb, zb))]
+            b.hexa(corners, "MI_AluPanel")
+            xp += 1.5
+        # Sockelleiste
+        for (xa, xb, z) in segs:
+            b.box(((xa + xb) / 2, Y(width - 0.015), z + 0.06), (xb - xa, 0.03, 0.12), "MI_PanelDark")
+        # Leuchtplakate alle ~7 m (Rahmen + Bildfläche), Stationsname, Wegweiser an beiden Enden
+        posters = ["poster_ski", "poster_wildspitz", "poster_sessel", "poster_terrasse", "poster_halle"]
+        k = 0
+        x = x_s + 5.0
+        while x < x_e - 4.0:
+            if abs(x - mid) > 2.5:
+                zc = ref(x) + 1.75
+                b.box((x, Y(width - 0.05), zc), (2.1, 0.07, 1.35), "MI_FrameBlack")
+                quads.append(((x, Y(width - 0.0855), zc), r_vec, (0, 0, 1), 1.96, 1.225, posters[k % len(posters)]))
+                k += 1
+            x += 7.0
+        zc = ref(mid) + 2.75
+        b.box((mid, Y(width - 0.04), zc), (2.5, 0.05, 0.34), "MI_FrameBlack")
+        quads.append(((mid, Y(width - 0.0655), zc), r_vec, (0, 0, 1), 2.4, 0.3, name_sign))
+        clock_box(b, quads, mid + 2.2, Y(width - 0.075), ref(mid + 2.2) + 2.75, -side, pidx, r_vec)
+        for xe in (x_s + 2.0, x_e - 2.0):
+            zc = ref(xe) + 2.35
+            b.box((xe, Y(width - 0.04), zc), (2.5, 0.05, 0.34), "MI_FrameBlack")
+            quads.append(((xe, Y(width - 0.0655), zc), r_vec, (0, 0, 1), 2.4, 0.3, exit_name))
+        # Feuerlöscherschrank (rot) mit Schild, Notrufsäule am oberen Podest
+        xf = top[0] + 0.6
+        zf = top[2]
+        b.box((xf, Y(width - 0.13), zf + 1.0), (0.6, 0.24, 0.9), "MI_RedPaint")
+        b.box((xf, Y(width - 0.255), zf + 1.0), (0.5, 0.01, 0.75), "MI_TrainGlass")
+        quads.append(((xf, Y(width - 0.0255), zf + 1.75), r_vec, (0, 0, 1), 0.6, 0.3, "sign_feuer"))
+        xn = bot[1] - 0.5
+        zn = bot[2]
+        b.box((xn, Y(width - 0.15), zn + 0.75), (0.3, 0.25, 1.5), "MI_YellowMark")
+        b.box((xn, Y(width - 0.276), zn + 1.25), (0.22, 0.01, 0.22), "MI_PanelDark")
+        b.cylinder((xn, Y(width - 0.28), zn + 1.05), (xn, Y(width - 0.31), zn + 1.05), 0.05, "MI_RedPaint", segs=16)
+        quads.append(((xn, Y(width - 0.2755), zn + 1.4), r_vec, (0, 0, 1), 0.24, 0.12, "sign_notruf"))
+        # Kameras an der Wand (Blick zum Gleis)
+        for xc in (x_s + 3.0, x_e - 3.0):
+            zc = ref(xc) + 3.1
+            b.box((xc, Y(width - 0.15), zc), (0.06, 0.3, 0.06), "MI_GalvSteel")
+            b.box((xc, Y(width - 0.38), zc - 0.06), (0.32, 0.16, 0.13), "MI_WhitePaint")
+            b.cylinder((xc, Y(width - 0.46), zc - 0.06), (xc, Y(width - 0.47), zc - 0.06), 0.04, "MI_PanelDark", segs=12)
+    # Stelen (freistehend, mittig auf den Endpodesten): Wegweiser zum Ausgang und Ein-/Ausstieg
+    # Nur ohne Wand (Bergstation): an der Wand hängen die Wegweiser schon. Stele direkt am Außengeländer, auf dem
+    # oberen Podest am bergseitigen Ende (der Stollendurchgang liegt am talseitigen Ende) - Laufwege bleiben frei
+    for (area, sname) in (() if wall else ((top, exit_name), (bot, board_name))):
+        xa, xb, z = area
+        if xb - xa < 3.0:
+            continue
+        xs_ = xb - 1.6 if area is top else (xa + xb) / 2
+        ys = width - 0.25
+        for dx in (-1.15, 1.15):
+            b.box((xs_ + dx, Y(ys), z + 1.25), (0.08, 0.08, 2.5), "MI_GalvSteel")
+            b.box((xs_ + dx, Y(ys), z + 0.01), (0.2, 0.2, 0.02), "MI_GalvSteel")
+        b.box((xs_, Y(ys), z + 2.3), (2.5, 0.06, 0.36), "MI_FrameBlack")
+        for face in (1, -1):                                          # beidseitig bedruckt
+            quads.append(((xs_, Y(ys) - face * 0.0305, z + 2.3), r_vec * (face * side), (0, 0, 1), 2.4, 0.3, sname))
+        if not wall and area is top:
+            # Doppeluhr auf der Stele (Bergstation ohne Wand)
+            b.box((xs_, Y(ys), z + 2.62), (0.08, 0.06, 0.28), "MI_GalvSteel")
+            for face in (1, -1):
+                clock_box(b, quads, xs_, Y(ys) - face * 0.07, z + 3.05, -face, pidx, r_vec * (face * side))
+    # Mülleimer und Bank auf dem oberen Endpodest an der Außenseite
+    # (am bergseitigen Ende des Podests: talseitig liegt an der Bergstation der Durchgang zum Ausgangsstollen)
+    xa, xb, z = top
+    if xb - xa > 2.2:
+        yb_ = width - 0.35
+        xbin = xb - 0.5 if wall else xb - 3.3                          # an der Bergstation neben der Stele
+        b.cylinder((xbin, Y(yb_), z), (xbin, Y(yb_), z + 0.8), 0.2, "MI_GalvSteel", segs=16)
+        b.cylinder((xbin, Y(yb_), z + 0.8), (xbin, Y(yb_), z + 0.83), 0.22, "MI_PanelDark", segs=16)
+        if wall and xb - xa > 3.4:
+            bx0 = xb - 3.2
+            b.box((bx0 + 0.9, Y(yb_), z + 0.45), (1.8, 0.42, 0.05), "MI_Wood")
+            b.box((bx0 + 0.9, Y(yb_ + 0.23), z + 0.75), (1.8, 0.04, 0.4), "MI_Wood")          # Lehne
+            for dx in (0.15, 1.65):
+                b.box((bx0 + dx, Y(yb_), z + 0.22), (0.06, 0.38, 0.44), "MI_GalvSteel")
+    return quads
+
+
 def build_platform(name, u_start, u_end, width, side=1, z_bottom=None, z_top=None, end_rail=False,
-                   cab_gaps=True, wall=True, edge_u0=None, edge_u1=None, outer_gap=None):
+                   cab_gaps=True, wall=True, edge_u0=None, edge_u1=None, outer_gap=None, station="tal"):
     """Bahnsteig einer Station und Seite (Ursprung Haltepunkt, y = 0 an der Bahnsteigkante, Breite width; side = +1
     Bahnsteigseite (Blender +Y), -1 Gegenseite). Profil über die ganze Breite: Tür-Podeste auf Schwellenhöhe,
     dazwischen gleichmäßige Läufe (platform_profile). Geländer nur an der Gleiskante (Lücken für Sperren und
@@ -416,7 +679,7 @@ def build_platform(name, u_start, u_end, width, side=1, z_bottom=None, z_top=Non
 
     prev = None
     for (xa, xb, z) in segs:
-        b.box(((xa + xb) / 2, Y(width / 2), z - 1.6), (xb - xa + 0.002, width, 3.2), "MI_ConcreteSteps")
+        b.box(((xa + xb) / 2, Y(width / 2), z - 1.6), (xb - xa + 0.002, width, 3.2), "MI_GraniteFloor")
         if prev is not None and abs(z - prev) > 0.01:
             up = z > prev
             xn = xa if up else xa                                    # Vorderkante liegt an der unteren Fläche
@@ -479,7 +742,10 @@ def build_platform(name, u_start, u_end, width, side=1, z_bottom=None, z_top=Non
         while yy < width - 0.05:
             b.cylinder((x0, Y(yy), zf + 0.12), (x0, Y(yy), zf + 1.05), 0.008, "MI_Stainless", segs=6, caps=False)
             yy += 0.125
-    return b.finish()
+    quads = platform_dressing(b, segs, width, side, wall, station, ref, floor, gaps)
+    obj = b.finish()
+    attach_signs(obj, quads)
+    return obj
 
 
 def tal_cross_u():
@@ -1097,6 +1363,59 @@ def build_machine_hall():
     # Kabeltrasse unter der Decke entlang der Gegenseite, Lüftungsrohr
     bx(x0, xw1 - 1.0, yl + 0.1, yl + 0.5, zt - 1.4, zt - 1.36, "MI_GalvSteel")
     b.cylinder((x0, yl + 1.3, zt - 0.9), (xw1 - 1.0, yl + 1.3, zt - 0.9), 0.3, "MI_GalvSteel", segs=24)
+    # Werkstatt (2026-11-30): Werkbank mit Lochwand, Regal mit Ersatz-Seilrollen, Gabelstapler (linke Hallenseite),
+    # Palette mit Kiste unter dem Kranhaken, gelbe Gehweg- und Gefahrenmarkierungen (Weg zum Leitstand bleibt frei)
+    wy = yl + 0.4
+    bx(x0 + 3.0, x0 + 5.6, wy - 0.35, wy + 0.35, zf + 0.85, zf + 0.9, "MI_Wood")                 # Werkbankplatte
+    for xx in (x0 + 3.1, x0 + 5.5):
+        bx(xx - 0.04, xx + 0.04, wy - 0.3, wy + 0.3, zf, zf + 0.85, "MI_SignBlue")
+    bx(x0 + 3.05, x0 + 5.55, wy - 0.3, wy + 0.3, zf + 0.15, zf + 0.18, "MI_SignBlue")        # Ablage
+    bx(x0 + 3.0, x0 + 5.6, yl + 0.01, yl + 0.03, zf + 1.0, zf + 2.2, "MI_GatePedestal")      # Lochwand
+    for k in range(9):                                                                       # Werkzeuge
+        xx = x0 + 3.2 + k * 0.26
+        bx(xx - 0.02, xx + 0.02, yl + 0.03, yl + 0.06, zf + 1.35 + (k % 3) * 0.25, zf + 1.6 + (k % 3) * 0.25,
+           ("MI_RedPaint", "MI_KnobBlack", "MI_GalvSteel")[k % 3])
+    bx(x0 + 4.6, x0 + 4.95, wy - 0.12, wy + 0.12, zf + 0.9, zf + 1.05, "MI_RedPaint")         # Werkzeugkasten
+    b.cylinder((x0 + 3.5, wy, zf + 0.9), (x0 + 3.5, wy, zf + 1.05), 0.08, "MI_SignBlue", segs=12)  # Schraubstock
+    rx_ = x0 + 6.8                                                                           # Regal Seilrollen
+    for xx in (rx_, rx_ + 2.4):
+        for yy in (yl + 0.1, yl + 0.8):
+            bx(xx - 0.03, xx + 0.03, yy - 0.03, yy + 0.03, zf, zf + 2.2, "MI_YellowMark")
+    for zz in (0.15, 0.95, 1.75):
+        bx(rx_, rx_ + 2.4, yl + 0.07, yl + 0.83, zf + zz, zf + zz + 0.05, "MI_GalvSteel")
+        for k in range(4):
+            cx_ = rx_ + 0.35 + k * 0.57
+            b.cylinder((cx_, yl + 0.45 - 0.05, zf + zz + 0.05 + 0.26), (cx_, yl + 0.45 + 0.05, zf + zz + 0.05 + 0.26), 0.26,
+                       "MI_GalvSteel", segs=20)
+            b.cylinder((cx_, yl + 0.45 - 0.06, zf + zz + 0.05 + 0.26), (cx_, yl + 0.45 + 0.06, zf + zz + 0.05 + 0.26), 0.07,
+                       "MI_RustySteel", segs=12)
+    fx_, fy_ = x0 + 11.5, -3.3                                                               # Gabelstapler
+    bx(fx_ - 0.8, fx_ + 0.8, fy_ - 0.55, fy_ + 0.55, zf + 0.25, zf + 1.1, "MI_YellowMark")
+    bx(fx_ - 0.75, fx_ + 0.2, fy_ - 0.5, fy_ + 0.5, zf + 1.1, zf + 1.2, "MI_KnobBlack")        # Sitzbereich
+    for xx in (fx_ - 0.7, fx_ + 0.2):                                                        # Schutzdach
+        for yy in (fy_ - 0.48, fy_ + 0.48):
+            bx(xx - 0.03, xx + 0.03, yy - 0.03, yy + 0.03, zf + 1.1, zf + 2.1, "MI_KnobBlack")
+    bx(fx_ - 0.75, fx_ + 0.25, fy_ - 0.52, fy_ + 0.52, zf + 2.1, zf + 2.15, "MI_KnobBlack")
+    bx(fx_ + 0.85, fx_ + 0.95, fy_ - 0.4, fy_ + 0.4, zf + 0.1, zf + 2.4, "MI_KnobBlack")       # Hubmast
+    for yy in (fy_ - 0.25, fy_ + 0.25):
+        bx(fx_ + 0.95, fx_ + 2.1, yy - 0.05, yy + 0.05, zf + 0.05, zf + 0.1, "MI_KnobBlack")  # Gabelzinken
+    for xx in (fx_ - 0.55, fx_ + 0.55):
+        for yy in (fy_ - 0.56, fy_ + 0.56):
+            b.cylinder((xx, yy - 0.1 if yy < fy_ else yy, zf + 0.25), (xx, yy if yy < fy_ else yy + 0.1, zf + 0.25), 0.25,
+                       "MI_KnobBlack", segs=16)
+    px_, py_ = kx, ky                                                                        # Palette + Kiste
+    bx(px_ - 0.6, px_ + 0.6, py_ - 0.4, py_ + 0.4, zf, zf + 0.14, "MI_Wood")
+    bx(px_ - 0.5, px_ + 0.5, py_ - 0.35, py_ + 0.35, zf + 0.14, zf + 0.9, "MI_Wood")
+    # Bodenmarkierungen: Gehweg zum Leitstand (zwei Linien), gelb-schwarz schraffierte Zone unter dem Kran
+    for yy in (6.15, 8.05):
+        bx(x0 + 0.3, x0 + 12.5, yy - 0.05, yy + 0.05, zf, zf + 0.003, "MI_YellowMark")
+    k = 0
+    xx = px_ - 1.5
+    while xx < px_ + 1.5:
+        bx(xx, xx + 0.15, py_ - 1.2, py_ - 1.1, zf, zf + 0.003, "MI_YellowMark" if k % 2 == 0 else "MI_KnobBlack")
+        bx(xx, xx + 0.15, py_ + 1.0, py_ + 1.1, zf, zf + 0.003, "MI_YellowMark" if k % 2 == 0 else "MI_KnobBlack")
+        xx += 0.15
+        k += 1
     build_leitstand(b, x0, zf)
     return b.finish()
 
@@ -1283,7 +1602,18 @@ def build_berg_exit():
     w2 = EXIT_W / 2
     y0, y1 = EXIT_Y0, EXIT_Y1
     # Boden (unter dem Portal tiefer, damit die Kavernenöffnung unten geschlossen ist), Wände, Decke
-    b.box((xc, (y0 + y1) / 2, zf - 0.15), (EXIT_W + 0.6, y1 - y0, 0.3), "MI_ConcreteSteps")
+    b.box((xc, (y0 + y1) / 2, zf - 0.15), (EXIT_W + 0.6, y1 - y0, 0.3), "MI_AntiSkid")
+    quads = []
+    # Holzlambris bis 1,1 m, Leuchtplakate darüber (abwechselnd links/rechts), Fußabstreifer-Gitter vor der Glastür
+    for s_ in (-1, 1):
+        b.box((xc + s_ * (w2 - 0.002), (y0 + y1) / 2, zf + 0.55), (0.004, y1 - y0 - 0.6, 1.1), "MI_LarchWood")
+    for k, (yp, s_, name) in enumerate(((y0 + 5.0, -1, "poster_ski"), (y0 + 9.5, 1, "poster_wildspitz"),
+                                         (y0 + 14.0, -1, "poster_sessel"), (y0 + 18.5, 1, "poster_terrasse"))):
+        xw = xc + s_ * (w2 - 0.035)
+        b.box((xw, yp, zf + 1.78), (0.07, 2.1, 1.35), "MI_FrameBlack")
+        # Blick zur Gangmitte (-s_ in x): rechts = Blickrichtung x z
+        quads.append(((xc + s_ * (w2 - 0.0705), yp, zf + 1.78), (0, -s_, 0), (0, 0, 1), 1.96, 1.225, name))
+    b.box((xc, y1 - 1.3, zf + 0.005), (EXIT_W - 0.2, 2.2, 0.01), "MI_Rubber")
     # Boden im Türdurchgang der Fassade (bis zur Terrasse, bündig daneben statt übereinander)
     b.box((xc, y1 + 0.2, zf - 0.15), (EXIT_W + 0.6, 0.4, 0.3), "MI_ConcreteSteps")
     b.box((xc, 9.0, zf - 0.9), (EXIT_W + 1.6, 3.0, 1.5), "MI_Concrete")
@@ -1315,6 +1645,13 @@ def build_berg_exit():
     b.box((xc, y1 + 1.6, zf + EXIT_H + 0.45), (EXIT_W + 3.0, 2.8, 0.18), "MI_FrameBlack")     # Vordach
     b.box((xc, y1 + 1.6, zf + EXIT_H + 0.34), (EXIT_W + 2.6, 2.4, 0.03), "MI_LedWhite")
     b.box((xc, y1 + 0.45, zf + EXIT_H + 1.0), (3.2, 0.06, 0.5), "MI_PanelDark")               # Schild
+    quads.append(((xc, y1 + 0.4805, zf + EXIT_H + 1.0), (-1, 0, 0), (0, 0, 1), 3.0, 0.375, "sign_name_berg"))
+    # Lärchenschalung auf den Fassadenflügeln (senkrechte Bretter über Türhöhe)
+    for xa, xb in ((fx0, xc - w2 - 0.3), (xc + w2 + 0.3, fx1)):
+        xx = xa
+        while xx < xb - 0.1:
+            b.box((xx + 0.065, y1 + 0.415, zf + 4.4), (0.13, 0.03, 3.2), "MI_LarchWood")
+            xx += 0.15
     ty0, ty1 = y1 + 0.4, y1 + 14.0
     b.box((xc, (ty0 + ty1) / 2, zf - 0.25), (18.0, ty1 - ty0, 0.5), "MI_ConcreteSteps")       # Terrasse
     b.box((xc, (ty0 + ty1) / 2, zf - 2.5), (17.6, ty1 - ty0 - 0.4, 4.0), "MI_Concrete")       # Unterbau
@@ -1361,6 +1698,47 @@ def build_berg_exit():
                     b.box(p0 + ax * 0.55 + ey * 0.04, (0.08, 0.06, 0.2), "MI_PanelDark", rot)   # Bindung
                 k += 1
             xs += 0.22
+    # Liegestühle (Holz) auf der Terrasse, rechte vordere Ecke, Blick ins Tal
+    for k in range(4):
+        cx_, cy_ = xc + 3.0 + k * 1.3, ty1 - 2.6
+        for dx in (-0.28, 0.28):
+            b.box((cx_ + dx, cy_, zf + 0.2), (0.04, 1.5, 0.04), "MI_Wood")
+            b.box((cx_ + dx, cy_ - 0.65, zf + 0.1), (0.04, 0.04, 0.2), "MI_Wood")
+            b.box((cx_ + dx, cy_ + 0.65, zf + 0.1), (0.04, 0.04, 0.2), "MI_Wood")
+        b.box((cx_, cy_ + 0.2, zf + 0.24), (0.6, 0.9, 0.03), "MI_RedPaint")              # Liegefläche (Stoff)
+        rot = Matrix.Rotation(math.radians(-50), 3, "X")
+        b.box((cx_, cy_ - 0.55, zf + 0.5), (0.6, 0.03, 0.75), "MI_RedPaint", rot)        # Rückenteil
+    # Fahnenmasten an der Terrassenkante
+    for k, fxm in enumerate((xc - 8.6, xc - 7.0, xc - 5.4)):
+        b.cylinder((fxm, ty1 - 0.4, zf), (fxm, ty1 - 0.4, zf + 7.0), 0.045, "MI_Stainless", segs=12)
+        flag(b, Vector((fxm, ty1 - 0.4, zf + 7.0)), Vector((1, 0, 0)), "AT" if k != 1 else "TIROL")
+    # Wegweiser zu den Liften (gelbe Tafeln, in Richtung der Talstationen laut OpenStreetMap, build_skiarea.py)
+    px_, py_ = xc - 3.2, ty1 - 1.6
+    b.cylinder((px_, py_, zf), (px_, py_, zf + 3.3), 0.05, "MI_GalvSteel", segs=12)
+    targets = (("way_wildspitz", 112.2, -59.5, 0), ("way_gletschersee", 100.9, 46.7, 180),
+               ("way_brunnenkogel", 80.8, -52.8, 0), ("way_mittagskogel", 31.8, -80.0, 180),
+               ("way_talabfahrt", -600.0, 30.0, 180))
+    for k, (name, tx, ty, arrow_deg) in enumerate(targets):
+        d = Vector((tx - px_, ty - py_, 0.0)).normalized()
+        zb_ = zf + 3.0 - k * 0.24
+        c = Vector((px_, py_, zb_)) + d * 0.9
+        n = Vector((-d.y, d.x, 0.0))                                   # Vorderseite links der Zeigerichtung
+        rot = Matrix((d, n, Vector((0, 0, 1)))).transposed()
+        b.box(c, (1.7, 0.03, 0.18), "MI_YellowMark", rot)
+        r = d if arrow_deg == 0 else -d                                # Pfeil im Bild zeigt nach "rechts"
+        # Vorderseite muss nach +n zeigen: Normale = r x oben; sonst Seite tauschen
+        front = n if r.cross(Vector((0, 0, 1))).dot(n) > 0 else -n
+        quads.append((c + front * 0.0155, r, (0, 0, 1), 1.6, 0.15, name))
+    # Pistenraupe (geparkt neben der Terrasse, auf dem Gelände)
+    gx_, gy_ = xc + 13.5, ty0 + 7.0
+    gz = ground_at(gx_, gy_)
+    for s_ in (-1, 1):
+        b.box((gx_ + s_ * 1.6, gy_, gz + 0.45), (1.1, 4.6, 0.9), "MI_KnobBlack")                 # Ketten
+    b.box((gx_, gy_, gz + 1.25), (2.6, 3.8, 0.9), "MI_RedPaint")                                   # Aufbau
+    b.box((gx_, gy_ + 0.6, gz + 2.15), (2.2, 1.8, 0.95), "MI_TrainGlass")                         # Kabine
+    b.box((gx_, gy_ + 0.6, gz + 2.66), (2.3, 1.9, 0.08), "MI_RedPaint")
+    b.box((gx_, gy_ + 3.0, gz + 0.65), (4.6, 0.25, 1.1), "MI_TrainGrey")                          # Räumschild
+    b.box((gx_, gy_ - 2.9, gz + 0.45), (4.0, 0.9, 0.5), "MI_TrainGrey")                           # Fräse
     # Pistentafel neben der Tür (Skigebiet, Lifte)
     b.box((xc + 3.2, ty0 + 0.9, zf + 1.55), (2.4, 0.08, 1.5), "MI_LegendWhite")
     b.box((xc + 3.2, ty0 + 0.86, zf + 2.38), (2.4, 0.08, 0.16), "MI_RedPaint")
@@ -1373,7 +1751,9 @@ def build_berg_exit():
     b.box((xc + 6.0, ty0 + 5.0, zf + 0.45), (2.0, 0.45, 0.06), "MI_Wood")
     for xp in (xc + 5.2, xc + 6.8):
         b.box((xp, ty0 + 5.0, zf + 0.22), (0.08, 0.4, 0.44), "MI_GalvSteel")
-    return b.finish()
+    obj = b.finish()
+    attach_signs(obj, quads)
+    return obj
 
 
 # ---------------------------------------------------------------------------
@@ -1406,8 +1786,9 @@ def build_tal_entrance():
     def bx(xa, xb, ya, yb, za, zb_, mat):
         b.box(((xa + xb) / 2, (ya + yb) / 2, (za + zb_) / 2), (abs(xb - xa), abs(yb - ya), abs(zb_ - za)), mat)
 
-    # Rohbau: Boden (Naturstein), Decke mit Holzlamellen, Außenwände
-    bx(xe, x0 - 0.4, yl, yr, zb - 0.3, zb, "MI_ConcreteSteps")
+    # Rohbau: Boden (Fliesen), Decke mit Holzlamellen, Außenwände
+    bx(xe, x0 - 0.4, yl, yr, zb - 0.3, zb, "MI_HallTiles")
+    quads = []
     bx(xe, x0 - 0.4, yl - 0.3, yr + 0.3, zc, zc + 0.35, "MI_Plaster")
     x = xe + 0.3
     while x < x0 - 0.6:
@@ -1520,7 +1901,31 @@ def build_tal_entrance():
         for yl_ in (0.0, 5.0, 10.0):
             bx(xl - 0.6, xl + 0.6, yl_ - 0.6, yl_ + 0.6, zc - 0.27, zc - 0.25, "MI_LedPanel")
 
-    return b.finish()
+    # Ausstattung (2026-11-30): Leuchtplakate im Ausgangsgang (Wand yl, Blick +y), Wegweiser über den Schranken,
+    # Abfahrtsanzeige über der Bahnsteigtür, Pflanzkübel im Warteraum
+    for k, (xp, name) in enumerate(((xe + 7.0, "poster_ski"), (xe + 11.5, "poster_wildspitz"), (xe + 16.0, "poster_terrasse"))):
+        bx(xp - 1.05, xp + 1.05, yl + 0.02, yl + 0.09, zb + 1.1, zb + 2.45, "MI_FrameBlack")
+        quads.append(((xp, yl + 0.0905, zb + 1.775), (-1, 0, 0), (0, 0, 1), 1.96, 1.225, name))
+    zs = zb + 3.2                                                              # Hängeschild über den Schranken
+    ym = (TAL_GATES_Y[0] + TAL_GATES_Y[-1]) / 2
+    bx(xg - 1.6, xg - 1.55, ym - 1.25, ym + 1.25, zs - 0.17, zs + 0.17, "MI_FrameBlack")
+    for dy in (-1.0, 1.0):
+        b.cylinder((xg - 1.575, ym + dy, zs + 0.17), (xg - 1.575, ym + dy, zc - 0.25), 0.012, "MI_GalvSteel", segs=6)
+    quads.append(((xg - 1.6005, ym, zs), (0, -1, 0), (0, 0, 1), 2.4, 0.3, "sign_einstieg"))
+    bx(xe + 3.5, xe + 3.55, yl + 0.3, yl + 2.7, zs - 0.17, zs + 0.17, "MI_FrameBlack")   # Ausgang (Blick vom Bahnsteig)
+    for dy in (0.5, 2.5):
+        b.cylinder((xe + 3.525, yl + dy, zs + 0.17), (xe + 3.525, yl + dy, zc - 0.25), 0.012, "MI_GalvSteel", segs=6)
+    quads.append(((xe + 3.5505, yl + 1.5, zs), (0, 1, 0), (0, 0, 1), 2.4, 0.3, "sign_ausgang_tal_l"))
+    bx(xf - 0.12, xf - 0.06, 5.53, 8.0, zb + 3.25, zb + 3.85, "MI_FrameBlack")          # Abfahrtsanzeige
+    quads.append(((xf - 0.1205, 6.765, zb + 3.55), (0, -1, 0), (0, 0, 1), 2.4, 0.45, "board"))
+    for (xp, yp) in ((xf - 0.7, yr - 0.6), (xg + 0.8, yr - 0.6)):                   # Pflanzkübel mit Zirbe
+        b.cylinder((xp, yp, zb), (xp, yp, zb + 0.55), 0.3, "MI_PanelDark", segs=20)
+        b.cylinder((xp, yp, zb + 0.5), (xp, yp, zb + 0.53), 0.27, "MI_Rubber", segs=20)
+        b.cylinder((xp, yp, zb + 0.53), (xp, yp, zb + 1.1), 0.04, "MI_Wood", segs=8)
+        conifer(b, Vector((xp, yp, zb + 0.75)), 1.6, 0.5)
+    obj = b.finish()
+    attach_signs(obj, quads)
+    return obj
 
 
 def build_tal_outside():
@@ -1581,6 +1986,51 @@ def build_tal_outside():
     for ya, yb_ in ((py0, py0 + 3.0), (py1 - 3.0, py1)):                                  # Schneewälle
         b.box(((px0 + px1) / 2, (ya + yb_) / 2, zb + 0.3), (px1 - px0, yb_ - ya, 1.0), "MI_SnowPile")
     b.box((px0 + 1.5, (py0 + py1) / 2, zb + 0.3), (3.0, py1 - py0, 1.0), "MI_SnowPile")
+    # Lärchenschalung (senkrechte Bretter) über dem Vordach und an den Seitenwänden, 3 cm vor dem Beton
+    yy = yl - 0.3
+    while yy < yr + 0.3:
+        bx(fx - 0.05, fx - 0.025, yy, yy + 0.13, zb + 3.6, zc + 0.95, "MI_LarchWood")
+        yy += 0.15
+    for ys_ in (yl - 0.39, yr + 0.36):
+        xx = xe - 0.3
+        while xx < x0 - 0.2:
+            bx(xx, xx + 0.13, ys_, ys_ + 0.03, zb, zc + 0.95, "MI_LarchWood")
+            xx += 0.15
+    # Fahnenmasten am Gehweg
+    for k, ym in enumerate((-3.0, 11.0, 13.0)):
+        b.cylinder((fx - 4.0, ym, zb - 0.02), (fx - 4.0, ym, zb + 8.0), 0.05, "MI_Stainless", segs=12)
+        flag(b, Vector((fx - 4.0, ym, zb + 8.0)), Vector((0, 1, 0)), "AT" if k != 1 else "TIROL")
+    # Skibus-Haltestelle mit Wartehäuschen (Glas, Dach) am Parkplatzrand
+    hx, hy = fx - 8.0, py1 - 6.0
+    bx(hx - 2.2, hx + 2.2, hy - 0.8, hy + 0.8, zb + 2.5, zb + 2.6, "MI_FrameBlack")
+    bx(hx - 2.2, hx + 2.2, hy + 0.75, hy + 0.8, zb - 0.15, zb + 2.5, "MI_TrainGlass")
+    for xx in (hx - 2.15, hx + 2.15):
+        bx(xx - 0.04, xx + 0.04, hy - 0.8, hy + 0.8, zb - 0.15, zb + 2.5, "MI_FrameBlack")
+    bx(hx - 1.5, hx + 1.5, hy + 0.3, hy + 0.7, zb + 0.4, zb + 0.45, "MI_Wood")
+    b.cylinder((hx + 2.8, hy - 0.6, zb - 0.15), (hx + 2.8, hy - 0.6, zb + 2.6), 0.04, "MI_GalvSteel", segs=10)
+    bx(hx + 2.6, hx + 3.0, hy - 0.62, hy - 0.58, zb + 2.2, zb + 2.6, "MI_YellowMark")    # Haltestellenschild
+    # geparkte Autos (vereinfacht: Wanne, Fahrgastzelle, Räder) mit Schnee auf dem Dach
+    import random as _rnd
+    rnd = _rnd.Random(1740)
+    car_mats = ("MI_RedPaint", "MI_WhitePaint", "MI_PanelDark", "MI_TrainGrey", "MI_SignBlue", "MI_KnobBlack")
+    for row_x in (fx - 12.0, fx - 30.0):
+        for k in range(26):
+            if rnd.random() < 0.45:
+                continue
+            yc = py0 + 3.0 + k * 2.6 + 1.3
+            cx = row_x - 2.5
+            mat = rnd.choice(car_mats)
+            car(b, cx, yc, zb - 0.15, mat, rnd.random() < 0.5)
+            for wx in (cx - 1.4, cx + 1.4):
+                for wy in (yc - 0.8, yc + 0.8):
+                    b.cylinder((wx, wy - 0.1, zb - 0.15 + 0.32), (wx, wy + 0.1, zb - 0.15 + 0.32), 0.32, "MI_KnobBlack", segs=14)
+    # Lärchen/Fichten am Rand (Kegel aus Stufen), auf den Schneewällen
+    for k in range(14):
+        tx = px0 + 3.0 + k * 3.4 + rnd.uniform(-0.8, 0.8)
+        for ty in (py0 - 2.5 + rnd.uniform(-0.6, 0.6), py1 + 2.5 + rnd.uniform(-0.6, 0.6)):
+            h = rnd.uniform(7.0, 11.0)
+            b.cylinder((tx, ty, zb - 0.5), (tx, ty, zb + 1.5), 0.18, "MI_Wood", segs=8)
+            conifer(b, Vector((tx, ty, zb + 1.0)), h - 1.0, 2.0)
     return b.finish()
 
 
@@ -1716,10 +2166,10 @@ def main():
         "platalL": build_platform("SM_PlatformTalL", TAL_U0, TAL_U1, -HALL_L - PLATFORM_EDGE, -1, z_bottom=TAL_Z0,
                                   z_top=MH_U0 * SA + STEP_ABOVE_RAIL, cab_gaps=False, edge_u0=tal_cross_u()),
         "plaberg": build_platform("SM_PlatformBerg", -30.0, 26.0, EXIT_Y0 - PLATFORM_EDGE, 1, z_top=exit_floor()[0],
-                                  end_rail=True, wall=False, edge_u1=BERG_CROSS_U,
+                                  end_rail=True, wall=False, edge_u1=BERG_CROSS_U, station="berg",
                                   outer_gap=(EXIT_U * CA - EXIT_W / 2 - 0.05, EXIT_U * CA + EXIT_W / 2 + 0.05)),
         "plabergL": build_platform("SM_PlatformBergL", -30.0, 26.0, 3.6, -1, z_top=exit_floor()[0], end_rail=True,
-                                   cab_gaps=False, wall=False, edge_u1=BERG_CROSS_U),
+                                   cab_gaps=False, wall=False, edge_u1=BERG_CROSS_U, station="berg"),
         # Querungen über dem Gleisende: Tal unten (zum Ausgang), Berg oben (vom Ausgangsstollen zum Einstieg)
         "crosstal": build_crossing("SM_CrossingTal", TAL_U0, tal_cross_u(), TAL_Z0, TAL_Z0 - 1.0, rail_u=tal_cross_u()),
         "trackendtal": build_track_end_tal(),
@@ -1750,6 +2200,7 @@ def main():
     }
     for o in objs.values():
         gx.export_fbx(o, OUT)
+    write_clock_header()
     prev = os.path.join(OUT, "preview")
     os.makedirs(prev, exist_ok=True)
     tunnel = [objs["bored"], objs["track"], objs["stair"]]

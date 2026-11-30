@@ -5,6 +5,8 @@ param([switch]$SkipBlender, [switch]$SkipSounds)
 $blender = Get-ChildItem "C:\Program Files\Blender Foundation\Blender*\blender.exe" | Sort-Object FullName -Descending | Select-Object -First 1
 $meshes = Join-Path $ProjectRoot "SourceArt\Meshes"
 if (-not $SkipBlender) {
+    # Schilder-Atlas (Plakate, Wegweiser) vor den Modellen: build_world.py liest dessen UV-Layout
+    & (Join-Path $env:LOCALAPPDATA "Programs\Python\Python312\python.exe") (Join-Path $PSScriptRoot "make_signs.py")
     foreach ($s in "build_train.py", "build_cab.py", "build_world.py", "build_terrain.py", "build_skiarea.py") {
         & $blender.FullName -b --factory-startup -P (Join-Path $PSScriptRoot "blender\$s") -- $meshes
         if ($LASTEXITCODE -ne 0) { throw "Blender-Skript $s fehlgeschlagen" }

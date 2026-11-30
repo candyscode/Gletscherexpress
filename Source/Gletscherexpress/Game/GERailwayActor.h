@@ -479,6 +479,12 @@ private:
 	double SkiTime = 0.0;
 	bool bSkiVisible = true;
 	void BuildSkiArea();
+	UPROPERTY()
+	TArray<TObjectPtr<UStaticMeshComponent>> ClockHands;   // je Bahnhofsuhr Stunde, Minute, Sekunde (GEClocks.cpp)
+	TArray<FVector> ClockCenter;
+	TArray<FVector> ClockNormal;
+	void BuildStationClocks();
+	void UpdateStationClocks();
 	void UpdateSkiArea(float DeltaSeconds);
 	struct FSlideDoor
 	{

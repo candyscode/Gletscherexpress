@@ -901,6 +901,17 @@ def main():
     solid("MI_YellowMark", (0.9, 0.7, 0.02), roughness=0.6)
     solid("MI_Cable", (0.02, 0.02, 0.02), roughness=0.6)
     solid("MI_GalvSteel", (0.55, 0.56, 0.57), metallic=1.0, roughness=0.45)
+    # Stationsausstattung (2026-11-30): Granitboden, Alu-Wandpaneele, Holzfassade, rutschfester Belag, Fliesen,
+    # Schilder-Atlas als Leuchtkasten (Scripts/make_signs.py)
+    surface("MI_GraniteFloor", "granite_tile", 0.5, tint=(0.85, 0.85, 0.85, 1), metal=0.0)
+    surface("MI_LarchWood", "brown_planks_05", 0.45, tint=(1.0, 0.92, 0.82, 1), metal=0.0)
+    surface("MI_AntiSkid", "anti_skid_tiles", 0.6, tint=(0.55, 0.57, 0.6, 1), metal=0.3)
+    surface("MI_HallTiles", "floor_tiles_06", 0.5, metal=0.0)
+    solid("MI_AluPanel", (0.66, 0.68, 0.70), metallic=1.0, roughness=0.32)
+    solid("MI_SignBlue", (0.02, 0.09, 0.26), roughness=0.4)
+    solid("MI_PineNeedles", (0.035, 0.075, 0.04), roughness=0.85)
+    instance("MI_SignAtlas", unreal.load_asset(MAT_DST + "/M_ScreenRT"), scalars={"Brightness": 3.2},
+             textures={"ScreenTex": "T_signs_diff"})
     solid("MI_RopeSteel", (0.35, 0.35, 0.34), metallic=1.0, roughness=0.35)
 unreal.log("Materialbibliothek fertig")
 

@@ -401,6 +401,7 @@ void AGERailwayActor::BuildStatic()
 {
 	BuildTrackAndTunnel();
 	BuildStations();
+	BuildStationClocks();   // nach dem Platzieren der Bahnsteige
 	BuildTrains();
 	BuildCabs();
 	BuildAtmosphere();
@@ -2427,6 +2428,7 @@ void AGERailwayActor::UpdateOutside(float DeltaSeconds)
 	UpdateTalEntrance(DeltaSeconds, Cam);
 	UpdateSnow(DeltaSeconds, Cam);
 	UpdateSkiArea(DeltaSeconds);
+	UpdateStationClocks();
 	// Schiebetür: auf, wenn jemand näher als 3,5 m ist
 	bool bNear = FVector::Dist(Cam, ExitDoorCenter) < 350.0;
 	for (const FVector& Wk : FlowWalkers)

@@ -214,6 +214,37 @@ def build_station(b, end, d, left, k, g_end, top):
     return wheel + Vector((0, 0, k["h_station"]))
 
 
+def piste_poles(b, data, nodes, local, dem, href):
+    """Pistenmarkierungen: Stangen alle 40 m entlang der Pistenränder (OSM-Pistenflächen), Farbe nach Schwierigkeit
+    (blau leicht, rot mittel, schwarz schwer), mit Reflektorkappe; nur im Nahbereich (±1,4 km)."""
+    color = {"novice": "MI_SignBlue", "easy": "MI_SignBlue", "intermediate": "MI_RedPaint", "advanced": "MI_KnobBlack"}
+    count = 0
+    for e in data["elements"]:
+        t = e.get("tags", {})
+        if e["type"] != "way" or t.get("piste:type") != "downhill" or t.get("piste:difficulty") not in color:
+            continue
+        closed = e["nodes"][0] == e["nodes"][-1] or t.get("area") == "yes"
+        if not closed:
+            continue
+        pts = [local(nodes[n]["lat"], nodes[n]["lon"]) for n in e["nodes"] if n in nodes]
+        mat = color[t["piste:difficulty"]]
+        carry = 0.0
+        for (ax, ay), (bx_, by_) in zip(pts[:-1], pts[1:]):
+            seg = math.hypot(bx_ - ax, by_ - ay)
+            d = 40.0 - carry
+            while d <= seg:
+                x = ax + (bx_ - ax) * d / seg
+                y = ay + (by_ - ay) * d / seg
+                if max(abs(x), abs(y)) < 1400.0 and math.hypot(x - 15.0, y - 35.0) > 25.0:   # nicht auf der Terrasse
+                    z = float(ground(dem, href, [x], [y])[0])
+                    b.cylinder((x, y, z - 0.3), (x, y, z + 1.6), 0.03, mat, segs=6)
+                    b.cylinder((x, y, z + 1.6), (x, y, z + 1.75), 0.032, "MI_YellowMark", segs=6)
+                    count += 1
+                d += 40.0
+            carry = (carry + seg) % 40.0
+    print("Pistenmarkierungen:", count)
+
+
 def gondola_mesh():
     b = gx.Builder("SM_SkiGondola")
     b.box((0, 0, 0), (0.6, 0.3, 0.35), "MI_GalvSteel")                         # Klemme
@@ -340,6 +371,7 @@ def main():
             b.polyline_tube([Vector(p) for p in line], 0.028 if k["kind"] <= 1 else 0.018, "MI_RopeSteel", segs=6)
         gl = ground(dem, href, [p[0] for p in loop], [p[1] for p in loop])
         lifts.append((name, k, loop, gl, len(up)))
+    piste_poles(b, data, nodes, local, dem, href)
     obj = b.finish()
     objs = [obj, gondola_mesh(), chair_mesh(), tbar_mesh("SM_SkiTbar", False), tbar_mesh("SM_SkiPlatter", True),
             tbar_end_mesh("SM_SkiTbarEnd", False), tbar_end_mesh("SM_SkiPlatterEnd", True), hanger_mesh()]
