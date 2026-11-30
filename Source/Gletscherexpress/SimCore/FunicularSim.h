@@ -145,6 +145,8 @@ public:
 	int GetBoarded(int train) const { return Boarded[train == 0 ? 0 : 1]; }
 	/** Ablauf der Taste FAHRGASTWECHSEL läuft (außerhalb der Automatik). */
 	bool IsExchangeRunning() const { return SeqActive; }
+	/** Seitenwechsel: Türen schließen nur, um danach die andere Seite zu öffnen (keine Abfahrt). */
+	bool IsSideChangePending() const { return PendingSide >= 0; }
 	/** Türseite (links/rechts), die gerade offen ist oder öffnet; false wenn alle Fahrgasttüren zu sind. */
 	bool GetOpenSide(DoorSide& side) const;
 	static DoorSide ExitSide(int station) { return station == 0 ? DoorSide::Links : DoorSide::Rechts; }

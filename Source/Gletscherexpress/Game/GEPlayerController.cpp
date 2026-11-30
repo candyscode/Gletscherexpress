@@ -500,6 +500,10 @@ void AGEPlayerController::TickTour(float DeltaTime)
 		FParse::Value(FCommandLine::Get(), TEXT("GETourFrom="), TourIndex);   // Rundgang ab Ansicht N
 		TourTimer = 0.0f;
 		bTourShotTaken = false;
+		if (FParse::Param(FCommandLine::Get(), TEXT("GETourAudio")))
+		{
+			Rail->ToggleAudioRecording();     // Ton des Rundgangs aufnehmen (Saved/Audio/aufnahme_N.wav)
+		}
 	}
 	FString Name;
 	FTransform View;
@@ -511,6 +515,17 @@ void AGEPlayerController::TickTour(float DeltaTime)
 		if (TourTimer > 2.0f)
 		{
 			UE_LOG(LogTemp, Log, TEXT("GETour: fertig"));
+			static bool bAudioStopped = false;
+			if (FParse::Param(FCommandLine::Get(), TEXT("GETourAudio")) && !bAudioStopped)
+			{
+				bAudioStopped = true;
+				Rail->ToggleAudioRecording();
+				return;                       // Aufnahme schreiben lassen, dann beenden
+			}
+			if (TourTimer < 4.0f)
+			{
+				return;
+			}
 			ConsoleCommand(TEXT("quit"));
 		}
 		return;

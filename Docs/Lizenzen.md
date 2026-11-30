@@ -9,6 +9,7 @@
 | Kassa Talstation, Fahrgast am Notruf | Piper-Stimme `de_DE-kerstin-medium` (rhasspy dataset-voice-kerstin) | CC0 | erzeugte Töne ja, Stimmmodell nein |
 | Sprachsynthese-Programm | Piper (`pip install piper-tts`) | GPL-3.0 (nur Werkzeug, nicht im Spiel enthalten) | nein |
 | Fahrgäste | Epic „City Sample Crowds“ (Fab) | Fab-/Epic-Inhaltslizenz, nur zur Nutzung mit Unreal Engine | **nein** (jeder holt es selbst über Fab) |
+| Türschließwarnung, Signalhorn, Ruf der Sprechstelle | BigSoundBank (bigsoundbank.com) Nr. 3343 „Train door beeps“, 2846 „Train Horn #2“, 0375 „Phone Ring #5“ (`Scripts/fetch_sounds.ps1`, `Scripts/library_sounds.py`) | CC0 1.0 (gemeinfrei, Namensnennung freiwillig: Joseph Sardin – BigSoundBank.com) | bearbeitete Töne ja, Rohdateien nein |
 | Übrige Töne | synthetisch (`Scripts/make_sounds.py`) | eigen | ja |
 | Vorbildfotos `References/` | Fotos und Video-Screenshots des echten Gletscherexpress (u. a. Julia Brunner) | Rechte bei den Urhebern, nur als Vorlage | ja (Entscheidung des Repo-Inhabers) |
 

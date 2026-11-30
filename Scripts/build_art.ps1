@@ -13,6 +13,8 @@ if (-not $SkipBlender) {
 if (-not $SkipSounds) {
     $py = Join-Path $env:LOCALAPPDATA "Programs\Python\Python312\python.exe"
     & $py (Join-Path $PSScriptRoot "make_sounds.py")
+    # echte Aufnahmen (BigSoundBank, CC0) ersetzen einzelne synthetische Toene, falls geladen (fetch_sounds.ps1)
+    & $py (Join-Path $PSScriptRoot "library_sounds.py")
     # Durchsagen: freie Piper-Stimmen (Docs/Lizenzen.md), ohne Stimmmodelle Ersatz per Windows-Sprachausgabe
     if (Test-Path (Join-Path $ProjectRoot "SourceArt\Voices\de_DE-thorsten-high.onnx")) {
         & $py (Join-Path $PSScriptRoot "make_announcements_piper.py")

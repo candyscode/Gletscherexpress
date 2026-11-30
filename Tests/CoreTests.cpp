@@ -623,12 +623,14 @@ void TestDoorSides()
 		sim.OpenExitSide();
 		Run(sim, 1.0);
 		Expect(sim.GetTrain(0).Door == DoorState::Schliesst, "Seitenwechsel: Einstiegsseite schließt zuerst");
+		Expect(sim.IsSideChangePending(), "Seitenwechsel angemeldet (keine Abfahrtsdurchsage)");
 		Run(sim, 10.0);
 		Expect(sim.GetOpenSide(side) && side == DoorSide::Links, "danach Ausstiegsseite links offen");
 		RunUntil(sim, [&] { return sim.GetToAlight(0) == 0; }, 120.0);
 		Run(sim, 2.0);
 		Expect(sim.GetTrain(0).Passengers == sim.GetBoarded(0), "die Eingestiegenen bleiben im Zug");
 		sim.DoorsClose();
+		Expect(!sim.IsSideChangePending(), "TÜREN ZU ist kein Seitenwechsel");
 		Run(sim, 6.0);
 		Expect(sim.AllDoorsLocked(), "TÜREN ZU");
 	}

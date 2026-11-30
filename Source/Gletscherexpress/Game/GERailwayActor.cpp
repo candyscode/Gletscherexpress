@@ -2819,21 +2819,24 @@ void AGERailwayActor::UpdateSound()
 			{
 			case gex::SimEvent::TuerenOeffnen:
 				PlayAt(S(TEXT("Chime")), Body, InTrain);
-				for (const int32 K : {0, 2, 4, 6})        // jede zweite Tür mit eigenem Antrieb hörbar
+				for (const int32 K : {0, 2, 4, 6})        // jede zweite Tür mit eigenem Antrieb hörbar, auf der offenen Seite
 				{
 					const double U = DoorCenter(K, P.Compartments, P.TrainLength / P.Compartments);
-					PlayAt(S(TEXT("DoorOpen")), Body, FVector(U * TrackForward().X * CmPerM, -110.0, (U * TrackForward().Z + 2.2) * CmPerM), 0.55f);
+					const double Lat = Sim->GetTrain(Train).Side == gex::DoorSide::Links ? 110.0 : -110.0;
+					PlayAt(S(TEXT("DoorOpen")), Body, FVector(U * TrackForward().X * CmPerM, Lat, (U * TrackForward().Z + 2.2) * CmPerM), 0.55f);
 				}
 				break;
 			case gex::SimEvent::TuerenSchliessen:
-				if (Sim->GetSwitch(gex::CabSwitch::Lautsprecher) == 1)
+				// Abfahrtsdurchsage nur, wenn danach wirklich abgefahren wird (nicht beim Seitenwechsel Ausstieg -> Einstieg)
+				if (Sim->GetSwitch(gex::CabSwitch::Lautsprecher) == 1 && !Sim->IsSideChangePending())
 				{
 					PlayAt(S(TEXT("Ann_Abfahrt")), Body, InTrain);
 				}
 				for (const int32 K : {0, 2, 4, 6})
 				{
 					const double U = DoorCenter(K, P.Compartments, P.TrainLength / P.Compartments);
-					PlayAt(S(TEXT("DoorClose")), Body, FVector(U * TrackForward().X * CmPerM, -110.0, (U * TrackForward().Z + 2.2) * CmPerM), 0.55f);
+					const double Lat = Sim->GetTrain(Train).Side == gex::DoorSide::Links ? 110.0 : -110.0;
+					PlayAt(S(TEXT("DoorClose")), Body, FVector(U * TrackForward().X * CmPerM, Lat, (U * TrackForward().Z + 2.2) * CmPerM), 0.55f);
 				}
 				break;
 			case gex::SimEvent::Abfahrtssignal:

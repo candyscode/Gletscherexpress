@@ -31,8 +31,13 @@ Repo: GitHub `candyscode/Gletscherexpress` (öffentlich). Nicht im Git: Fab „C
    `SourceArt/Voices` (nicht im Git, Download-Befehl im Skript). `build_art.ps1` nimmt Piper, sonst Hedda als Ersatz.
    Verständlichkeit per Vosk geprüft (Wortfehler 11 % roh, Hedda 13 %); `de_DE-mls-medium` ist unbrauchbar.
    Lizenzen aller Fremdinhalte: `Docs/Lizenzen.md`.
-5. **Signaltöne aus freier Bibliothek** (CC0, ohne Login, z. B. BigSoundBank/OpenGameArt): Türgong, Abfahrtssignal,
-   Sperren. Lizenz je Datei in `Docs/` vermerken.
+5. **Signaltöne – erledigt (2026-11-30).** Echte Aufnahmen von BigSoundBank (CC0, ohne Login; HTML-Seiten sind
+   per Cloudflare für Skripte gesperrt, die Mediendateien `/UPLOAD/flac/<Nr>.flac` nicht): Türschließwarnung (3343),
+   Signalhorn (2846), Ruf der Sprechstelle (0375). `Scripts/fetch_sounds.ps1` lädt, `Scripts/library_sounds.py`
+   schneidet und pegelt (ersetzt die synthetischen Töne, läuft in `build_art.ps1` nach `make_sounds.py`). Gong,
+   Türmotor, Schiebetüren, Sperren bleiben synthetisch (keine passende freie Aufnahme; SNCF-Jingle bewusst nicht –
+   geschützte Hörmarke). Türgeräusche kommen jetzt von der offenen Seite; die Abfahrtsdurchsage entfällt beim
+   Seitenwechsel (`IsSideChangePending`). Ton des Rundgangs aufnehmen: `-GETourAudio`.
 6. Weitere Liste des Nutzers (Priorität offen): 4K-Messung und Qualitätsstufen, Hauptmenü und Einstellungen,
    Übungsszenarien mit Bewertung, zeitabhängige Fahrgastströme, Skigebiet und Wetter außen,
    Seildehnung und Schwingungen, Lernmodus.
@@ -69,7 +74,7 @@ Repo: GitHub `candyscode/Gletscherexpress` (öffentlich). Nicht im Git: Fab „C
 
 ## Stand (2026-11-25)
 - MVP spielbar: Berg-/Talfahrt, Ausweiche, 2 Züge am Seil, Steuerpult (Slate), Fahrstand + freie Kamera.
-- Steuerungskern: 230 Testprüfungen grün (Stand 2026-11-28). UE-Build per `Scripts\build.ps1` sauber (UE 5.8.4).
+- Steuerungskern: 232 Testprüfungen grün (Stand 2026-11-28). UE-Build per `Scripts\build.ps1` sauber (UE 5.8.4).
 - Im Spiel getestet: Start, Not-Halt, Quittieren, Zeitraffer, Kreuzung in der Ausweiche, Halt Bergstation.
 - Im Spiel getestet (2026-11-26): Automatik-Umlauf (x20), Übungsfehler Seillage (auslösen, beheben, quittieren).
 - Nicht im Spiel getestet: Umsehen mit rechter Maustaste (per Fernsteuerung nicht möglich).
