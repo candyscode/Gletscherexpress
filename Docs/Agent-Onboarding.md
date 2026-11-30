@@ -63,6 +63,8 @@ Bekannte Stolpersteine bei der Einrichtung:
 
 ## 4. Bedienung im Spiel (Kurzfassung)
 
+- **Esc** öffnet das Hauptmenü (Startpunkte, Betriebsart, Grafik, Lautstärke, Tastenübersicht).
+
 - **Betriebsarten** (Schlüssel BETRIEBSART):
   - **Automatik:** alles automatisch
   - **Halbautomatik:** Fahrt nach Fahrkurve, Türen und START von Hand

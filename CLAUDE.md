@@ -47,7 +47,11 @@ Repo: GitHub `candyscode/Gletscherexpress` (öffentlich). Nicht im Git: Fab „C
    (Raytracing-Schatten der ~25 Hallenleuchten ~23 ms, Lumen-Qualität 4 ~10 ms). Detailstufe der Figuren
    (`UpdateCrowdLod`: weiter als 80 m oder außerhalb des Blickfelds -> Animation und Tick aus) senkt den Spiel-Thread
    von ~14 auf 5–8 ms. Ergebnis: Hoch 1080p 51–171 FPS, Hoch 4K 33–105, Mittel 4K 67–160 FPS.
-7. Weitere Liste des Nutzers (Priorität offen): Hauptmenü und Einstellungen,
+7. **Hauptmenü – erledigt (2026-11-30).** `Game/GEMainMenu.*` (Slate): beim Start und mit Esc; Startpunkte (Fahrstand,
+   Bahnsteig Tal, Bergstation, Leitstand, freie Kamera), Betriebsart, Grafikstufe, Lautstärke (`SetTransientPrimaryVolume`),
+   Tastenübersicht. Bei `-GETour/-GECheck/-GEBench/-GENoMenu` aus. Steuerpult/FREY werden ausgeblendet, solange es offen
+   ist (sie zeichnen sonst darüber). Rundgang 80 zeigt das Menü (Bild mit Oberfläche).
+8. Weitere Liste des Nutzers (Priorität offen):
    Übungsszenarien mit Bewertung, zeitabhängige Fahrgastströme, Skigebiet und Wetter außen,
    Seildehnung und Schwingungen, Lernmodus.
 

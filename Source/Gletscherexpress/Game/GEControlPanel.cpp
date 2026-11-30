@@ -456,7 +456,7 @@ TSharedRef<SWidget> SGEControlPanel::BuildCommands()
 	TSharedRef<SHorizontalBox> Row2 = SNew(SHorizontalBox);
 	Row2->AddSlot().FillWidth(1.2f).Padding(2.0f)
 	[
-		MakeButton(LOCTEXT("Exchange", "FAHRGASTWECHSEL"), SimCall([](gex::FunicularSim& Sim) { Sim.StartExchange(); }),
+		MakeButton(LOCTEXT("Exchange", "FG-WECHSEL"), SimCall([](gex::FunicularSim& Sim) { Sim.StartExchange(); }),
 			TAttribute<FSlateColor>::CreateLambda([this]()
 			{
 				const gex::FunicularSim* Sim = GetSim();
@@ -465,12 +465,12 @@ TSharedRef<SWidget> SGEControlPanel::BuildCommands()
 	];
 	Row2->AddSlot().FillWidth(1.0f).Padding(2.0f)
 	[
-		MakeButton(LOCTEXT("ExitOpen", "AUSSTIEG AUF"), SimCall([](gex::FunicularSim& Sim) { Sim.OpenExitSide(); }),
+		MakeButton(LOCTEXT("ExitOpen", "AUSSTIEG"), SimCall([](gex::FunicularSim& Sim) { Sim.OpenExitSide(); }),
 			SideColor(gex::Exchange::Aussteigen))
 	];
 	Row2->AddSlot().FillWidth(1.0f).Padding(2.0f)
 	[
-		MakeButton(LOCTEXT("EntryOpen", "EINSTIEG AUF"), SimCall([](gex::FunicularSim& Sim) { Sim.OpenEntrySide(); }),
+		MakeButton(LOCTEXT("EntryOpen", "EINSTIEG"), SimCall([](gex::FunicularSim& Sim) { Sim.OpenEntrySide(); }),
 			SideColor(gex::Exchange::Einsteigen))
 	];
 	Row2->AddSlot().FillWidth(1.0f).Padding(2.0f)

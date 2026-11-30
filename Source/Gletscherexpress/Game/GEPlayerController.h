@@ -88,4 +88,11 @@ private:
 	TSharedPtr<SWidget> RootWidget;
 	TSharedPtr<SWidget> PanelWidget;
 	TSharedPtr<SWidget> FreyOverlay;
+	/** Hauptmenü (Esc), beim Start sichtbar (nicht bei Rundgang, Prüflauf, Messlauf). */
+	TSharedPtr<SWidget> MenuWidget;
+	bool bMenuVisible = false;
+	float MasterVolume = 1.0f;
+	void SetMenuVisible(bool bVisible);
+	void HandleMenuAction(uint8 Action);
+	void WalkTo(int32 Station);
 };

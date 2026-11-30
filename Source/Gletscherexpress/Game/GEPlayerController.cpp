@@ -12,6 +12,8 @@
 #include "Game/GEControlPanel.h"
 #include "Game/GEFlyPawn.h"
 #include "Game/GEFreyPanel.h"
+#include "Game/GEMainMenu.h"
+#include "AudioDevice.h"
 #include "Game/GERailwayActor.h"
 #include "Game/GEQuality.h"
 #include "Game/GEWalker.h"
@@ -134,6 +136,30 @@ void AGEPlayerController::BeginPlay()
 				]
 			]
 			+ SOverlay::Slot()
+			.HAlign(HAlign_Fill)
+			.VAlign(VAlign_Fill)
+			[
+				SAssignNew(MenuWidget, SGEMainMenu)
+				.OnAction([WeakThis](EGEMenuAction A) { if (WeakThis.IsValid()) { WeakThis->HandleMenuAction(static_cast<uint8>(A)); } })
+				.GetQuality([WeakThis]() { return WeakThis.IsValid() ? WeakThis->QualityLevel : 1; })
+				.GetMode([WeakThis]()
+				{
+					return WeakThis.IsValid() && WeakThis->Railway.IsValid() ? static_cast<int32>(WeakThis->Railway->GetSim().GetMode()) : 1;
+				})
+				.GetVolume([WeakThis]() { return WeakThis.IsValid() ? WeakThis->MasterVolume : 1.0f; })
+				.SetVolume([WeakThis](float V)
+				{
+					if (WeakThis.IsValid())
+					{
+						WeakThis->MasterVolume = V;
+						if (FAudioDeviceHandle Dev = WeakThis->GetWorld()->GetAudioDevice())
+						{
+							Dev->SetTransientPrimaryVolume(V);
+						}
+					}
+				})
+			]
+			+ SOverlay::Slot()
 			.HAlign(HAlign_Center)
 			.VAlign(VAlign_Center)
 			.Padding(FMargin(0.0f, 0.0f, 560.0f, 0.0f))
@@ -149,6 +175,79 @@ void AGEPlayerController::BeginPlay()
 				})
 			];
 		GEngine->GameViewport->AddViewportWidgetContent(RootWidget.ToSharedRef(), 10);
+		// Hauptmenü beim Start zeigen, außer bei den automatischen Läufen
+		const TCHAR* Cmd = FCommandLine::Get();
+		SetMenuVisible(!FParse::Param(Cmd, TEXT("GETour")) && !FParse::Param(Cmd, TEXT("GECheck")) && !FParse::Param(Cmd, TEXT("GEBench")) &&
+			!FParse::Param(Cmd, TEXT("GENoMenu")));
+	}
+}
+
+void AGEPlayerController::SetMenuVisible(bool bVisible)
+{
+	bMenuVisible = bVisible;
+	if (MenuWidget.IsValid())
+	{
+		MenuWidget->SetVisibility(bVisible ? EVisibility::Visible : EVisibility::Collapsed);
+	}
+	// Steuerpult und FREY-Großansicht zeichnen sich über alles: solange das Menü offen ist, ausblenden
+	if (PanelWidget.IsValid())
+	{
+		PanelWidget->SetVisibility(!bVisible && bPanelVisible ? EVisibility::Visible : EVisibility::Collapsed);
+	}
+	if (FreyOverlay.IsValid())
+	{
+		FreyOverlay->SetVisibility(!bVisible && bFreyVisible ? EVisibility::Visible : EVisibility::Collapsed);
+	}
+}
+
+void AGEPlayerController::WalkTo(int32 Station)
+{
+	if (ViewMode != EViewMode::Walk)
+	{
+		SetViewMode(EViewMode::Walk);
+	}
+	if (Railway.IsValid() && Walker.IsValid())
+	{
+		const FTransform Start = Railway->GetWalkStart(Station);
+		Walker->TeleportTo(Start.GetLocation(), Start.Rotator(), false, true);
+		SetControlRotation(Start.Rotator());
+	}
+}
+
+void AGEPlayerController::HandleMenuAction(uint8 Action)
+{
+	const EGEMenuAction A = static_cast<EGEMenuAction>(Action);
+	auto SetQuality = [this](int32 Level)
+	{
+		QualityLevel = Level;
+		GEQuality::Apply(Level);
+		if (Railway.IsValid())
+		{
+			Railway->ApplyQualityPostProcess(Level);
+		}
+	};
+	auto SetMode = [this](gex::Mode M)
+	{
+		if (Railway.IsValid())
+		{
+			Railway->GetSim().SetMode(M);
+		}
+	};
+	switch (A)
+	{
+	case EGEMenuAction::Resume: SetMenuVisible(false); break;
+	case EGEMenuAction::StartCab: SetMenuVisible(false); EnterCab(0, 0); break;
+	case EGEMenuAction::WalkTal: SetMenuVisible(false); WalkTo(0); break;
+	case EGEMenuAction::WalkBerg: SetMenuVisible(false); WalkTo(1); break;
+	case EGEMenuAction::WalkLeitstand: SetMenuVisible(false); WalkTo(5); break;
+	case EGEMenuAction::FreeCamera: SetMenuVisible(false); SetViewMode(EViewMode::Fly); break;
+	case EGEMenuAction::ModeAutomatik: SetMode(gex::Mode::Automatik); break;
+	case EGEMenuAction::ModeHalbautomatik: SetMode(gex::Mode::Halbautomatik); break;
+	case EGEMenuAction::ModeHand: SetMode(gex::Mode::Hand); break;
+	case EGEMenuAction::Quality0: SetQuality(0); break;
+	case EGEMenuAction::Quality1: SetQuality(1); break;
+	case EGEMenuAction::Quality2: SetQuality(2); break;
+	case EGEMenuAction::Quit: ConsoleCommand(TEXT("quit")); break;
 	}
 }
 
@@ -337,6 +436,10 @@ void AGEPlayerController::PlayerTick(float DeltaTime)
 	if (BenchStep >= 0 || FParse::Param(FCommandLine::Get(), TEXT("GEBench")))
 	{
 		TickBench(DeltaTime);
+	}
+	if (WasInputKeyJustPressed(EKeys::Escape))
+	{
+		SetMenuVisible(!bMenuVisible);
 	}
 	// F7: Grafikstufe Ultra -> Hoch -> Mittel
 	if (WasInputKeyJustPressed(EKeys::F7))
@@ -581,6 +684,7 @@ void AGEPlayerController::TickTour(float DeltaTime)
 			}
 			SetControlRotation(View.Rotator());
 		}
+		SetMenuVisible(Action == 6);   // 6: Hauptmenü zeigen (Bild mit Oberfläche)
 		if (Action == 3)
 		{
 			Rail->GetSim().StartExchange();   // Fahrgastwechsel für die folgenden Ansichten
@@ -608,7 +712,11 @@ void AGEPlayerController::TickTour(float DeltaTime)
 	if (!bTourShotTaken && TourTimer > 3.5f)
 	{
 		const FString File = FString::Printf(TEXT("Tour_%02d_%s"), TourIndex, *Name);
-		FScreenshotRequest::RequestScreenshot(File, false, false);
+		int32 ShotAction = 0;
+		FString ShotName;
+		FTransform ShotView;
+		Rail->GetTourShot(TourIndex, ShotName, ShotView, ShotAction);
+		FScreenshotRequest::RequestScreenshot(File, ShotAction == 6, false);
 		UE_LOG(LogTemp, Log, TEXT("GETour: Bild %s"), *File);
 		bTourShotTaken = true;
 	}
