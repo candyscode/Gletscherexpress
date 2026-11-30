@@ -13,7 +13,12 @@ if (-not $SkipBlender) {
 if (-not $SkipSounds) {
     $py = Join-Path $env:LOCALAPPDATA "Programs\Python\Python312\python.exe"
     & $py (Join-Path $PSScriptRoot "make_sounds.py")
-    & "$PSScriptRoot\make_announcements.ps1"
+    # Durchsagen: freie Piper-Stimmen (Docs/Lizenzen.md), ohne Stimmmodelle Ersatz per Windows-Sprachausgabe
+    if (Test-Path (Join-Path $ProjectRoot "SourceArt\Voices\de_DE-thorsten-high.onnx")) {
+        & $py (Join-Path $PSScriptRoot "make_announcements_piper.py")
+    } else {
+        & "$PSScriptRoot\make_announcements.ps1"
+    }
     & $py (Join-Path $PSScriptRoot "process_announcements.py")
 }
 & "$PSScriptRoot\editor_python.ps1" create_materials.py

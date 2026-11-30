@@ -24,6 +24,7 @@
 #include "Engine/StaticMesh.h"
 #include "Engine/TextureRenderTarget2D.h"
 #include "Game/GECrowd.h"
+#include "Game/GELeitstandDisplay.h"
 #include "Game/GEFreyPanel.h"
 #include "Game/GEInfoDisplay.h"
 #include "Kismet/GameplayStatics.h"
@@ -1562,6 +1563,45 @@ void AGERailwayActor::BuildLeitstand(const FGECabAssets& Assets, UMaterialInterf
 	}
 	AddSign(GetActorLocation() + HallRel(Xa - 0.13, 7.4, Zr + 2.35), FRotator(0.0, 180.0, 0.0), TEXT("LEITSTAND"), 18.0f,
 		FColor(30, 30, 30));
+
+	// Streckenbild als breite Anzeige über der Monitorwand, Störprotokoll als Bildschirm auf dem Seitentisch
+	auto MakeDisplay = [&](EGELeitstandView View, const FVector& Rel, const FRotator& Rot, double W, double H, float Bright)
+	{
+		const FIntPoint Size = SGELeitstandDisplay::BaseSize(View);
+		LeitstandDisplays.Add(SNew(SGELeitstandDisplay).Railway(this).View(View));
+		UTextureRenderTarget2D* Rt = NewObject<UTextureRenderTarget2D>(this);
+		Rt->RenderTargetFormat = RTF_RGBA8_SRGB;
+		Rt->ClearColor = FLinearColor::Black;
+		Rt->InitAutoFormat(Size.X, Size.Y);
+		Rt->UpdateResourceImmediate(true);
+		LeitstandDisplayTargets.Add(Rt);
+		UMaterialInstanceDynamic* Mid = UMaterialInstanceDynamic::Create(ScreenMaterial, this);
+		Mid->SetTextureParameterValue(TEXT("ScreenTex"), Rt);
+		Mid->SetScalarParameterValue(TEXT("Brightness"), Bright);
+		Mid->SetScalarParameterValue(TEXT("Roughness"), 0.5f);
+		if (PlaneMesh)
+		{
+			UStaticMeshComponent* Pl = AddMeshComponent(SceneRoot, PlaneMesh, Mid, Rel, Rot, FVector(W, H, 1.0), false);
+			Pl->SetCastShadow(false);
+			// Rahmen 2 cm hinter der Bildfläche (Würfel 100 cm, flach)
+			UStaticMeshComponent* Bezel = AddMeshComponent(Pl, CubeMesh, BezelMaterial, FVector(0.0, 0.0, -2.0),
+				FRotator::ZeroRotator, FVector(1.03, 1.08, 0.03), false);
+			Bezel->SetCastShadow(false);
+		}
+	};
+	// Wand: 2,90 x 0,48 m zwischen Monitoroberkante (Zr + 2,31) und Decke (Zr + 2,88)
+	MakeDisplay(EGELeitstandView::Streckenbild, HallRel(Xb - 0.10, 5.9, Zr + 2.60), Facing, 2.90, 0.48, 1.8f);
+	// Seitentisch an der Glasfront (build_leitstand: Tisch x Xa+0,3..2,5, y 3,25..4,0, Platte Zr+0,74): Bild zum Raum
+	{
+		const FRotator Desk = FMatrix(FVector(-1, 0, 0), FVector(0, 0, -1), FVector(0, -1, 0), FVector::ZeroVector).Rotator();
+		const FRotator Tilt = (FQuat(FVector(1, 0, 0), FMath::DegreesToRadians(-12.0)) * Desk.Quaternion()).Rotator();
+		MakeDisplay(EGELeitstandView::Stoerprotokoll, HallRel(Xa + 1.9, LeitstandY0 + 0.30, Zr + 0.74 + 0.31), Tilt, 0.60, 0.36, 1.8f);
+		// Standfuß
+		AddMeshComponent(SceneRoot, CubeMesh, BezelMaterial, HallRel(Xa + 1.9, LeitstandY0 + 0.26, Zr + 0.74 + 0.07),
+			FRotator::ZeroRotator, FVector(0.06, 0.04, 0.14), false);
+		AddMeshComponent(SceneRoot, CubeMesh, BezelMaterial, HallRel(Xa + 1.9, LeitstandY0 + 0.30, Zr + 0.74 + 0.006),
+			FRotator::ZeroRotator, FVector(0.24, 0.18, 0.012), false);
+	}
 }
 
 bool AGERailwayActor::IsViewerInLeitstand() const
@@ -1641,8 +1681,9 @@ bool AGERailwayActor::CameraView(int32 Source, int32 Train, FVector& OutLoc, FRo
 	{
 		// Ausweiche: Kamera über der Gleismitte am bergseitigen Ende des geraden Teils, Blick talwärts
 		const double Um = 0.5 * P.TrackLength;
-		OutLoc = TrackPoint(Um + 22.0, 0.0, 3.3);
-		OutRot = (TrackPoint(Um - 18.0, 0.0, 0.6) - OutLoc).Rotation();
+		// Gleismitte zwischen beiden Gleisen (±2,6 m), unter den Leuchten (4,1 m): beide Gleise links und rechts im Bild
+		OutLoc = TrackPoint(Um + 36.0, 0.0, 3.0);
+		OutRot = (TrackPoint(Um - 20.0, 0.0, 0.5) - OutLoc).Rotation();
 		return true;
 	}
 	case 5:
@@ -2648,6 +2689,20 @@ void AGERailwayActor::UpdateMonitors(float DeltaSeconds)
 
 	// Leitstand: Videoüberwachung nur, solange jemand im Raum ist; je Frame eine Kamera im Rundlauf
 	const bool bInLeitstand = !bInCab && IsViewerInLeitstand();
+	LeitstandDisplayTimer += DeltaSeconds;
+	if (bInLeitstand && ScreenRenderer && LeitstandDisplayTimer >= 0.25f)
+	{
+		for (int32 I = 0; I < LeitstandDisplays.Num() && I < LeitstandDisplayTargets.Num(); ++I)
+		{
+			if (LeitstandDisplays[I].IsValid() && LeitstandDisplayTargets[I])
+			{
+				const FIntPoint Size = SGELeitstandDisplay::BaseSize(I == 0 ? EGELeitstandView::Streckenbild : EGELeitstandView::Stoerprotokoll);
+				ScreenRenderer->DrawWidget(LeitstandDisplayTargets[I], LeitstandDisplays[I].ToSharedRef(), FVector2D(Size.X, Size.Y),
+					LeitstandDisplayTimer);
+			}
+		}
+		LeitstandDisplayTimer = 0.0f;
+	}
 	if (bInLeitstand && LeitstandCaptures.Num() > 0)
 	{
 		LeitstandTimer += DeltaSeconds;
@@ -3001,6 +3056,18 @@ bool AGERailwayActor::GetTourShot(int32 Index, FString& OutName, FTransform& Out
 	case 73: case 75: OutName = FString::Printf(TEXT("fg_tal_ausgangsgang_%d"), Index);
 		OutView = At(TrackPoint(-24.0, -1.0, 2.2) + FVector(-600.0, 0.0, 0.0), 180.0, -6.0); return true;
 	case 70: OutName = TEXT("fg_berg_einsteigen"); OutView = At(TrackPoint(L + 19.5, 4.2, 3.8), 180.0 - 14.0, -16.0); return true;
+	case 76: case 77:
+	{
+		// Leitstand: Störprotokoll am Seitentisch (76), Streckenbild über der Monitorwand (77)
+		const FVector F = TrackForward();
+		const double Hx0 = TalHallEnd * F.X;
+		const double Zr = TalHallEnd * F.Z + StepAboveRail + LeitstandFloor;
+		OutName = Index == 76 ? TEXT("leitstand_stoerprotokoll") : TEXT("leitstand_streckenbild");
+		const FVector Pos = GetActorLocation() + (Index == 76 ? HallRel(Hx0 + LeitstandX0 + 1.9, LeitstandY0 + 1.25, Zr + 1.30)
+			: HallRel(Hx0 + LeitstandX0 + 3.3, 5.9, Zr + 1.75));
+		OutView = FTransform(Index == 76 ? FRotator(-22.0, 90.0, 0.0) : FRotator(18.0, 0.0, 0.0), Pos);
+		return true;
+	}
 	case 60: case 61:
 	{
 		// Leitstand: Raum (60) und Monitorwand (61)

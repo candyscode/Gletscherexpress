@@ -34,6 +34,7 @@ class UPostProcessComponent;
 class USpotLightComponent;
 class USceneCaptureComponent2D;
 class UAnimSequence;
+class SGELeitstandDisplay;
 class USoundAttenuation;
 class USoundBase;
 class UStaticMesh;
@@ -396,6 +397,11 @@ private:
 	TArray<TObjectPtr<USceneCaptureComponent2D>> LeitstandCaptures;
 	UPROPERTY()
 	TArray<TObjectPtr<UTextureRenderTarget2D>> LeitstandTargets;
+	/** Leitstand: Streckenbild (Wand) und Störprotokoll (Seitentisch), Slate -> Render-Target. */
+	TArray<TSharedPtr<SGELeitstandDisplay>> LeitstandDisplays;
+	UPROPERTY()
+	TArray<TObjectPtr<UTextureRenderTarget2D>> LeitstandDisplayTargets;
+	float LeitstandDisplayTimer = 0.0f;
 	UPROPERTY()
 	TArray<TObjectPtr<UPointLightComponent>> TunnelLights;
 	UPROPERTY()

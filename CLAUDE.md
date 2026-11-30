@@ -22,12 +22,15 @@ Repo: GitHub `candyscode/Gletscherexpress` (öffentlich). Nicht im Git: Fab „C
    Fernbereich dort ausgeschnitten), Außengeländer Bergbahnsteig versperrte den Stollen (`outer_gap`), fehlende
    Schwelle in den Parkplatztüren Tal. Offen: im Ausgangsgang Tal gehen Figuren dicht hintereinander; Figuren
    verschwinden am Wegende einfach (Parkplatz/Terrasse) statt auszublenden.
-3. **Leitstand ausbauen:** Streckenbild als breite Wandanzeige über der Monitorwand (Slate wie `GEInfoDisplay`),
-   Störprotokoll auf einem Bildschirm am Seitentisch, Fernquittieren (QUITT am Leitstandpult geht schon).
-   Die Ausweichkamera (`CameraView` 4) zeigt noch kein klares Zwei-Gleis-Bild.
-4. **Bessere Durchsagestimme (kostenlos):** Ersatz für Windows-Hedda durch eine freie neuronale Stimme, z. B.
-   Piper (`pip install piper-tts`, deutsche Stimme `de_DE-thorsten-high`, CC0) → `SourceArt/Sounds/raw` →
-   `process_announcements.py` → `import_sounds.py`. Der Nutzer hat kostenlose Downloads freigegeben, aber keine Konten.
+3. **Leitstand – erledigt (2026-11-30).** Streckenbild als Wandanzeige über der Monitorwand und Störprotokoll am
+   Seitentisch (`Game/GELeitstandDisplay.*`, `EGELeitstandView`, 4 Hz solange jemand im Raum ist), Fernquittieren
+   über QUITT am Leitstandpult. Rundgang 76/77. Offen: Ausweichkamera (`CameraView` 4) zeigt vor allem die dunkle
+   Kaverne – Lage der Gleise in der Ausweiche prüfen und Kamera/Licht nachstellen.
+4. **Durchsagestimme – erledigt (2026-11-30).** Freie Piper-Stimmen (CC0): `de_DE-thorsten-high` (Durchsagen,
+   Leitstand), `de_DE-kerstin-medium` (Kassa, Notruf); `Scripts/make_announcements_piper.py`, Stimmmodelle in
+   `SourceArt/Voices` (nicht im Git, Download-Befehl im Skript). `build_art.ps1` nimmt Piper, sonst Hedda als Ersatz.
+   Verständlichkeit per Vosk geprüft (Wortfehler 11 % roh, Hedda 13 %); `de_DE-mls-medium` ist unbrauchbar.
+   Lizenzen aller Fremdinhalte: `Docs/Lizenzen.md`.
 5. **Signaltöne aus freier Bibliothek** (CC0, ohne Login, z. B. BigSoundBank/OpenGameArt): Türgong, Abfahrtssignal,
    Sperren. Lizenz je Datei in `Docs/` vermerken.
 6. Weitere Liste des Nutzers (Priorität offen): 4K-Messung und Qualitätsstufen, Hauptmenü und Einstellungen,
