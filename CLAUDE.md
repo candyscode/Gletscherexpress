@@ -116,12 +116,24 @@ Repo: GitHub `candyscode/Gletscherexpress` (öffentlich). Nicht im Git: Fab „C
    Messlauf danach: Hoch 1080p 60–158 FPS, Hoch 4K 35–99. NÄCHSTER SCHRITT: echte Modelle statt Code-Modelle
    (Nutzer lädt aus Fab: Megascans Felsen/Fichten/Schnee, City Sample Vehicles, Pistenraupe) – Pistenraupe, Autos,
    Bäume per Code sehen zwangsläufig nach Klötzchen aus.
-17. **Fab-Ausstattung (2026-12-01).** `Game/GEProps.cpp` (`BuildProps`, `-GENoProps`): NY-Subway-Fahrkartenautomaten
-   (Kassenhalle, Gierwinkel `PropYawWall` 180°) und Getränkeautomat (Warteraum), Warehouse-Regal mit Paletten (Regal hat
-   keine Fachböden!), Fässer, Sackkarre, Leiter in der Maschinenhalle, Megascans-Abziehbilder (Matsch, Gummimatte, Risse,
-   98 Sickerspuren an den Tunnelwänden). Pfade/Größen: `Scripts/list_fab_assets.py`. Fab-Inhalte NICHT ins Git
-   (öffentliches Repo, Fab-Lizenz). Rundgang 89–91. Autos, Bäume, Motorschlitten: Nutzer hat sie in der Fab-Bibliothek,
-   aber noch nicht per „Add to Project“ ins Projekt geholt.
+17. **Fab-Ausstattung (2026-12-01).** `Game/GEProps.cpp` (`BuildProps`, `BuildPropSpots`, `-GENoProps`):
+   - Innen: NY-Subway-Fahrkartenautomaten (Kassenhalle, `PropYawWall` 180°), Getränkeautomat (Warteraum),
+     Warehouse-Regal mit Paletten (Regal hat keine Fachböden!), Fässer, Sackkarre, Leiter, Megascans-Abziehbilder.
+   - Außen an Aufstellpunkten aus `build_world.py` (`prop_spot` -> erzeugtes `GEPropSpots.h`): City-Sample-Autos
+     (Karosserie `_No_Wheel` + 4 Räder, Lack über Custom Primitive Data 0 = Zeile in `CarPaint_Gradient`:
+     0,04 Silber, 0,45 Schwarz, 0,65 Grau, 0,80 Blau, 0,87 Rot; 0,09–0,34 Taxigelb meiden; Modelle 02/03/12/13
+     sind NY-Taxi/Polizei), Bus an der Skibus-Haltestelle, Motorschlitten der Pistenrettung (Bergstation, statt
+     Code-Pistenraupe), Fichten in Pflanzkübeln und am Parkplatz. Karosserien tragen den Tag `GEResting`
+     (Prüflauf: Räder haben keine Kollision).
+   - Wald (`BuildForest`): Megaplant „Norway Spruce“ A–D (Nanite-Skelettnetze 27/21/16/6,5 m) als
+     `UInstancedSkinnedMeshComponent`, Variante nach Höhe; Ersatz `SM_Conifer` mit `-GEOldForest` oder ohne Paket.
+     WICHTIG: Äste hängen als Nanite-Assembly -> `r.Nanite.Foliage=1`, `r.Nanite.AllowAssemblies=1` in
+     DefaultEngine.ini, sonst kahle Stämme. Messlauf danach: Hoch 1080p 58–122 FPS, Hoch 4K 34–95.
+   - Pfade/Größen: `Scripts/list_fab_assets.py` -> `Saved/fab_assets.txt`. Fab-Inhalte NICHT ins Git (öffentliches
+     Repo, Fab-Lizenz). Rundgang 89–93. Fab-Download im Editor: Pakete EINZELN „Add to Project“ (69 gleichzeitig
+     brachen ab). Ein Paket speicherte die `.uproject` als UTF-16 (Plugin ProceduralVegetationEditor) -> UTF-8.
+   - Noch ungenutzt: SimpleRocks, Megascans-Felsen/Schneehaufen, AutomotiveWinter (Eisklippen, Felsen,
+     Leitplanke), Metro Maintenance, Bänke, Schild, Mülleimer, Monitore, Snow Trees Pack (ein einziges 470-m-Mesh).
 18. Offen (Ideen): Pistenmarkierungen, Skifahrer auf Pisten und Liften, Wetter auch am Parkplatz Tal prüfen,
    Stromausfall mit Notantrieb und Bergung, Evakuierung über die Wartungstreppe als Übung, Schichtbeginn-Ablauf.
 

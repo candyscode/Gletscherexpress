@@ -1,12 +1,17 @@
 // Ausstattung aus Fab-Paketen (nicht im Git, siehe Docs/Lizenzen.md): NY-Subway-Automaten in der Talstation,
 // Quixel-Lagerhallenteile in der Maschinenhalle, Abziehbilder (Wasser-/Schmutzfahnen im Tunnel, Matsch an Eingängen).
+// Außen an den Aufstellpunkten aus build_world.py (GEPropSpots.h): City-Sample-Autos und Bus am Parkplatz Tal,
+// Megaplant-Fichten, Motorschlitten der Pistenrettung an der Bergstation.
 // Fehlt ein Paket, wird der Teil übersprungen. Abschaltbar mit -GENoProps.
 #include "Game/GERailwayActor.h"
 
+#include "Game/GEPropSpots.h"
 #include "Game/GERailwayConst.h"
 
 #include "Components/DecalComponent.h"
+#include "Components/InstancedSkinnedMeshComponent.h"
 #include "Components/StaticMeshComponent.h"
+#include "Engine/SkeletalMesh.h"
 #include "Engine/StaticMesh.h"
 #include "Materials/MaterialInterface.h"
 
@@ -165,4 +170,113 @@ void AGERailwayActor::BuildProps()
 		}
 		UE_LOG(LogTemp, Log, TEXT("GEProps: %d Tunnel-Abziehbilder, %d gesamt"), N, PropDecals.Num());
 	}
+	BuildPropSpots();
+}
+
+void AGERailwayActor::BuildPropSpots()
+{
+	using namespace GERailway;
+	// Fahrzeuge aus City Sample Vehicles: Karosserie ohne Räder + vier Räder (liegen im Mesh schon an ihrem Platz)
+	struct FVeh { const TCHAR* Folder; const TCHAR* Tag; };
+	// Modelle 02/03/12/13 sind New Yorker Taxi-/Polizei-Limousinen (Lackierung in der Textur) -> nicht verwendet
+	static const FVeh Cars[] = {
+		{TEXT("vehicle05_Car"), TEXT("vehCar_vehicle05")}, {TEXT("vehicle06_Car"), TEXT("vehCar_vehicle06")},
+		{TEXT("vehicle07_Car"), TEXT("vehCar_vehicle07")}, {TEXT("vehicle01_Van"), TEXT("vehVan_vehicle01")},
+		{TEXT("vehicle06_Car"), TEXT("vehCar_vehicle06")}, {TEXT("vehicle05_Car"), TEXT("vehCar_vehicle05")},
+		{TEXT("vehicle07_Car"), TEXT("vehCar_vehicle07")}, {TEXT("vehicle01_Van"), TEXT("vehVan_vehicle01")},
+		{TEXT("vehicle06_Car"), TEXT("vehCar_vehicle06")}};
+	static const FVeh Bus = {TEXT("vehicle10_Bus"), TEXT("vehBus_vehicle10")};
+	// Lackfarbe: M_Veh_CarPaint liest „Paint Var Lookup“ aus Custom Primitive Data 0 (Zeile im Farbverlauf)
+	auto PlaceVehicle = [this](const FVeh& V, const FVector& P, double Yaw, float Paint)
+	{
+		const FString Dir = FString::Printf(TEXT("/Game/CitySampleVehicles/%s/Mesh/"), V.Folder);
+		UStaticMeshComponent* Body = PlaceProp(Dir + TEXT("SM_") + V.Tag + TEXT("_No_Wheel"), P, Yaw, 1.0, true);
+		if (!Body)
+		{
+			return 0;
+		}
+		Body->SetCustomPrimitiveDataFloat(0, Paint);
+		Body->ComponentTags.Add(TEXT("GEResting"));   // ruht auf den Rädern (Prüflauf)
+		for (const TCHAR* W : {TEXT("Front_L"), TEXT("Front_R"), TEXT("Rear_L"), TEXT("Rear_R")})
+		{
+			PlaceProp(Dir + FString::Printf(TEXT("SM_Wheel_%s_%s"), W, V.Tag), P, Yaw, 1.0, false);
+		}
+		return 1;
+	};
+	// Fichten (Megaplant, wie der Wald) nach Höhe auf die Varianten A–D verteilt
+	static const TCHAR* SprucePaths[] = {
+		TEXT("/Game/Megaplant_Library/Tree_Norway_Spruce/Tree_Norway_Spruce_01/Tree_Norway_Spruce_01_A.Tree_Norway_Spruce_01_A"),
+		TEXT("/Game/Megaplant_Library/Tree_Norway_Spruce/Tree_Norway_Spruce_01/Tree_Norway_Spruce_01_B.Tree_Norway_Spruce_01_B"),
+		TEXT("/Game/Megaplant_Library/Tree_Norway_Spruce/Tree_Norway_Spruce_01/Tree_Norway_Spruce_01_C.Tree_Norway_Spruce_01_C"),
+		TEXT("/Game/Megaplant_Library/Tree_Norway_Spruce/Tree_Norway_Spruce_01/Tree_Norway_Spruce_01_D.Tree_Norway_Spruce_01_D")};
+	static const double SpruceHeight[] = {26.8, 21.2, 16.1, 6.5};
+	TArray<FTransform> SpruceT[4];
+	const FVector Frames[2] = {TrackPoint(0.0, 0.0, 0.0), TrackPoint(Sim->GetParams().TrackLength, 0.0, 0.0)};
+	int32 NCars = 0, NSled = 0;
+	for (const GEPropSpots::FSpot& S : GEPropSpots::Spots)
+	{
+		const FVector P = Frames[S.Frame] + FVector(S.X, -S.Y, S.Z) * CmPerM;
+		const double Yaw = -S.Yaw;                       // Blender-Gierwinkel -> Unreal (Y gespiegelt)
+		switch (S.Kind)
+		{
+		case 0:
+		{
+			// Lackfarben im Verlauf CarPaint_Gradient: Silber, Schwarz, Dunkelgrau, Dunkelblau, Dunkelrot (0,09–0,34 = Taxigelb)
+			static const float Paints[] = {0.04f, 0.04f, 0.45f, 0.45f, 0.65f, 0.80f, 0.87f};
+			const int32 Pi = int32(FMath::Frac(float(S.X * 0.137 + S.Y * 0.311)) * UE_ARRAY_COUNT(Paints)) % UE_ARRAY_COUNT(Paints);
+			NCars += PlaceVehicle(Cars[FMath::Clamp(int32(S.Param), 0, int32(UE_ARRAY_COUNT(Cars)) - 1)], P, Yaw, Paints[Pi]);
+			break;
+		}
+		case 3:
+			NCars += PlaceVehicle(Bus, P, Yaw, BusPaint);
+			break;
+		case 1:
+		{
+			int32 Best = 0;
+			for (int32 K = 1; K < 4; ++K)
+			{
+				if (FMath::Abs(FMath::Loge(S.Param / SpruceHeight[K])) < FMath::Abs(FMath::Loge(S.Param / SpruceHeight[Best])))
+				{
+					Best = K;
+				}
+			}
+			SpruceT[Best].Add(FTransform(FRotator(0.0, Yaw, 0.0), P, FVector(S.Param / SpruceHeight[Best])));
+			break;
+		}
+		case 2:
+			// Modell: Länge entlang Y, Unterkante 49 cm über dem Ursprung
+			if (PlaceProp(TEXT("/Game/Fab/Ski_Patrol_Snowmobile_MEDPOLY/ski_patrol_snowmobile_medpoly/StaticMeshes/ski_patrol_snowmobile_medpoly"),
+				P - FVector(0.0, 0.0, 49.0), Yaw + SnowmobileYaw, 1.0, true))
+			{
+				++NSled;
+			}
+			break;
+		default:
+			break;
+		}
+	}
+	for (int32 K = 0; K < 4; ++K)
+	{
+		if (SpruceT[K].Num() == 0)
+		{
+			continue;
+		}
+		USkeletalMesh* M = LoadObject<USkeletalMesh>(nullptr, SprucePaths[K]);
+		if (!M)
+		{
+			continue;
+		}
+		UInstancedSkinnedMeshComponent* Iskm = NewObject<UInstancedSkinnedMeshComponent>(this);
+		Iskm->SetupAttachment(SceneRoot);
+		Iskm->SetSkinnedAsset(M);
+		Iskm->SetMobility(EComponentMobility::Movable);
+		Iskm->SetCollisionEnabled(ECollisionEnabled::NoCollision);
+		Iskm->RegisterComponent();
+		Iskm->SetWorldLocationAndRotation(FVector::ZeroVector, FRotator::ZeroRotator);
+		TArray<int32> Anim;
+		Anim.Init(0, SpruceT[K].Num());
+		Iskm->AddInstances(SpruceT[K], Anim, false, true);
+		PropSkinned.Add(Iskm);
+	}
+	UE_LOG(LogTemp, Log, TEXT("GEProps: %d Fahrzeuge, %d Motorschlitten, %d Fichten-Gruppen"), NCars, NSled, PropSkinned.Num());
 }

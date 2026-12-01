@@ -148,8 +148,9 @@ void AGERailwayActor::RunChecks(TArray<FGECheckFinding>& Out)
 	TArray<FUnit> Units;
 	for (UStaticMeshComponent* C : Meshes)
 	{
+		// GEResting: steht auf Teilen ohne Kollisionsgeometrie (Fahrzeugkarosserie auf ihren Rädern, GEProps.cpp)
 		if (Crowd.Contains(C) || !C->GetStaticMesh() || !C->IsVisible() || C->bHiddenInGame
-			|| C->GetCollisionEnabled() == ECollisionEnabled::NoCollision)
+			|| C->GetCollisionEnabled() == ECollisionEnabled::NoCollision || C->ComponentHasTag(TEXT("GEResting")))
 		{
 			continue;
 		}

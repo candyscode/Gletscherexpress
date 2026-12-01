@@ -475,6 +475,8 @@ private:
 	TObjectPtr<UStaticMeshComponent> SkiLifts;      // Lifte des Skigebiets (Stützen, Seile, Stationen)
 	UPROPERTY()
 	TArray<TObjectPtr<UInstancedStaticMeshComponent>> SkiIsm;
+	UPROPERTY()
+	TArray<TObjectPtr<USceneComponent>> ForestSkinned;   // Megaplant-Fichten (Instanzen je Variante)
 	TArray<FGESkiRun> SkiRuns;
 	double SkiTime = 0.0;
 	bool bSkiVisible = true;
@@ -482,6 +484,11 @@ private:
 	void BuildForest();
 	// Fab-Ausstattung (GEProps.cpp)
 	void BuildProps();
+	void BuildPropSpots();
+	UPROPERTY()
+	TArray<TObjectPtr<USceneComponent>> PropSkinned;   // Fichten an Aufstellpunkten (Parkplatz, Pflanzkübel)
+	float BusPaint = 0.87f;        // Zeile im Lack-Farbverlauf der City-Sample-Fahrzeuge
+	double SnowmobileYaw = -90.0;  // Modell blickt entlang seiner Y-Achse
 	UStaticMeshComponent* PlaceProp(const FString& Path, const FVector& World, double Yaw, double Scale, bool bCollision);
 	void PlaceDecal(const FString& Name, const FVector& World, const FRotator& Rot, const FVector& SizeCm);
 	UPROPERTY()

@@ -3,7 +3,7 @@
 import os
 import unreal
 
-ROOTS = ["/Game/Iceland_Environment", "/Game/NY_Subway", "/Game/Scene_Warehouse", "/Game/Fab"]
+ROOTS = ["/Game/Iceland_Environment", "/Game/NY_Subway", "/Game/Scene_Warehouse", "/Game/Fab", "/Game/AutomotiveWinterScene", "/Game/CitySampleVehicles", "/Game/Megaplant_Library", "/Game/MetroMaintenanceStation", "/Game/SimpleRocks", "/Game/Wooden_Pallet"]
 EAL = unreal.EditorAssetLibrary
 out = []
 for root in ROOTS:

@@ -8,8 +8,10 @@
 #include "Game/GESkiLiftData.h"
 
 #include "Algo/BinarySearch.h"
+#include "Components/InstancedSkinnedMeshComponent.h"
 #include "Components/InstancedStaticMeshComponent.h"
 #include "Components/StaticMeshComponent.h"
+#include "Engine/SkeletalMesh.h"
 #include "Engine/StaticMesh.h"
 
 namespace
@@ -23,9 +25,70 @@ FVector SkiPoint(const FVector& Origin, int32 I)
 
 void AGERailwayActor::BuildForest()
 {
-	// Wald um die Talstation (Scripts/blender/build_forest.py): verschneite Fichten als Instanzen eines 1-m-Baums
+	// Wald um die Talstation (Scripts/blender/build_forest.py). Bevorzugt Megaplant-Fichten (Fab „Norway Spruce“, Nanite-
+	// Skelettnetze, als Instanzen ohne Animation), sonst der 1-m-Ersatzbaum SM_Conifer.
+	if (FParse::Param(FCommandLine::Get(), TEXT("GENoForest")))
+	{
+		return;
+	}
+	const FVector Origin = TrackPoint(Sim->GetParams().TrackLength, 0.0, 0.0);
+	// Varianten A–D mit ihrer Höhe im Asset [m]
+	static const TCHAR* SprucePaths[] = {
+		TEXT("/Game/Megaplant_Library/Tree_Norway_Spruce/Tree_Norway_Spruce_01/Tree_Norway_Spruce_01_A.Tree_Norway_Spruce_01_A"),
+		TEXT("/Game/Megaplant_Library/Tree_Norway_Spruce/Tree_Norway_Spruce_01/Tree_Norway_Spruce_01_B.Tree_Norway_Spruce_01_B"),
+		TEXT("/Game/Megaplant_Library/Tree_Norway_Spruce/Tree_Norway_Spruce_01/Tree_Norway_Spruce_01_C.Tree_Norway_Spruce_01_C"),
+		TEXT("/Game/Megaplant_Library/Tree_Norway_Spruce/Tree_Norway_Spruce_01/Tree_Norway_Spruce_01_D.Tree_Norway_Spruce_01_D")};
+	static const float SpruceHeight[] = {26.8f, 21.2f, 16.1f, 6.5f};
+	TArray<USkeletalMesh*> Spruces;
+	for (const TCHAR* Path : SprucePaths)
+	{
+		if (USkeletalMesh* M = LoadObject<USkeletalMesh>(nullptr, Path))
+		{
+			Spruces.Add(M);
+		}
+	}
+	if (Spruces.Num() == 4 && !FParse::Param(FCommandLine::Get(), TEXT("GEOldForest")))
+	{
+		TArray<FTransform> PerVariant[4];
+		for (const auto& Tr : GEForestData::Trees)
+		{
+			const float H = Tr[3] * 1.25f;                  // Megaplant-Fichten sind schlanker als der Kegelbaum
+			int32 Best = 0;
+			for (int32 K = 1; K < 4; ++K)
+			{
+				if (FMath::Abs(FMath::Loge(H / SpruceHeight[K])) < FMath::Abs(FMath::Loge(H / SpruceHeight[Best])))
+				{
+					Best = K;
+				}
+			}
+			const float S = FMath::Clamp(H / SpruceHeight[Best], 0.6f, 1.5f);
+			const FVector P = Origin + FVector(Tr[0], -Tr[1], Tr[2] - 0.15) * GERailway::CmPerM;
+			PerVariant[Best].Add(FTransform(FRotator(0.0, Tr[4], 0.0), P, FVector(S)));
+		}
+		for (int32 K = 0; K < 4; ++K)
+		{
+			if (PerVariant[K].Num() == 0)
+			{
+				continue;
+			}
+			UInstancedSkinnedMeshComponent* Iskm = NewObject<UInstancedSkinnedMeshComponent>(this);
+			Iskm->SetupAttachment(SceneRoot);
+			Iskm->SetSkinnedAsset(Spruces[K]);
+			Iskm->SetMobility(EComponentMobility::Movable);
+			Iskm->SetCollisionEnabled(ECollisionEnabled::NoCollision);
+			Iskm->SetLightingChannels(true, true, false);
+			Iskm->RegisterComponent();
+			Iskm->SetWorldLocationAndRotation(FVector::ZeroVector, FRotator::ZeroRotator);
+			TArray<int32> Anim;
+			Anim.Init(0, PerVariant[K].Num());
+			Iskm->AddInstances(PerVariant[K], Anim, false, true);
+			ForestSkinned.Add(Iskm);
+			UE_LOG(LogTemp, Log, TEXT("GEForest: Fichte %c %d Instanzen"), TEXT('A') + K, PerVariant[K].Num());
+		}
+		return;
+	}
 	UStaticMesh* Mesh = LoadObject<UStaticMesh>(nullptr, TEXT("/Game/Art/Meshes/SM_Conifer.SM_Conifer"));
-	if (!Mesh || FParse::Param(FCommandLine::Get(), TEXT("GENoForest")))
+	if (!Mesh)
 	{
 		return;
 	}
@@ -37,7 +100,6 @@ void AGERailwayActor::BuildForest()
 	Ism->SetLightingChannels(true, true, false);
 	Ism->RegisterComponent();
 	Ism->SetWorldLocationAndRotation(FVector::ZeroVector, FRotator::ZeroRotator);
-	const FVector Origin = TrackPoint(Sim->GetParams().TrackLength, 0.0, 0.0);
 	TArray<FTransform> T;
 	T.Reserve(UE_ARRAY_COUNT(GEForestData::Trees));
 	for (const auto& Tr : GEForestData::Trees)
@@ -48,7 +110,7 @@ void AGERailwayActor::BuildForest()
 	}
 	Ism->AddInstances(T, false, true);
 	SkiIsm.Add(Ism);       // hält die Komponente; Sichtbarkeit folgt dem Außenbereich wie die Lifte
-	UE_LOG(LogTemp, Log, TEXT("GEForest: %d Bäume"), T.Num());
+	UE_LOG(LogTemp, Log, TEXT("GEForest: %d Bäume (Ersatzbaum)"), T.Num());
 }
 
 void AGERailwayActor::BuildSkiArea()
@@ -145,6 +207,13 @@ void AGERailwayActor::UpdateSkiArea(float DeltaSeconds)
 		if (SkiLifts)
 		{
 			SkiLifts->SetVisibility(bOn);
+		}
+		for (USceneComponent* C : ForestSkinned)
+		{
+			if (C)
+			{
+				C->SetVisibility(bOn);
+			}
 		}
 	}
 	SkiTime += DeltaSeconds;

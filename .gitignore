@@ -42,3 +42,12 @@ Content/Scene_Warehouse/
 Content/Iceland_Environment/
 Content/Fab/
 Content/__ExternalActors__/
+Content/AutomotiveWinterScene/
+Content/CitySampleVehicles/
+Content/Megaplant_Library/
+Content/MetroMaintenanceStation/
+Content/SimpleRocks/
+Content/Wooden_Pallet/
+
+# Lizenz-Metadaten aus Fab-Paketen
+/*.tps

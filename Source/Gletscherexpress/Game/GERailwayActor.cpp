@@ -3319,6 +3319,19 @@ bool AGERailwayActor::GetTourShot(int32 Index, FString& OutName, FTransform& Out
 	case 81: OutName = TEXT("uebung_normalbetrieb"); OutAction = 7; return true;
 	case 82: OutName = TEXT("lernmodus_quitt"); OutAction = 8; return true;   // Fahrstand, Maus über QUITT, Bild mit Oberfläche
 	case 86: OutName = TEXT("fahrt_begegnung"); OutAction = 9; return true;   // Fahrstand Zug 1, Fahrt bis zur Ausweiche
+	case 92: OutName = TEXT("fab_motorschlitten"); OutView = FTransform(FRotator(-15.0, -30.0, 0.0), ExitDoorCenter + FVector(300.0, -200.0, 300.0)); return true;
+	case 93:
+	{
+		// Skibus und Autos am Parkplatz Tal (GEPropSpots.h)
+		const FVector F = TrackForward();
+		const FVector O = TrackPoint(0.0, 0.0, 0.0);
+		auto T = [&](double X, double Yb, double Z) { return O + FVector(X, -Yb, Z) * CmPerM; };
+		const double Xe = TalHallU0 * F.X - TalEntrD;
+		const double Zb = TalHallU0 * F.Z + StepAboveRail;
+		OutName = TEXT("fab_skibus");
+		OutView = FTransform(FRotator(-6.0, -120.0, 0.0), T(Xe - 4.0, 18.0, Zb + 2.2));
+		return true;
+	}
 	case 89: case 90: case 91:
 	{
 		// Fab-Ausstattung (GEProps.cpp): Fahrkartenautomaten, Getränkeautomat, Maschinenhalle

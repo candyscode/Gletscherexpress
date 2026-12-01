@@ -513,6 +513,34 @@ def write_clock_header():
     print("Uhren:", len(CLOCKS), "->", path)
 
 
+# Aufstellpunkte für Fab-Modelle (Autos, Bus, Fichten, Motorschlitten): Unreal setzt dort die Modelle
+# (Game/GEProps.cpp). Rahmen 0 = Haltepunkt Tal, 1 = Haltepunkt Berg; Blender-Koordinaten [m], Gierwinkel in
+# Blender (gegen den Uhrzeigersinn ab +x) [°]; Param: Auto-Variante, Baumhöhe [m] usw.
+PROP_SPOTS = []
+PROP_KINDS = {"car": 0, "spruce": 1, "snowmobile": 2, "bus": 3}
+
+
+def prop_spot(frame, kind, x, y, z, yaw=0.0, param=0.0):
+    PROP_SPOTS.append((frame, PROP_KINDS[kind], x, y, z, yaw, param))
+
+
+def write_prop_header():
+    path = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "..", "Source", "Gletscherexpress", "Game",
+                        "GEPropSpots.h")
+    lines = ["// Erzeugt von Scripts/blender/build_world.py - nicht von Hand ändern.",
+             "// Aufstellpunkte für Fab-Modelle: Rahmen (0 Haltepunkt Tal, 1 Haltepunkt Berg), Art (0 Auto, 1 Fichte,",
+             "// 2 Motorschlitten, 3 Bus), Ort in Blender-Koordinaten [m] (Y -> Unreal -Y), Gierwinkel Blender [°], Param.",
+             "#pragma once", "", "namespace GEPropSpots", "{",
+             "\tstruct FSpot { int Frame; int Kind; double X, Y, Z; double Yaw; double Param; };",
+             "\tinline constexpr FSpot Spots[] = {"]
+    for fr, k, x, y, z, yaw, prm in PROP_SPOTS:
+        lines.append("\t\t{%d, %d, %.3f, %.3f, %.3f, %.1f, %.2f}," % (fr, k, x, y, z, yaw, prm))
+    lines += ["\t};", "}", ""]
+    with open(path, "w", encoding="utf-8", newline="\r\n") as fh:
+        fh.write("\n".join(lines))
+    print("Aufstellpunkte:", len(PROP_SPOTS), "->", path)
+
+
 def sign_rect(name):
     """UV-Rechteck (u0, v0, u1, v1, Bildkoordinaten oben-links) eines Schilds im Atlas (Scripts/make_signs.py)."""
     global _SIGN_LAYOUT
@@ -1729,37 +1757,13 @@ def build_berg_exit():
         # Vorderseite muss nach +n zeigen: Normale = r x oben; sonst Seite tauschen
         front = n if r.cross(Vector((0, 0, 1))).dot(n) > 0 else -n
         quads.append((c + front * 0.0155, r, (0, 0, 1), 1.6, 0.15, name))
-    # Pistenraupe (geparkt neben der Terrasse, auf dem Gelände)
+    # Abstellplatz der Pistenrettung neben der Terrasse (auf dem Gelände)
     gx_, gy_ = xc + 13.5, ty0 + 7.0
     gz = ground_at(gx_, gy_)
-    # Pistenraupe (vorne = +y): Gummi-/Stahlketten mit runden Enden und Laufrollen, Aufbau mit schräger Haube,
-    # verglaste Kabine, Rundumleuchte, Räumschild mit Hubarmen, Fräse mit Finisher
-    for s_ in (-1, 1):
-        cxk = gx_ + s_ * 1.55
-        for yy in (gy_ - 1.75, gy_ + 1.75):
-            b.cylinder((cxk - 0.5, yy, gz + 0.45), (cxk + 0.5, yy, gz + 0.45), 0.45, "MI_KnobBlack", segs=16)
-        b.box((cxk, gy_, gz + 0.45), (1.0, 3.5, 0.9), "MI_KnobBlack")
-        for k in range(5):
-            yy = gy_ - 1.4 + k * 0.7
-            b.cylinder((cxk - 0.52, yy, gz + 0.38), (cxk + 0.52, yy, gz + 0.38), 0.24, "MI_GalvSteel", segs=12)
-    corners = [[[Vector((x, y, z)) for z in (gz + 0.85, gz + (1.65 if y > gy_ else 1.85))] for y in (gy_ - 1.9, gy_ + 1.9)]
-               for x in (gx_ - 1.1, gx_ + 1.1)]
-    b.hexa(corners, "MI_RedPaint")                                                                 # Aufbau, Haube fällt nach vorn
-    cab = [[[Vector((x, y, z)) for z in (gz + 1.8, gz + 2.75)] for y in (gy_ - 0.2, gy_ + (1.25 if True else 0))] for x in (gx_ - 1.0, gx_ + 1.0)]
-    for i in range(2):
-        cab[i][1][1] = Vector((cab[i][1][1].x, gy_ + 0.95, gz + 2.75))                            # schräge Frontscheibe
-    b.hexa(cab, "MI_TrainGlass")
-    b.box((gx_, gy_ + 0.37, gz + 2.8), (2.1, 1.25, 0.1), "MI_RedPaint")                          # Kabinendach
-    b.box((gx_, gy_ + 0.37, gz + 2.9), (1.6, 0.2, 0.1), "MI_KnobBlack")                          # Lichtleiste
-    b.cylinder((gx_ + 0.6, gy_ + 0.37, gz + 2.95), (gx_ + 0.6, gy_ + 0.37, gz + 3.1), 0.07, "MI_YellowMark", segs=12)  # Rundumleuchte
-    for s_ in (-1, 1):                                                                             # Hubarme + Räumschild
-        b.cylinder((gx_ + s_ * 0.6, gy_ + 1.8, gz + 1.0), (gx_ + s_ * 0.6, gy_ + 2.9, gz + 0.8), 0.07, "MI_KnobBlack", segs=10)
-    blade = [[[Vector((x, y, z)) for z in (gz + 0.15, gz + 1.35)] for y in (gy_ + 2.95, gy_ + 3.15)] for x in (gx_ - 2.4, gx_ + 2.4)]
-    for i in range(2):
-        blade[i][0][1] = Vector((blade[i][0][1].x, gy_ + 2.75, gz + 1.35))                         # Schild oben zurückgelegt
-    b.hexa(blade, "MI_TrainGrey")
-    b.box((gx_, gy_ - 2.55, gz + 0.55), (3.8, 0.8, 0.55), "MI_TrainGrey")                        # Fräse
-    b.box((gx_, gy_ - 3.15, gz + 0.22), (4.2, 0.5, 0.06), "MI_KnobBlack")                        # Finisher (Gummimatte)
+    # Motorschlitten der Pistenrettung (Fab-Modell, setzt Unreal) statt der früheren Code-Pistenraupe
+    prop_spot(1, "snowmobile", gx_ - 0.8, gy_, gz, 75.0, 0)
+    gz2 = ground_at(gx_ + 1.0, gy_ + 1.2)
+    prop_spot(1, "snowmobile", gx_ + 1.0, gy_ + 1.2, gz2, 95.0, 1)
     # Pistentafel neben der Tür (Skigebiet, Lifte)
     b.box((xc + 3.2, ty0 + 0.9, zf + 1.55), (2.4, 0.08, 1.5), "MI_LegendWhite")
     b.box((xc + 3.2, ty0 + 0.86, zf + 2.38), (2.4, 0.08, 0.16), "MI_RedPaint")
@@ -1943,7 +1947,7 @@ def build_tal_entrance():
         b.cylinder((xp, yp, zb), (xp, yp, zb + 0.55), 0.3, "MI_PanelDark", segs=20)
         b.cylinder((xp, yp, zb + 0.5), (xp, yp, zb + 0.53), 0.27, "MI_Rubber", segs=20)
         b.cylinder((xp, yp, zb + 0.53), (xp, yp, zb + 1.1), 0.04, "MI_Wood", segs=8)
-        conifer(b, Vector((xp, yp, zb + 0.75)), 1.6, 0.5)
+        prop_spot(0, "spruce", xp, yp, zb + 0.53, (xp * 37.0 + yp * 11.0) % 360.0, 1.9)
     obj = b.finish()
     attach_signs(obj, quads)
     return obj
@@ -2030,28 +2034,27 @@ def build_tal_outside():
     bx(hx - 1.5, hx + 1.5, hy + 0.3, hy + 0.7, zb + 0.4, zb + 0.45, "MI_Wood")
     b.cylinder((hx + 2.8, hy - 0.6, zb - 0.15), (hx + 2.8, hy - 0.6, zb + 2.6), 0.04, "MI_GalvSteel", segs=10)
     bx(hx + 2.6, hx + 3.0, hy - 0.62, hy - 0.58, zb + 2.2, zb + 2.6, "MI_YellowMark")    # Haltestellenschild
-    # geparkte Autos (vereinfacht: Wanne, Fahrgastzelle, Räder) mit Schnee auf dem Dach
+    # geparkte Autos (Fab City Sample Vehicles, setzt Unreal); Bus an der Skibus-Haltestelle
     import random as _rnd
     rnd = _rnd.Random(1740)
-    car_mats = ("MI_RedPaint", "MI_WhitePaint", "MI_PanelDark", "MI_TrainGrey", "MI_SignBlue", "MI_KnobBlack")
     for row_x in (fx - 12.0, fx - 30.0):
         for k in range(26):
             if rnd.random() < 0.45:
                 continue
             yc = py0 + 3.0 + k * 2.6 + 1.3
+            if row_x == fx - 12.0 and yc > 26.0:                       # Busspur an der Haltestelle frei
+                continue
             cx = row_x - 2.5
-            mat = rnd.choice(car_mats)
-            car(b, cx, yc, zb - 0.15, mat, rnd.random() < 0.5)
-            for wx in (cx - 1.4, cx + 1.4):
-                for wy in (yc - 0.8, yc + 0.8):
-                    b.cylinder((wx, wy - 0.1, zb - 0.15 + 0.32), (wx, wy + 0.1, zb - 0.15 + 0.32), 0.32, "MI_KnobBlack", segs=14)
+            nose_in = rnd.random() < 0.75                              # meist vorwärts eingeparkt
+            yaw = (0.0 if row_x == fx - 12.0 else 180.0) if nose_in else (180.0 if row_x == fx - 12.0 else 0.0)
+            prop_spot(0, "car", cx, yc, zb - 0.15, yaw + rnd.uniform(-2.5, 2.5), rnd.randrange(0, 9))
+    prop_spot(0, "bus", fx - 11.0, hy - 3.3, zb - 0.15, 0.0, 0)
     # Lärchen/Fichten am Rand (Kegel aus Stufen), auf den Schneewällen
     for k in range(14):
         tx = px0 + 3.0 + k * 3.4 + rnd.uniform(-0.8, 0.8)
         for ty in (py0 - 2.5 + rnd.uniform(-0.6, 0.6), py1 + 2.5 + rnd.uniform(-0.6, 0.6)):
             h = rnd.uniform(7.0, 11.0)
-            b.cylinder((tx, ty, zb - 0.5), (tx, ty, zb + 1.5), 0.18, "MI_Wood", segs=8)
-            conifer(b, Vector((tx, ty, zb + 1.0)), h - 1.0, 2.0)
+            prop_spot(0, "spruce", tx, ty, zb + 0.3, rnd.uniform(0.0, 360.0), h * 1.4)
     return b.finish()
 
 
@@ -2222,6 +2225,7 @@ def main():
     for o in objs.values():
         gx.export_fbx(o, OUT)
     write_clock_header()
+    write_prop_header()
     prev = os.path.join(OUT, "preview")
     os.makedirs(prev, exist_ok=True)
     tunnel = [objs["bored"], objs["track"], objs["stair"]]
