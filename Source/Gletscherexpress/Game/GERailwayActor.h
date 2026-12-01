@@ -486,6 +486,11 @@ private:
 	void BuildProps();
 	void BuildPropSpots();
 	void BuildTunnelCables();
+	void BuildRocks();
+	double RockFaceYaw = -90.0;    // Felsabbrüche: Stirnseite (Modell -Y) hangabwärts
+	static constexpr int32 RockIceFirst = 11;    // ab diesem Modellindex (GERockData) Eisklippen
+	static constexpr int32 RockSnowFirst = 15;   // ab diesem Modellindex (GERockData) Schneehaufen
+	double IceFaceYaw = -90.0;     // Eisklippen: Stirnseite (Modell -Y) hangabwärts
 	UPROPERTY()
 	TArray<TObjectPtr<UInstancedStaticMeshComponent>> PropIsm;   // Kabelträger/Kabel im Tunnel (Fab)
 	double CableHeight = 2.5;      // Kabeltrasse Gleisseite: Höhe über Schiene [m]

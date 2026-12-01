@@ -6,6 +6,7 @@
 #include "Game/GERailwayActor.h"
 
 #include "Game/GEPropSpots.h"
+#include "Game/GERockData.h"
 #include "Game/GERailwayConst.h"
 
 #include "Components/DecalComponent.h"
@@ -173,6 +174,126 @@ void AGERailwayActor::BuildProps()
 	}
 	BuildPropSpots();
 	BuildTunnelCables();
+	BuildRocks();
+}
+
+void AGERailwayActor::BuildRocks()
+{
+	// Felsen, Eisklippen und Schneehaufen um die Bergstation (Plätze: Scripts/blender/build_rocks.py -> GERockData.h).
+	// Je Modell eine Instanzkomponente; Neigung nach der Geländenormalen, um einen Anteil der Modellhöhe eingesenkt.
+	// Sichtbar wie die Lifte nur, solange die Kamera draußen ist (SkiIsm).
+	using namespace GERailway;
+	const FString AW = TEXT("/Game/AutomotiveWinterScene/Megascans/3D_Assets/");
+	const FString MS = TEXT("/Game/Fab/Megascans/3D/");
+	auto Ms = [&MS](const TCHAR* Folder, const TCHAR* Id)
+	{
+		return MS + Folder + TEXT("/Raw/") + Id + TEXT("_tier_0/StaticMeshes/") + Id + TEXT("_tier_0");
+	};
+	struct FRockMesh { FString Path; double HeightCm; double YawOffset; };
+	const TArray<FRockMesh> Meshes = {
+		{AW + TEXT("Quarry_Cliff_01/SM_Quarry_Cliff_01"), 138.0, RockFaceYaw},
+		{AW + TEXT("Quarry_Cliff_02/SM_Quarry_Cliff_02"), 661.0, RockFaceYaw},
+		{AW + TEXT("Quarry_Cliff_03/SM_Quarry_Cliff_03"), 436.0, RockFaceYaw},
+		{AW + TEXT("Rock_Assembly_01/SM_Rock_Assembly_01"), 238.0, RockFaceYaw},
+		{AW + TEXT("Outcrop_01/SM_Outcrop_01"), 155.0, RockFaceYaw},
+		{AW + TEXT("Quarry_Outcrop_01/SM_Quarry_Outcrop_01"), 95.0, RockFaceYaw},
+		{Ms(TEXT("Granite_Rock_pjEr1"), TEXT("pjEr1")), 74.0, 0.0},
+		{Ms(TEXT("Icelandic_Rock_skjsL"), TEXT("skjsL")), 87.0, 0.0},
+		{Ms(TEXT("Icelandic_Boulder_sjbv4"), TEXT("sjbv4")), 58.0, 0.0},
+		{AW + TEXT("Rock_Assembly_02/SM_Rock_Assembly_02"), 97.0, 0.0},
+		{AW + TEXT("Rock_Assembly_03/SM_Rock_Assembly_03"), 91.0, 0.0},
+		{AW + TEXT("Ice_Cliff_01/SM_Ice_Cliff_01"), 445.0, IceFaceYaw},
+		{AW + TEXT("Ice_Cliff_02/SM_Ice_Cliff_02"), 614.0, IceFaceYaw},
+		{AW + TEXT("Ice_Cliff_03/SM_Ice_Cliff_03"), 508.0, IceFaceYaw},
+		{Ms(TEXT("Ice_Cliff_uhprdg2fa"), TEXT("uhprdg2fa")), 614.0, IceFaceYaw},
+		{Ms(TEXT("Snow_Pile_xemmbh2qx"), TEXT("xemmbh2qx")), 49.0, 0.0},
+		{Ms(TEXT("Snow_Pile_xeslbfbqx"), TEXT("xeslbfbqx")), 107.0, 0.0},
+		{Ms(TEXT("Snow_Pile_xfsgaggab"), TEXT("xfsgaggab")), 68.0, 0.0},
+		{Ms(TEXT("Snow_Pile_xftjadtab"), TEXT("xftjadtab")), 46.0, 0.0},
+		{Ms(TEXT("Snow_Embankment_uhqffeyfa"), TEXT("uhqffeyfa")), 97.0, 0.0}};
+	TArray<UInstancedStaticMeshComponent*> Ism;
+	Ism.SetNumZeroed(Meshes.Num());
+	const FVector O = TrackPoint(Sim->GetParams().TrackLength, 0.0, 0.0);
+	int32 N = 0;
+	// Diagnose -GERockLineup: jedes Modell einmal in einer Reihe im Schneefeld vor der Terrasse (Rundgang 101)
+	TArray<TArray<float>> Lineup;
+	if (FParse::Param(FCommandLine::Get(), TEXT("GERockLineup")))
+	{
+		for (int32 K = 0; K < Meshes.Num(); ++K)
+		{
+			const FVector P = ExitDoorCenter + FVector(-6000.0 + K * 900.0, -4500.0, 0.0);
+			FHitResult Hit;
+			const FVector Start = P + FVector(0, 0, 20000.0);
+			FVector G = P;
+			if (GetWorld()->LineTraceSingleByChannel(Hit, Start, P - FVector(0, 0, 20000.0), ECC_Visibility))
+			{
+				G = Hit.ImpactPoint;
+			}
+			const FVector B = (G - O) / CmPerM;
+			Lineup.Add({float(K), float(B.X), float(-B.Y), float(B.Z), 90.0f, 1.0f, 0.0f, 0.0f, 0.1f});
+		}
+	}
+	TArray<TArray<float>> All;
+	if (Lineup.Num() == 0)
+	{
+		for (const auto& Rr : GERockData::Rocks)
+		{
+			All.Add(TArray<float>(Rr, 9));
+		}
+	}
+	for (const TArray<float>& R : (Lineup.Num() ? Lineup : All))
+	{
+		const int32 K = int32(R[0]);
+		if (!Meshes.IsValidIndex(K))
+		{
+			continue;
+		}
+		if (!Ism[K])
+		{
+			const FString& Path = Meshes[K].Path;
+			UStaticMesh* Mesh = LoadObject<UStaticMesh>(nullptr, *(Path + TEXT(".") + FPaths::GetBaseFilename(Path)));
+			if (!Mesh)
+			{
+				UE_LOG(LogTemp, Warning, TEXT("GEProps: fehlt %s"), *Path);
+				Ism[K] = nullptr;
+				continue;
+			}
+			UInstancedStaticMeshComponent* C = NewObject<UInstancedStaticMeshComponent>(this);
+			C->SetupAttachment(SceneRoot);
+			C->SetStaticMesh(Mesh);
+			C->SetMobility(EComponentMobility::Movable);
+			C->SetLightingChannels(true, true, false);       // Sonne nur draußen (Kanal 1)
+			if (K >= RockIceFirst)
+			{
+				// Megascans-Schneehaufen sind grauer Straßenschnee -> eigener Schnee (MI_SnowPile, CleanSnow); das Eismaterial
+				// der Winterszene wird unter unserem Licht fast schwarz -> eigenes Gletschereis (MI_GlacierIce)
+				const TCHAR* MatPath = K >= RockSnowFirst ? TEXT("/Game/Art/Materials/MI_SnowPile.MI_SnowPile")
+					: TEXT("/Game/Art/Materials/MI_GlacierIce.MI_GlacierIce");
+				if (UMaterialInterface* Snow = LoadObject<UMaterialInterface>(nullptr, MatPath))
+				{
+					for (int32 Slot = 0; Slot < Mesh->GetStaticMaterials().Num(); ++Slot)
+					{
+						C->SetMaterial(Slot, Snow);
+					}
+				}
+			}
+			C->RegisterComponent();
+			C->SetWorldLocationAndRotation(FVector::ZeroVector, FRotator::ZeroRotator);
+			SkiIsm.Add(C);
+			Ism[K] = C;
+		}
+		const double Scale = R[5];
+		const double Nx = R[6], Ny = -R[7];                    // Blender-Normale -> Unreal (Y gespiegelt)
+		const FVector Up = FVector(Nx, Ny, FMath::Sqrt(FMath::Max(1.0 - Nx * Nx - Ny * Ny, 0.05))).GetSafeNormal();
+		const double YawRad = FMath::DegreesToRadians(-R[4] + Meshes[K].YawOffset);
+		const FVector Dir(FMath::Cos(YawRad), FMath::Sin(YawRad), 0.0);
+		const FRotator Rot = FRotationMatrix::MakeFromZX(Up, Dir).Rotator();
+		const double Sink = R[8] * Meshes[K].HeightCm * Scale;
+		const FVector P = O + FVector(R[1], -R[2], R[3]) * CmPerM - Up * Sink;
+		Ism[K]->AddInstance(FTransform(Rot, P, FVector(Scale)), true);
+		++N;
+	}
+	UE_LOG(LogTemp, Log, TEXT("GEProps: %d Felsen/Eisklippen/Schneehaufen"), N);
 }
 
 void AGERailwayActor::BuildTunnelCables()

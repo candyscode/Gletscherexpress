@@ -40,7 +40,8 @@
 
 // Hinweis Koordinaten: Blender (rechtshändig) +Y wird beim FBX-Import zu Unreal -Y.
 // Bahnsteig, Fahrzeugtüren und Wartungstreppe liegen daher auf der Unreal-(-Y)-Seite.
-#include "Game/GERailwayConst.h"   // Maße und Hilfen (namespace GERailway)
+#include "Game/GERailwayConst.h"
+#include "Game/GERockData.h"
 
 AGERailwayActor::AGERailwayActor()
 {
@@ -3330,6 +3331,42 @@ bool AGERailwayActor::GetTourShot(int32 Index, FString& OutName, FTransform& Out
 		const double Zb = TalHallU0 * F.Z + StepAboveRail;
 		OutName = TEXT("fab_skibus");
 		OutView = FTransform(FRotator(-6.0, -120.0, 0.0), T(Xe - 4.0, 18.0, Zb + 2.2));
+		return true;
+	}
+	case 101: case 102:
+	{
+		// Felsmodelle in einer Reihe (nur mit -GERockLineup sinnvoll): 0–9 bzw. 10–19
+		const double Cx = -6000.0 + (Index == 101 ? 4.5 : 14.5) * 900.0;
+		OutName = Index == 101 ? TEXT("fels_reihe_a") : TEXT("fels_reihe_b");
+		OutView = FTransform(FRotator(-12.0, -90.0, 0.0), ExitDoorCenter + FVector(Cx, 200.0, 900.0));
+		return true;
+	}
+	case 98: case 99: case 100:
+	{
+		// Felsabbruch (98), Eisklippe (99), Räumwall (100): das nächste Exemplar zur Terrasse (GERockData.h), Blick
+		// von 30 m hangabwärts bzw. seitlich und etwas erhöht
+		const int32 K0 = Index == 98 ? 0 : (Index == 99 ? 11 : 15);
+		const int32 K1 = Index == 98 ? 5 : (Index == 99 ? 14 : 19);
+		const FVector O = TrackPoint(Sim->GetParams().TrackLength, 0.0, 0.0);
+		double Best = 1e30;
+		FVector Target = ExitDoorCenter;
+		double Facing = 0.0;
+		for (const auto& R : GERockData::Rocks)
+		{
+			const int32 K = int32(R[0]);
+			const FVector RockPos = O + FVector(R[1], -R[2], R[3]) * CmPerM;
+			const double D = FVector::Dist(RockPos, ExitDoorCenter) + (R[5] < 1.6 && Index == 98 ? 1e5 : 0.0);
+			if (K >= K0 && K <= K1 && D < Best)
+			{
+				Best = D;
+				Target = RockPos;
+				Facing = -R[4];
+			}
+		}
+		const double Yr = FMath::DegreesToRadians(Facing);
+		const FVector Cam = Target + FVector(FMath::Cos(Yr), FMath::Sin(Yr), 0.0) * 3000.0 + FVector(0.0, 0.0, 900.0);
+		OutName = Index == 98 ? TEXT("fab_felsabbruch") : (Index == 99 ? TEXT("fab_eisklippe") : TEXT("fab_raeumwall"));
+		OutView = FTransform((Target + FVector(0.0, 0.0, 300.0) - Cam).Rotation(), Cam);
 		return true;
 	}
 	case 97: OutName = TEXT("fab_terrasse_bank"); OutView = FTransform(FRotator(-12.0, 25.0, 0.0), ExitDoorCenter + FVector(0.0, -900.0, 170.0)); return true;

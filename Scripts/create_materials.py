@@ -941,6 +941,7 @@ def main():
     surface("MI_SeatLeather", "fabric_leather_02", 3.0, tint=(0.16, 0.17, 0.19, 1), metal=0.0)     # Fahrersitz
     solid("MI_RedPaint", (0.55, 0.035, 0.02), roughness=0.35)
     surface("MI_Asphalt", "asphalt_snow", 0.25)                                                    # Parkplatz Tal
+    solid("MI_GlacierIce", (0.55, 0.72, 0.86), roughness=0.22, speckle=0.18)      # Eisklippen (Fab-Modelle)
     if EAL.does_asset_exist(FAB_SURF + "CleanSnow/T_CleanSnow_BC"):        # Schneewälle am Parkplatz Tal
         instance("MI_SnowPile", unreal.load_asset(MAT_DST + "/M_SurfaceHQ3"),
                  scalars={"Tiling": 0.4, "RoughnessScale": 1.0, "MetallicScale": 0.0, "NormalStrength": 1.0,

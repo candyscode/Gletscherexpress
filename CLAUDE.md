@@ -138,8 +138,17 @@ Repo: GitHub `candyscode/Gletscherexpress` (öffentlich). Nicht im Git: Fab „C
      `CableHeight`, dem Röhrenquerschnitt nach geneigt). Schaltkästen (`FuseBoxYaw` 180°) Werkstatt Tal und
      Maschinenraum Berg, Palette mit Plane, Bänke (Nelson auf Bahnsteigen, Parkbank Terrasse/Bushaltestelle),
      verschneites Schild. Aufstellpunkte auch im Bahnsteig-Rahmen (Rahmen 2 + Bahnsteig-Index). Rundgang 94–97.
-   - Noch ungenutzt: SimpleRocks, Megascans-Felsen/Schneehaufen/Eisklippen, Leitplanke, Häuser, Strommasten,
-     Monitore (keine passende Stelle), Snow Trees Pack (ein einziges 470-m-Mesh).
+   - Teil 3 (2026-12-01): Felsen, Eisklippen, Schneehaufen um die Bergstation. `Scripts/blender/build_rocks.py`
+     (Blender, wie build_forest.py) wählt Plätze im 5-m-Raster von SM_TerrainNear: Felsabbrüche (Quarry Cliff,
+     Rock Assembly) in Fels > 0,7 und > 36°, Stirn hangabwärts; Blöcke (Megascans) am Fels-Schnee-Übergang;
+     Eisklippen in Gletscher > 17°; Räumwälle an Pistenrändern; frei bleiben Pisten, Liftlinien ±15 m, Terrasse,
+     Bauwerke -> `GERockData.h` (~2 750). Unreal `BuildRocks` (ISM je Modell, in `SkiIsm` -> nur draußen sichtbar).
+     WICHTIG: Cliff-/Eis-Scans sind offene Schalen (nur Vorderseite) -> `RockFaceYaw`/`IceFaceYaw` -90°, Rückseite
+     liegt am Hang. Eis der Winterszene wird schwarz -> `MI_GlacierIce`; Megascans-Schneehaufen sind grauer
+     Straßenschnee -> `MI_SnowPile`. Flache Outcrops (4/5) sehen von oben wie graue Flecken aus -> nicht verwendet.
+     Diagnose: `-GERockLineup` + Rundgang 101/102 (alle Modelle in einer Reihe), 98–100 nächster Fels/Eis/Wall.
+   - Noch ungenutzt: SimpleRocks, Leitplanke, Häuser, Strommasten, Monitore (keine passende Stelle), Snow Trees
+     Pack (ein einziges 470-m-Mesh).
 18. Offen (Ideen): Pistenmarkierungen, Skifahrer auf Pisten und Liften, Wetter auch am Parkplatz Tal prüfen,
    Stromausfall mit Notantrieb und Bergung, Evakuierung über die Wartungstreppe als Übung, Schichtbeginn-Ablauf.
 
