@@ -10,6 +10,7 @@
 
 #include "Components/DecalComponent.h"
 #include "Components/InstancedSkinnedMeshComponent.h"
+#include "Components/InstancedStaticMeshComponent.h"
 #include "Components/StaticMeshComponent.h"
 #include "Engine/SkeletalMesh.h"
 #include "Engine/StaticMesh.h"
@@ -171,6 +172,63 @@ void AGERailwayActor::BuildProps()
 		UE_LOG(LogTemp, Log, TEXT("GEProps: %d Tunnel-Abziehbilder, %d gesamt"), N, PropDecals.Num());
 	}
 	BuildPropSpots();
+	BuildTunnelCables();
+}
+
+void AGERailwayActor::BuildTunnelCables()
+{
+	// Kabelträger und Kabelbündel (Fab „Metro Maintenance Station“) an der Röhrenwand der Gleisseite (gegenüber der
+	// Wartungstreppe), in Höhe 2,5 m dem Röhrenquerschnitt folgend geneigt. Mesh: Rückseite bei X = 0 (Wand), Teile
+	// ragen nach -X; Länge entlang -Y (Halter 2,5 m, Kabel 3,3 m).
+	using namespace GERailway;
+	UStaticMesh* HolderMesh = LoadObject<UStaticMesh>(nullptr, TEXT("/Game/MetroMaintenanceStation/Assets/Props/SM_TunnelWireHolders.SM_TunnelWireHolders"));
+	UStaticMesh* WireMesh = LoadObject<UStaticMesh>(nullptr, TEXT("/Game/MetroMaintenanceStation/Assets/Props/SM_Wires_01.SM_Wires_01"));
+	if (!HolderMesh || !WireMesh)
+	{
+		return;
+	}
+	auto MakeIsm = [this](UStaticMesh* Mesh)
+	{
+		UInstancedStaticMeshComponent* Ism = NewObject<UInstancedStaticMeshComponent>(this);
+		Ism->SetupAttachment(SceneRoot);
+		Ism->SetStaticMesh(Mesh);
+		Ism->SetMobility(EComponentMobility::Movable);
+		Ism->SetCollisionEnabled(ECollisionEnabled::QueryOnly);
+		Ism->SetCollisionResponseToAllChannels(ECR_Ignore);
+		Ism->SetCollisionResponseToChannel(ECC_Visibility, ECR_Block);
+		Ism->RegisterComponent();
+		Ism->SetWorldLocationAndRotation(FVector::ZeroVector, FRotator::ZeroRotator);
+		PropIsm.Add(Ism);
+		return Ism;
+	};
+	UInstancedStaticMeshComponent* Holders = MakeIsm(HolderMesh);
+	UInstancedStaticMeshComponent* Wires = MakeIsm(WireMesh);
+	const double L = Sim->GetParams().TrackLength;
+	auto InTube = [this, L](double U) { return U > MachineHallEnd + 4.0 && U < L - BergCavernStart - 4.0 && !IsLoopZone(U); };
+	const double H = CableHeight;
+	auto Place = [&](UInstancedStaticMeshComponent* Ism, double Step, double Len)
+	{
+		for (double U = MachineHallEnd + 4.5; U + Len < L; U += Step)
+		{
+			if (!InTube(U) || !InTube(U + Len) || IsCorrugated(U, L) != IsCorrugated(U + Len, L))
+			{
+				continue;
+			}
+			const bool bCorr = IsCorrugated(U, L);
+			const double Cy = bCorr ? 0.5 : 0.55, Ch = bCorr ? 1.7 : 1.55, R = bCorr ? 2.85 : 2.95;
+			const double Half = FMath::Sqrt(FMath::Max(R * R - (H - Ch) * (H - Ch), 0.0));
+			const FVector P = TrackPoint(U, Half - Cy, H);
+			const FVector Fwd = (TrackPoint(U + 1.0, 0.0, 0.0) - TrackPoint(U, 0.0, 0.0)).GetSafeNormal();
+			const FVector Right = (TrackPoint(U, 1.0, 0.0) - TrackPoint(U, 0.0, 0.0)).GetSafeNormal();
+			const FVector Up = (TrackPoint(U, 0.0, 1.0) - TrackPoint(U, 0.0, 0.0)).GetSafeNormal();
+			const FVector Out = (Right * Half + Up * (H - Ch)).GetSafeNormal();     // Wandnormale nach außen
+			const FMatrix M = FRotationMatrix::MakeFromXY(Out, -Fwd);
+			Ism->AddInstance(FTransform(M.Rotator(), P), true);
+		}
+	};
+	Place(Holders, 2.5, 2.5);
+	Place(Wires, 3.3, 3.3);
+	UE_LOG(LogTemp, Log, TEXT("GEProps: Kabeltrasse %d Halter, %d Kabelstücke"), Holders->GetInstanceCount(), Wires->GetInstanceCount());
 }
 
 void AGERailwayActor::BuildPropSpots()
@@ -212,11 +270,41 @@ void AGERailwayActor::BuildPropSpots()
 	static const double SpruceHeight[] = {26.8, 21.2, 16.1, 6.5};
 	TArray<FTransform> SpruceT[4];
 	const FVector Frames[2] = {TrackPoint(0.0, 0.0, 0.0), TrackPoint(Sim->GetParams().TrackLength, 0.0, 0.0)};
-	int32 NCars = 0, NSled = 0;
+	// Einfache Modelle (Art 4–8): Gierwinkel 0 = Vorderseite blickt nach Blender +Y (= Unreal -Y)
+	struct FSimple { const TCHAR* Path; double YawOffset; double ZOffsetCm; };
+	static const FSimple Simple[] = {
+		{TEXT("/Game/Fab/Modern_Slatted_Wooden_Bench/outdoor_bench/StaticMeshes/outdoor_bench"), BenchYaw, 0.0},
+		{TEXT("/Game/Fab/Nelson_Bench/nelson_bench_glb/StaticMeshes/nelson_bench_glb"), 0.0, 0.0},
+		{TEXT("/Game/Fab/Snow_covered_sign_scan/snow_covered_sign_scan/StaticMeshes/snow_covered_sign_scan"), 0.0, -2.0},
+		{TEXT("/Game/Fab/Megascans/3D/Industrial_Junkyard_Storage_Pallet_Wood_Tarp_xiwcfassc/Raw/xiwcfassc_tier_0/StaticMeshes/xiwcfassc_tier_0"), 0.0, 0.0},
+		{TEXT("/Game/MetroMaintenanceStation/Assets/Props/SM_FuseBox"), FuseBoxYaw, 7.0}};
+	int32 NCars = 0, NSled = 0, NSimple = 0;
 	for (const GEPropSpots::FSpot& S : GEPropSpots::Spots)
 	{
-		const FVector P = Frames[S.Frame] + FVector(S.X, -S.Y, S.Z) * CmPerM;
-		const double Yaw = -S.Yaw;                       // Blender-Gierwinkel -> Unreal (Y gespiegelt)
+		FVector P;
+		double Yaw = -S.Yaw;                             // Blender-Gierwinkel -> Unreal (Y gespiegelt)
+		if (S.Frame >= 2)
+		{
+			// Bahnsteig-Mesh (wie die Bahnhofsuhren): Mesh-Koordinaten, Blender +Y = Unreal -Y
+			const int32 Pi = S.Frame - 2;
+			if (!Platforms.IsValidIndex(Pi) || !Platforms[Pi])
+			{
+				continue;
+			}
+			const FTransform Tm = Platforms[Pi]->GetComponentTransform();
+			P = Tm.TransformPosition(FVector(S.X, -S.Y, S.Z) * CmPerM);
+			Yaw += Tm.Rotator().Yaw;
+		}
+		else
+		{
+			P = Frames[S.Frame] + FVector(S.X, -S.Y, S.Z) * CmPerM;
+		}
+		if (S.Kind >= 4 && S.Kind < 4 + int32(UE_ARRAY_COUNT(Simple)))
+		{
+			const FSimple& M = Simple[S.Kind - 4];
+			NSimple += PlaceProp(M.Path, P + FVector(0.0, 0.0, M.ZOffsetCm), Yaw + M.YawOffset, 1.0, true) ? 1 : 0;
+			continue;
+		}
 		switch (S.Kind)
 		{
 		case 0:
@@ -278,5 +366,6 @@ void AGERailwayActor::BuildPropSpots()
 		Iskm->AddInstances(SpruceT[K], Anim, false, true);
 		PropSkinned.Add(Iskm);
 	}
-	UE_LOG(LogTemp, Log, TEXT("GEProps: %d Fahrzeuge, %d Motorschlitten, %d Fichten-Gruppen"), NCars, NSled, PropSkinned.Num());
+	UE_LOG(LogTemp, Log, TEXT("GEProps: %d Fahrzeuge, %d Motorschlitten, %d Fichten-Gruppen, %d weitere Modelle"), NCars, NSled,
+		PropSkinned.Num(), NSimple);
 }

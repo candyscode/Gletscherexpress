@@ -514,10 +514,12 @@ def write_clock_header():
 
 
 # Aufstellpunkte für Fab-Modelle (Autos, Bus, Fichten, Motorschlitten): Unreal setzt dort die Modelle
-# (Game/GEProps.cpp). Rahmen 0 = Haltepunkt Tal, 1 = Haltepunkt Berg; Blender-Koordinaten [m], Gierwinkel in
+# (Game/GEProps.cpp). Rahmen 0 = Haltepunkt Tal, 1 = Haltepunkt Berg, 2 + i = Bahnsteig-Mesh i (Station * 2 + Seite);
+# Blender-Koordinaten [m], Gierwinkel in
 # Blender (gegen den Uhrzeigersinn ab +x) [°]; Param: Auto-Variante, Baumhöhe [m] usw.
 PROP_SPOTS = []
-PROP_KINDS = {"car": 0, "spruce": 1, "snowmobile": 2, "bus": 3}
+PROP_KINDS = {"car": 0, "spruce": 1, "snowmobile": 2, "bus": 3, "bench_outdoor": 4, "bench_nelson": 5,
+              "sign_snow": 6, "pallet_tarp": 7, "fusebox": 8}
 
 
 def prop_spot(frame, kind, x, y, z, yaw=0.0, param=0.0):
@@ -528,8 +530,8 @@ def write_prop_header():
     path = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "..", "Source", "Gletscherexpress", "Game",
                         "GEPropSpots.h")
     lines = ["// Erzeugt von Scripts/blender/build_world.py - nicht von Hand ändern.",
-             "// Aufstellpunkte für Fab-Modelle: Rahmen (0 Haltepunkt Tal, 1 Haltepunkt Berg), Art (0 Auto, 1 Fichte,",
-             "// 2 Motorschlitten, 3 Bus), Ort in Blender-Koordinaten [m] (Y -> Unreal -Y), Gierwinkel Blender [°], Param.",
+             "// Aufstellpunkte für Fab-Modelle: Rahmen (0 Haltepunkt Tal, 1 Haltepunkt Berg, 2+i Bahnsteig i), Art (0 Auto,",
+             "// 1 Fichte, 2 Motorschlitten, 3 Bus, 4 Parkbank, 5 Bahnsteigbank, 6 Schild, 7 Palette, 8 Schaltkasten), Ort in Blender-Koordinaten [m] (Y -> Unreal -Y), Gierwinkel Blender [°], Param.",
              "#pragma once", "", "namespace GEPropSpots", "{",
              "\tstruct FSpot { int Frame; int Kind; double X, Y, Z; double Yaw; double Param; };",
              "\tinline constexpr FSpot Spots[] = {"]
@@ -683,11 +685,8 @@ def platform_dressing(b, segs, width, side, wall, station, ref, floor, gaps_x):
         b.cylinder((xbin, Y(yb_), z), (xbin, Y(yb_), z + 0.8), 0.2, "MI_GalvSteel", segs=16)
         b.cylinder((xbin, Y(yb_), z + 0.8), (xbin, Y(yb_), z + 0.83), 0.22, "MI_PanelDark", segs=16)
         if wall and xb - xa > 3.4:
-            bx0 = xb - 3.2
-            b.box((bx0 + 0.9, Y(yb_), z + 0.45), (1.8, 0.42, 0.05), "MI_Wood")
-            b.box((bx0 + 0.9, Y(yb_ + 0.23), z + 0.75), (1.8, 0.04, 0.4), "MI_Wood")          # Lehne
-            for dx in (0.15, 1.65):
-                b.box((bx0 + dx, Y(yb_), z + 0.22), (0.06, 0.38, 0.44), "MI_GalvSteel")
+            bx0 = xb - 3.2                                             # Bank (Fab „Nelson Bench“, setzt Unreal)
+            prop_spot(2 + pidx, "bench_nelson", bx0 + 0.9, Y(yb_ - 0.02), z, 0.0)
     return quads
 
 
@@ -1018,6 +1017,8 @@ def build_machine_room_berg():
     while zz < zf:
         b.cylinder((gx1 - 0.15, 3.2, zz), (gx1 - 0.15, 3.6, zz), 0.015, "MI_GalvSteel", segs=6)
         zz += 0.3
+    for yy in (-3.2, -2.0, -0.8):                                                          # Schaltkästen (Fab) an der Rückwand
+        prop_spot(1, "fusebox", x1 - 0.27, yy, zf, 90.0)
     # Schaltschränke (FREY) an der Seitenwand, Kranbahn mit Laufkatze, Leuchten
     for i in range(8):
         xs = x0 + 1.2 + i * 0.82
@@ -1417,6 +1418,9 @@ def build_machine_hall():
                        "MI_GalvSteel", segs=20)
             b.cylinder((cx_, yl + 0.45 - 0.06, zf + zz + 0.05 + 0.26), (cx_, yl + 0.45 + 0.06, zf + zz + 0.05 + 0.26), 0.07,
                        "MI_RustySteel", segs=12)
+    for xx in (x0 + 10.0, x0 + 11.15):                                                       # Schaltkästen (Fab)
+        prop_spot(0, "fusebox", xx, yl + 0.27, zf, 0.0)
+    prop_spot(0, "pallet_tarp", x0 + 14.2, yl + 0.9, zf, 90.0)                               # Palette mit Plane (Fab)
     fx_, fy_ = x0 + 11.5, -3.3                                                               # Gabelstapler
     bx(fx_ - 0.8, fx_ + 0.8, fy_ - 0.55, fy_ + 0.55, zf + 0.25, zf + 1.1, "MI_YellowMark")
     bx(fx_ - 0.75, fx_ + 0.2, fy_ - 0.5, fy_ + 0.5, zf + 1.1, zf + 1.2, "MI_KnobBlack")        # Sitzbereich
@@ -1773,9 +1777,9 @@ def build_berg_exit():
     b.box((xc - 6.5, ty0 + 3.0, zf + 1.2), (1.6, 0.08, 1.0), "MI_PanelDark")
     for xp in (xc - 7.1, xc - 5.9):
         b.box((xp, ty0 + 3.0, zf + 0.35), (0.06, 0.06, 0.7), "MI_GalvSteel")
-    b.box((xc + 6.0, ty0 + 5.0, zf + 0.45), (2.0, 0.45, 0.06), "MI_Wood")
-    for xp in (xc + 5.2, xc + 6.8):
-        b.box((xp, ty0 + 5.0, zf + 0.22), (0.08, 0.4, 0.44), "MI_GalvSteel")
+    prop_spot(1, "bench_outdoor", xc + 6.0, ty0 + 5.0, zf, 0.0)                        # Parkbank (Fab)
+    sx_, sy_ = xc + 9.0, ty0 + 11.0                                                     # verschneites Schild (Fab-Scan)
+    prop_spot(1, "sign_snow", sx_, sy_, ground_at(sx_, sy_) - 0.05, 200.0)
     obj = b.finish()
     attach_signs(obj, quads)
     return obj
@@ -2031,7 +2035,7 @@ def build_tal_outside():
     bx(hx - 2.2, hx + 2.2, hy + 0.75, hy + 0.8, zb - 0.15, zb + 2.5, "MI_TrainGlass")
     for xx in (hx - 2.15, hx + 2.15):
         bx(xx - 0.04, xx + 0.04, hy - 0.8, hy + 0.8, zb - 0.15, zb + 2.5, "MI_FrameBlack")
-    bx(hx - 1.5, hx + 1.5, hy + 0.3, hy + 0.7, zb + 0.4, zb + 0.45, "MI_Wood")
+    prop_spot(0, "bench_outdoor", hx, hy + 0.25, zb - 0.15, 180.0)                   # Bank im Wartehäuschen (Fab)
     b.cylinder((hx + 2.8, hy - 0.6, zb - 0.15), (hx + 2.8, hy - 0.6, zb + 2.6), 0.04, "MI_GalvSteel", segs=10)
     bx(hx + 2.6, hx + 3.0, hy - 0.62, hy - 0.58, zb + 2.2, zb + 2.6, "MI_YellowMark")    # Haltestellenschild
     # geparkte Autos (Fab City Sample Vehicles, setzt Unreal); Bus an der Skibus-Haltestelle

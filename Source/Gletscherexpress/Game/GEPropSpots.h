@@ -1,14 +1,21 @@
 // Erzeugt von Scripts/blender/build_world.py - nicht von Hand ändern.
-// Aufstellpunkte für Fab-Modelle: Rahmen (0 Haltepunkt Tal, 1 Haltepunkt Berg), Art (0 Auto, 1 Fichte,
-// 2 Motorschlitten, 3 Bus), Ort in Blender-Koordinaten [m] (Y -> Unreal -Y), Gierwinkel Blender [°], Param.
+// Aufstellpunkte für Fab-Modelle: Rahmen (0 Haltepunkt Tal, 1 Haltepunkt Berg, 2+i Bahnsteig i), Art (0 Auto,
+// 1 Fichte, 2 Motorschlitten, 3 Bus, 4 Parkbank, 5 Bahnsteigbank, 6 Schild, 7 Palette, 8 Schaltkasten), Ort in Blender-Koordinaten [m] (Y -> Unreal -Y), Gierwinkel Blender [°], Param.
 #pragma once
 
 namespace GEPropSpots
 {
 	struct FSpot { int Frame; int Kind; double X, Y, Z; double Yaw; double Param; };
 	inline constexpr FSpot Spots[] = {
+		{1, 8, 39.918, -3.200, 5.856, 90.0, 0.00},
+		{1, 8, 39.918, -2.000, 5.856, 90.0, 0.00},
+		{1, 8, 39.918, -0.800, 5.856, 90.0, 0.00},
+		{0, 8, 29.137, -4.730, 7.091, 0.0, 0.00},
+		{0, 8, 30.287, -4.730, 7.091, 0.0, 0.00},
+		{0, 7, 33.337, -4.100, 7.091, 90.0, 0.00},
 		{0, 1, -24.115, 13.400, -5.163, 335.2, 1.90},
 		{0, 1, -31.665, 13.400, -5.163, 55.8, 1.90},
+		{0, 4, -57.265, 34.250, -5.843, 180.0, 0.00},
 		{0, 0, -63.765, -25.700, -5.843, 2.3, 2.00},
 		{0, 0, -63.765, -23.100, -5.843, -2.2, 8.00},
 		{0, 0, -63.765, -17.900, -5.843, 181.7, 2.00},
@@ -68,5 +75,7 @@ namespace GEPropSpots
 		{0, 1, -49.958, 42.704, -5.393, 178.3, 13.68},
 		{1, 2, 27.771, 34.400, 5.666, 75.0, 0.00},
 		{1, 2, 29.571, 35.600, 5.584, 95.0, 1.00},
+		{1, 4, 21.071, 32.400, 5.856, 0.0, 0.00},
+		{1, 6, 24.071, 38.400, 5.726, 200.0, 0.00},
 	};
 }

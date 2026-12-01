@@ -485,10 +485,16 @@ private:
 	// Fab-Ausstattung (GEProps.cpp)
 	void BuildProps();
 	void BuildPropSpots();
+	void BuildTunnelCables();
+	UPROPERTY()
+	TArray<TObjectPtr<UInstancedStaticMeshComponent>> PropIsm;   // Kabelträger/Kabel im Tunnel (Fab)
+	double CableHeight = 2.5;      // Kabeltrasse Gleisseite: Höhe über Schiene [m]
 	UPROPERTY()
 	TArray<TObjectPtr<USceneComponent>> PropSkinned;   // Fichten an Aufstellpunkten (Parkplatz, Pflanzkübel)
 	float BusPaint = 0.87f;        // Zeile im Lack-Farbverlauf der City-Sample-Fahrzeuge
-	double SnowmobileYaw = -90.0;  // Modell blickt entlang seiner Y-Achse
+	double SnowmobileYaw = -90.0;  // Motorschlitten: Modell blickt entlang seiner Y-Achse
+	double BenchYaw = 0.0;         // Parkbank (Fab): Drehung, damit die Sitzfläche nach Blender +Y blickt
+	double FuseBoxYaw = 180.0;      // Schaltkasten (Metro Maintenance): Tür nach Blender +Y
 	UStaticMeshComponent* PlaceProp(const FString& Path, const FVector& World, double Yaw, double Scale, bool bCollision);
 	void PlaceDecal(const FString& Name, const FVector& World, const FRotator& Rot, const FVector& SizeCm);
 	UPROPERTY()

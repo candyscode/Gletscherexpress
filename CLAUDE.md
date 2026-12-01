@@ -132,8 +132,14 @@ Repo: GitHub `candyscode/Gletscherexpress` (öffentlich). Nicht im Git: Fab „C
    - Pfade/Größen: `Scripts/list_fab_assets.py` -> `Saved/fab_assets.txt`. Fab-Inhalte NICHT ins Git (öffentliches
      Repo, Fab-Lizenz). Rundgang 89–93. Fab-Download im Editor: Pakete EINZELN „Add to Project“ (69 gleichzeitig
      brachen ab). Ein Paket speicherte die `.uproject` als UTF-16 (Plugin ProceduralVegetationEditor) -> UTF-8.
-   - Noch ungenutzt: SimpleRocks, Megascans-Felsen/Schneehaufen, AutomotiveWinter (Eisklippen, Felsen,
-     Leitplanke), Metro Maintenance, Bänke, Schild, Mülleimer, Monitore, Snow Trees Pack (ein einziges 470-m-Mesh).
+   - Teil 2 (2026-12-01): Gelände/Schneewälle mit Megascans-Farbe+Normalen (CleanSnow, RockWall aus
+     AutomotiveWinterScene; `create_materials.py` `fab_tex`, Rauheit/AO bleiben Poly Haven, weil TRO/HRO andere Kanäle
+     haben). Tunnel: Kabelträger + Kabel (Metro Maintenance) an der Gleisseite in 2,5 m (`BuildTunnelCables`,
+     `CableHeight`, dem Röhrenquerschnitt nach geneigt). Schaltkästen (`FuseBoxYaw` 180°) Werkstatt Tal und
+     Maschinenraum Berg, Palette mit Plane, Bänke (Nelson auf Bahnsteigen, Parkbank Terrasse/Bushaltestelle),
+     verschneites Schild. Aufstellpunkte auch im Bahnsteig-Rahmen (Rahmen 2 + Bahnsteig-Index). Rundgang 94–97.
+   - Noch ungenutzt: SimpleRocks, Megascans-Felsen/Schneehaufen/Eisklippen, Leitplanke, Häuser, Strommasten,
+     Monitore (keine passende Stelle), Snow Trees Pack (ein einziges 470-m-Mesh).
 18. Offen (Ideen): Pistenmarkierungen, Skifahrer auf Pisten und Liften, Wetter auch am Parkplatz Tal prüfen,
    Stromausfall mit Notantrieb und Bergung, Evakuierung über die Wartungstreppe als Übung, Schichtbeginn-Ablauf.
 

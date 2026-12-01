@@ -3332,6 +3332,35 @@ bool AGERailwayActor::GetTourShot(int32 Index, FString& OutName, FTransform& Out
 		OutView = FTransform(FRotator(-6.0, -120.0, 0.0), T(Xe - 4.0, 18.0, Zb + 2.2));
 		return true;
 	}
+	case 97: OutName = TEXT("fab_terrasse_bank"); OutView = FTransform(FRotator(-12.0, 25.0, 0.0), ExitDoorCenter + FVector(0.0, -900.0, 170.0)); return true;
+	case 94: case 95: case 96:
+	{
+		// Fab-Ausstattung Teil 2: Kabeltrasse im Tunnel (94), Schaltkästen Maschinenraum Berg (95), Werkstatt Tal (96)
+		const FVector F = TrackForward();
+		if (Index == 94)
+		{
+			OutName = TEXT("fab_kabeltrasse");
+			OutView = FTransform(FRotator(-2.0, F.Rotation().Yaw + 14.0, 0.0), TrackPoint(1003.0, 0.2, 2.2));
+			return true;
+		}
+		const double Lt = Sim->GetParams().TrackLength;
+		const double SinA = Sim->GetParams().HeightDiff / Lt;
+		const double CosA = FMath::Sqrt(1.0 - SinA * SinA);
+		if (Index == 95)
+		{
+			const FVector O = TrackPoint(Lt, 0.0, 0.0);
+			const double Zf = ExitU * SinA + StepAboveRail;
+			OutName = TEXT("fab_maschinenraum_berg");
+			OutView = FTransform(FRotator(-8.0, 30.0, 0.0), O + FVector(42.0 * CosA - 6.0, -1.5, Zf + 1.7) * CmPerM);
+			return true;
+		}
+		const FVector O = TrackPoint(0.0, 0.0, 0.0);
+		const double X0 = TalHallEnd * F.X;
+		const double Zf = TalHallEnd * F.Z + StepAboveRail;
+		OutName = TEXT("fab_werkstatt_tal");
+		OutView = FTransform(FRotator(-10.0, 46.0, 0.0), O + FVector(X0 + 7.5, 1.5, Zf + 1.7) * CmPerM);
+		return true;
+	}
 	case 89: case 90: case 91:
 	{
 		// Fab-Ausstattung (GEProps.cpp): Fahrkartenautomaten, Getränkeautomat, Maschinenhalle

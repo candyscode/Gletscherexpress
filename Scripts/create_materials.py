@@ -73,7 +73,18 @@ def import_textures():
 
 
 def tex(name):
-    return unreal.load_asset(TEX_DST + "/" + name)
+    # volle Pfade (/Game/...) für Texturen aus Fab-Paketen, sonst eigene Texturen unter /Game/Art/Textures
+    return unreal.load_asset(name if name.startswith("/Game/") else TEX_DST + "/" + name)
+
+
+# Megascans-Flächen aus dem Fab-Paket „Automotive Winter Scene“ (nicht im Git): nur Farbe und Normalen; Rauheit/AO
+# bleiben von Poly Haven (die Megascans-Masken haben andere Kanäle: TRO/HRO statt AO-Rauheit-Metall)
+FAB_SURF = "/Game/AutomotiveWinterScene/Megascans/Surfaces/"
+
+
+def fab_tex(rel, fallback):
+    path = FAB_SURF + rel
+    return path if EAL.does_asset_exist(path) else fallback
 
 
 # ---------------------------------------------------------------------------
@@ -921,12 +932,24 @@ def main():
     instance("MI_Terrain", unreal.load_asset(MAT_DST + "/M_Terrain5"),
              scalars={"SnowSlope": 0.50, "SnowNoise": 0.16, "SnowSharp": 7.0, "IceSlope": 0.86, "CrevSharp": 4.0,
                       "RockBias": 1.05, "RockNoise": 0.3, "RockGain": 2.6, "GroomDark": 0.97, "GroomLight": 1.015},
-             vectors={"GlacierTint": (0.96, 0.98, 1.02, 1), "RockTint": (0.42, 0.41, 0.40, 1)})
+             vectors={"GlacierTint": (0.96, 0.98, 1.02, 1), "RockTint": (0.42, 0.41, 0.40, 1)},
+             textures={"SnowColor": fab_tex("CleanSnow/T_CleanSnow_BC", "T_snow_02_diff"),
+                       "SnowNormal": fab_tex("CleanSnow/T_CleanSnow_N", "T_snow_02_nor"),
+                       "RockColor": fab_tex("RockWall/T_Rock_BC", "T_rock_wall_08_diff"),
+                       "RockNormal": fab_tex("RockWall/T_Rock_N", "T_rock_wall_08_nor")})
     surface("MI_TreadPlate", "metal_plate", 1.6, tint=(0.85, 0.86, 0.88, 1))                  # Riffelblech Fahrstand
     surface("MI_SeatLeather", "fabric_leather_02", 3.0, tint=(0.16, 0.17, 0.19, 1), metal=0.0)     # Fahrersitz
     solid("MI_RedPaint", (0.55, 0.035, 0.02), roughness=0.35)
     surface("MI_Asphalt", "asphalt_snow", 0.25)                                                    # Parkplatz Tal
-    solid("MI_SnowPile", (0.82, 0.85, 0.90), roughness=0.7, speckle=0.25)
+    if EAL.does_asset_exist(FAB_SURF + "CleanSnow/T_CleanSnow_BC"):        # Schneewälle am Parkplatz Tal
+        instance("MI_SnowPile", unreal.load_asset(MAT_DST + "/M_SurfaceHQ3"),
+                 scalars={"Tiling": 0.4, "RoughnessScale": 1.0, "MetallicScale": 0.0, "NormalStrength": 1.0,
+                          "WetAmount": 0.0, "PuddleAmount": 0.0, "WetDarken": 0.74, "WetSharpness": 2.2, "WetRoughness": 0.38},
+                 vectors={"Tint": (0.95, 0.97, 1.0, 1)},
+                 textures={"BaseColorTex": FAB_SURF + "CleanSnow/T_CleanSnow_BC", "NormalTex": FAB_SURF + "CleanSnow/T_CleanSnow_N",
+                           "ARMTex": "T_snow_02_arm"})
+    else:
+        solid("MI_SnowPile", (0.82, 0.85, 0.90), roughness=0.7, speckle=0.25)
     for hl in ("MI_HeadlampUp", "MI_HeadlampDown"):          # Zugspitzen-Leuchten, Farbe/Stärke setzt das Spiel
         solid(hl, (0.9, 0.9, 0.9), roughness=0.15, emissive=(1.0, 0.97, 0.92), strength=60.0)
     solid("MI_LedPanel", (1, 1, 1), emissive=(1.0, 0.97, 0.93), strength=5.0)   # Diffusor Bahnsteigleuchten
