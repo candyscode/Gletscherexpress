@@ -480,6 +480,13 @@ private:
 	bool bSkiVisible = true;
 	void BuildSkiArea();
 	void BuildForest();
+	// Fab-Ausstattung (GEProps.cpp)
+	void BuildProps();
+	UStaticMeshComponent* PlaceProp(const FString& Path, const FVector& World, double Yaw, double Scale, bool bCollision);
+	void PlaceDecal(const FString& Name, const FVector& World, const FRotator& Rot, const FVector& SizeCm);
+	UPROPERTY()
+	TArray<TObjectPtr<class UDecalComponent>> PropDecals;
+	double PropYawWall = 180.0;  // Drehung der Automaten zur rechten Hallenwand (Vorderseite der NY-Subway-Modelle)
 	UPROPERTY()
 	TArray<TObjectPtr<UStaticMeshComponent>> ClockHands;   // je Bahnhofsuhr Stunde, Minute, Sekunde (GEClocks.cpp)
 	TArray<FVector> ClockCenter;

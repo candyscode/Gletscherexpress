@@ -402,6 +402,7 @@ void AGERailwayActor::BuildStatic()
 	BuildTrackAndTunnel();
 	BuildStations();
 	BuildStationClocks();   // nach dem Platzieren der Bahnsteige
+	BuildProps();
 	BuildTrains();
 	BuildCabs();
 	BuildAtmosphere();
@@ -3318,6 +3319,27 @@ bool AGERailwayActor::GetTourShot(int32 Index, FString& OutName, FTransform& Out
 	case 81: OutName = TEXT("uebung_normalbetrieb"); OutAction = 7; return true;
 	case 82: OutName = TEXT("lernmodus_quitt"); OutAction = 8; return true;   // Fahrstand, Maus über QUITT, Bild mit Oberfläche
 	case 86: OutName = TEXT("fahrt_begegnung"); OutAction = 9; return true;   // Fahrstand Zug 1, Fahrt bis zur Ausweiche
+	case 89: case 90: case 91:
+	{
+		// Fab-Ausstattung (GEProps.cpp): Fahrkartenautomaten, Getränkeautomat, Maschinenhalle
+		const FVector F = TrackForward();
+		const FVector O = TrackPoint(0.0, 0.0, 0.0);
+		auto T = [&](double X, double Yb, double Z) { return O + FVector(X, -Yb, Z) * CmPerM; };
+		const double X0 = TalHallU0 * F.X;
+		const double Zb = TalHallU0 * F.Z + StepAboveRail;
+		const double Xe = X0 - TalEntrD;
+		const double Xg = X0 - TalGateX;
+		if (Index == 89) { OutName = TEXT("fab_fahrkartenautomaten"); OutView = FTransform(FRotator(-5.0, -75.0, 0.0), T(Xe + 11.0, 8.5, Zb + 1.7)); }
+		else if (Index == 90) { OutName = TEXT("fab_warteraum_automat"); OutView = FTransform(FRotator(-5.0, -70.0, 0.0), T(Xg + 4.5, 8.5, Zb + 1.7)); }
+		else
+		{
+			const double Xm = TalHallEnd * F.X;
+			const double Zf = TalHallEnd * F.Z + StepAboveRail;
+			OutName = TEXT("fab_maschinenhalle");
+			OutView = FTransform(FRotator(-12.0, 125.0, 0.0), T(Xm + 7.5, 6.8, Zf + 1.8));
+		}
+		return true;
+	}
 	case 87: OutName = TEXT("stollen_mund_innen"); OutView = FTransform(FRotator(-8.0, -90.0, 0.0), ExitDoorCenter + FVector(0.0, 2650.0, 120.0)); return true;
 	case 88: OutName = TEXT("stollen_zur_kaverne"); OutView = FTransform(FRotator(-6.0, 90.0, 0.0), ExitDoorCenter + FVector(0.0, 1500.0, 120.0)); return true;
 	case 83: case 84: case 85:

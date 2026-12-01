@@ -116,7 +116,13 @@ Repo: GitHub `candyscode/Gletscherexpress` (öffentlich). Nicht im Git: Fab „C
    Messlauf danach: Hoch 1080p 60–158 FPS, Hoch 4K 35–99. NÄCHSTER SCHRITT: echte Modelle statt Code-Modelle
    (Nutzer lädt aus Fab: Megascans Felsen/Fichten/Schnee, City Sample Vehicles, Pistenraupe) – Pistenraupe, Autos,
    Bäume per Code sehen zwangsläufig nach Klötzchen aus.
-17. Offen (Ideen): Pistenmarkierungen, Skifahrer auf Pisten und Liften, Wetter auch am Parkplatz Tal prüfen,
+17. **Fab-Ausstattung (2026-12-01).** `Game/GEProps.cpp` (`BuildProps`, `-GENoProps`): NY-Subway-Fahrkartenautomaten
+   (Kassenhalle, Gierwinkel `PropYawWall` 180°) und Getränkeautomat (Warteraum), Warehouse-Regal mit Paletten (Regal hat
+   keine Fachböden!), Fässer, Sackkarre, Leiter in der Maschinenhalle, Megascans-Abziehbilder (Matsch, Gummimatte, Risse,
+   98 Sickerspuren an den Tunnelwänden). Pfade/Größen: `Scripts/list_fab_assets.py`. Fab-Inhalte NICHT ins Git
+   (öffentliches Repo, Fab-Lizenz). Rundgang 89–91. Autos, Bäume, Motorschlitten: Nutzer hat sie in der Fab-Bibliothek,
+   aber noch nicht per „Add to Project“ ins Projekt geholt.
+18. Offen (Ideen): Pistenmarkierungen, Skifahrer auf Pisten und Liften, Wetter auch am Parkplatz Tal prüfen,
    Stromausfall mit Notantrieb und Bergung, Evakuierung über die Wartungstreppe als Übung, Schichtbeginn-Ablauf.
 
 ## Aufbau
