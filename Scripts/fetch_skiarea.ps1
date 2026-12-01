@@ -7,14 +7,20 @@ New-Item -ItemType Directory -Force $dir | Out-Null
 $out = Join-Path $dir "skiarea.json"
 $query = '[out:json][timeout:60];(way["aerialway"](46.88,10.82,46.96,10.94);way["piste:type"="downhill"](46.88,10.82,46.96,10.94);relation["piste:type"="downhill"](46.88,10.82,46.96,10.94););out body;>;out skel qt;'
 $servers = "https://overpass-api.de/api/interpreter", "https://maps.mail.ru/osm/tools/overpass/api/interpreter", "https://overpass.kumi.systems/api/interpreter"
-foreach ($s in $servers) {
-    try {
-        Invoke-WebRequest -Uri $s -Method Post -Body @{ data = $query } -UserAgent "GletscherexpressSim/1.0" -OutFile $out -TimeoutSec 120 -UseBasicParsing
-        $head = Get-Content $out -TotalCount 1
-        if ($head -match '^\s*\{') { Write-Host "OSM-Daten geladen von $s"; exit 0 }
-        Write-Host "Keine JSON-Antwort von $s"
-    } catch {
-        Write-Host "Fehler bei ${s}: $($_.Exception.Message)"
+function Get-Osm([string]$q, [string]$file) {
+    foreach ($s in $servers) {
+        try {
+            Invoke-WebRequest -Uri $s -Method Post -Body @{ data = $q } -UserAgent "GletscherexpressSim/1.0" -OutFile $file -TimeoutSec 150 -UseBasicParsing
+            $head = Get-Content $file -TotalCount 1
+            if ($head -match '^\s*\{') { Write-Host "OSM-Daten geladen von $s -> $file"; return }
+            Write-Host "Keine JSON-Antwort von $s"
+        } catch {
+            Write-Host "Fehler bei ${s}: $($_.Exception.Message)"
+        }
     }
+    throw "Overpass nicht erreichbar"
 }
-throw "Overpass nicht erreichbar"
+Get-Osm $query $out
+# Gletscherflaechen (natural=glacier, Multipolygone mit Felsinseln) fuer build_terrain.py
+$qg = '[out:json][timeout:120];(way["natural"="glacier"](46.86,10.80,46.98,10.96);relation["natural"="glacier"](46.86,10.80,46.98,10.96););out body;>;out skel qt;'
+Get-Osm $qg (Join-Path $dir "glacier.json")

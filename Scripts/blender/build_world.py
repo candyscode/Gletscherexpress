@@ -1732,13 +1732,34 @@ def build_berg_exit():
     # Pistenraupe (geparkt neben der Terrasse, auf dem Gelände)
     gx_, gy_ = xc + 13.5, ty0 + 7.0
     gz = ground_at(gx_, gy_)
+    # Pistenraupe (vorne = +y): Gummi-/Stahlketten mit runden Enden und Laufrollen, Aufbau mit schräger Haube,
+    # verglaste Kabine, Rundumleuchte, Räumschild mit Hubarmen, Fräse mit Finisher
     for s_ in (-1, 1):
-        b.box((gx_ + s_ * 1.6, gy_, gz + 0.45), (1.1, 4.6, 0.9), "MI_KnobBlack")                 # Ketten
-    b.box((gx_, gy_, gz + 1.25), (2.6, 3.8, 0.9), "MI_RedPaint")                                   # Aufbau
-    b.box((gx_, gy_ + 0.6, gz + 2.15), (2.2, 1.8, 0.95), "MI_TrainGlass")                         # Kabine
-    b.box((gx_, gy_ + 0.6, gz + 2.66), (2.3, 1.9, 0.08), "MI_RedPaint")
-    b.box((gx_, gy_ + 3.0, gz + 0.65), (4.6, 0.25, 1.1), "MI_TrainGrey")                          # Räumschild
-    b.box((gx_, gy_ - 2.9, gz + 0.45), (4.0, 0.9, 0.5), "MI_TrainGrey")                           # Fräse
+        cxk = gx_ + s_ * 1.55
+        for yy in (gy_ - 1.75, gy_ + 1.75):
+            b.cylinder((cxk - 0.5, yy, gz + 0.45), (cxk + 0.5, yy, gz + 0.45), 0.45, "MI_KnobBlack", segs=16)
+        b.box((cxk, gy_, gz + 0.45), (1.0, 3.5, 0.9), "MI_KnobBlack")
+        for k in range(5):
+            yy = gy_ - 1.4 + k * 0.7
+            b.cylinder((cxk - 0.52, yy, gz + 0.38), (cxk + 0.52, yy, gz + 0.38), 0.24, "MI_GalvSteel", segs=12)
+    corners = [[[Vector((x, y, z)) for z in (gz + 0.85, gz + (1.65 if y > gy_ else 1.85))] for y in (gy_ - 1.9, gy_ + 1.9)]
+               for x in (gx_ - 1.1, gx_ + 1.1)]
+    b.hexa(corners, "MI_RedPaint")                                                                 # Aufbau, Haube fällt nach vorn
+    cab = [[[Vector((x, y, z)) for z in (gz + 1.8, gz + 2.75)] for y in (gy_ - 0.2, gy_ + (1.25 if True else 0))] for x in (gx_ - 1.0, gx_ + 1.0)]
+    for i in range(2):
+        cab[i][1][1] = Vector((cab[i][1][1].x, gy_ + 0.95, gz + 2.75))                            # schräge Frontscheibe
+    b.hexa(cab, "MI_TrainGlass")
+    b.box((gx_, gy_ + 0.37, gz + 2.8), (2.1, 1.25, 0.1), "MI_RedPaint")                          # Kabinendach
+    b.box((gx_, gy_ + 0.37, gz + 2.9), (1.6, 0.2, 0.1), "MI_KnobBlack")                          # Lichtleiste
+    b.cylinder((gx_ + 0.6, gy_ + 0.37, gz + 2.95), (gx_ + 0.6, gy_ + 0.37, gz + 3.1), 0.07, "MI_YellowMark", segs=12)  # Rundumleuchte
+    for s_ in (-1, 1):                                                                             # Hubarme + Räumschild
+        b.cylinder((gx_ + s_ * 0.6, gy_ + 1.8, gz + 1.0), (gx_ + s_ * 0.6, gy_ + 2.9, gz + 0.8), 0.07, "MI_KnobBlack", segs=10)
+    blade = [[[Vector((x, y, z)) for z in (gz + 0.15, gz + 1.35)] for y in (gy_ + 2.95, gy_ + 3.15)] for x in (gx_ - 2.4, gx_ + 2.4)]
+    for i in range(2):
+        blade[i][0][1] = Vector((blade[i][0][1].x, gy_ + 2.75, gz + 1.35))                         # Schild oben zurückgelegt
+    b.hexa(blade, "MI_TrainGrey")
+    b.box((gx_, gy_ - 2.55, gz + 0.55), (3.8, 0.8, 0.55), "MI_TrainGrey")                        # Fräse
+    b.box((gx_, gy_ - 3.15, gz + 0.22), (4.2, 0.5, 0.06), "MI_KnobBlack")                        # Finisher (Gummimatte)
     # Pistentafel neben der Tür (Skigebiet, Lifte)
     b.box((xc + 3.2, ty0 + 0.9, zf + 1.55), (2.4, 0.08, 1.5), "MI_LegendWhite")
     b.box((xc + 3.2, ty0 + 0.86, zf + 2.38), (2.4, 0.08, 0.16), "MI_RedPaint")

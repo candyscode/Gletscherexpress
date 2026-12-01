@@ -479,6 +479,7 @@ private:
 	double SkiTime = 0.0;
 	bool bSkiVisible = true;
 	void BuildSkiArea();
+	void BuildForest();
 	UPROPERTY()
 	TArray<TObjectPtr<UStaticMeshComponent>> ClockHands;   // je Bahnhofsuhr Stunde, Minute, Sekunde (GEClocks.cpp)
 	TArray<FVector> ClockCenter;

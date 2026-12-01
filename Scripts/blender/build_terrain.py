@@ -99,12 +99,25 @@ def rect_dist_xy(gx_, gy_, x0, x1, y0, y1):
     return np.hypot(ddx, ddy)
 
 
-def heights(dem, gx_, gy_, href, coarse, fine_exit=False):
+def blur2d(z, n):
+    """n-mal [1 2 1]/4 in beiden Richtungen (Gauß, Sigma ~ sqrt(n/2) Rasterpunkte), Rand fortgesetzt."""
+    for _ in range(n):
+        zp = np.pad(z, 1, mode="edge")
+        z = (zp[1:-1, :-2] + 2 * zp[1:-1, 1:-1] + zp[1:-1, 2:]) / 4.0
+        zp = np.pad(z, 1, mode="edge")
+        z = (zp[:-2, 1:-1] + 2 * zp[1:-1, 1:-1] + zp[2:, 1:-1]) / 4.0
+    return z
+
+
+def heights(dem, gx_, gy_, href, coarse, fine_exit=False, blur=0):
     f, left = frame()
     gs = gx_ + tal_shift(gx_, gy_)
     e = BERG[0] + gs * f[0] + gy_ * left[0]
     n = BERG[1] + gs * f[1] + gy_ * left[1]
     z = sample(dem, e, n) - href
+    if blur and np.ndim(z) == 2:
+        # feine Raster: die Knicke der bilinearen Interpolation des 5-m-Modells glätten (sonst Terrassen im Streiflicht)
+        z = blur2d(z, blur)
     # Terrasse vor dem Ausgang eben, weicher Übergang ins Gelände (50 m)
     x0, x1, y0, y1 = TERRACE
     dx = np.maximum(np.maximum(x0 - gx_, gx_ - x1), 0.0)
@@ -170,7 +183,7 @@ def exit_patch_mesh(dem, href):
     xs = EXIT_PATCH_C[0] + np.arange(-n, n + 1) * EXIT_PATCH_STEP
     ys = EXIT_PATCH_C[1] + np.arange(-n, n + 1) * EXIT_PATCH_STEP
     gx_, gy_ = np.meshgrid(xs, ys)
-    z = heights(dem, gx_, gy_, href, False, fine_exit=True)
+    z = heights(dem, gx_, gy_, href, False, fine_exit=True, blur=30)
     nv = len(xs)
     verts = np.stack([gx_.ravel(), gy_.ravel(), z.ravel()], axis=1)
     ii, jj = np.meshgrid(np.arange(nv - 1), np.arange(nv - 1))
@@ -180,13 +193,13 @@ def exit_patch_mesh(dem, href):
     cys = (gy_.ravel()[faces[:, 0]] + gy_.ravel()[faces[:, 2]]) * 0.5
     door = (np.abs(cxs - XC) < EXIT_DOOR_HALF) & (cys > EXIT_Y1 - 0.6) & (cys < EXIT_Y1 + 0.4)
     faces = faces[~door]
-    return finish_terrain("SM_TerrainExit", verts, faces, z)
+    return finish_terrain("SM_TerrainExit", verts, faces, z, rock_mask(z, EXIT_PATCH_STEP, ridges=False).ravel())
 
 
 def grid_mesh(name, half, step, dem, href, coarse, sink_half=None, cx=0.0, sink_tal=False, cut_exit=False):
     xs = np.arange(-half, half + 1e-6, step)
     gx_, gy_ = np.meshgrid(xs + cx, xs)
-    z = heights(dem, gx_, gy_, href, coarse)
+    z = heights(dem, gx_, gy_, href, coarse, blur=3 if step < 5.0 else 0)
     if sink_half is not None:
         inner = (np.abs(gx_) < sink_half - step) & (np.abs(gy_) < sink_half - step)
         z = np.where(inner, z - 2.0, z)
@@ -199,6 +212,7 @@ def grid_mesh(name, half, step, dem, href, coarse, sink_half=None, cx=0.0, sink_
         # unter dem feinen Ausgangsstück: Nahbereich 2 m tiefer (Randstreifen am Lochrand)
         z = np.where(in_exit_patch(gx_, gy_, step), z - 2.0, z)
     nv = len(xs)
+    rock = rock_mask(z, step)
     verts = np.stack([gx_.ravel(), gy_.ravel(), z.ravel()], axis=1)
     ii, jj = np.meshgrid(np.arange(nv - 1), np.arange(nv - 1))
     a = (jj * nv + ii).ravel()
@@ -219,7 +233,7 @@ def grid_mesh(name, half, step, dem, href, coarse, sink_half=None, cx=0.0, sink_
         # Terrasse ganz ausschneiden (dort liegt das feine Stück; nicht tiefer legen, sonst ragt er in die Kaverne)
         hole |= (np.abs(cxs - XC) < 25.0) & (cys > -5.0) & (cys < 60.0)
     faces = faces[~hole]
-    return finish_terrain(name, verts, faces, z)
+    return finish_terrain(name, verts, faces, z, rock.ravel())
 
 
 _PISTES = None
@@ -292,7 +306,119 @@ def piste_mask(x, y):
     return m & ~tal
 
 
-def finish_terrain(name, verts, faces, z):
+def rock_mask(z, step, ridges=True):
+    """Felsanteil 0..1 aus dem Raster: Hangneigung über ~30° (dort hält kein Schnee) und Grate (konvexe Krümmung,
+    dort bläst der Wind den Schnee weg). Rand mit Nachbarwerten aufgefüllt."""
+    zp = np.pad(z, 1, mode="edge")
+    dzdx = (zp[1:-1, 2:] - zp[1:-1, :-2]) / (2 * step)
+    dzdy = (zp[2:, 1:-1] - zp[:-2, 1:-1]) / (2 * step)
+    slope = np.degrees(np.arctan(np.hypot(dzdx, dzdy)))
+    lap = (zp[1:-1, 2:] + zp[1:-1, :-2] + zp[2:, 1:-1] + zp[:-2, 1:-1] - 4 * zp[1:-1, 1:-1]) / (step * step)
+    ridge_k = 0.012 * (5.0 / step) ** 0.5                       # gröberes Raster glättet Grate
+    r = np.clip((slope - 35.0) / 9.0, 0.0, 1.0)
+    r = blur2d(r, 2)                                            # weiche Felsränder statt Dreiecksflecken
+    if ridges and step >= 5.0:                                  # feines Raster: Interpolationsknicke wären "Grate"
+        r = np.maximum(r, blur2d(np.clip((-lap - ridge_k) / (2 * ridge_k), 0.0, 1.0) * np.clip((slope - 12.0) / 10.0, 0.0, 1.0), 2))
+    return r
+
+
+_GLACIERS = None
+
+
+def load_glaciers():
+    """Gletscherflächen aus OpenStreetMap (natural=glacier, Wege und Multipolygone; innere Ringe = Felsinseln).
+    Datei SourceArt/Terrain/osm/glacier.json (Scripts/fetch_skiarea.ps1). Rückgabe [(äußere Ringe, innere Ringe)]."""
+    global _GLACIERS
+    if _GLACIERS is not None:
+        return _GLACIERS
+    _GLACIERS = []
+    path = os.path.join(ROOT, "SourceArt", "Terrain", "osm", "glacier.json")
+    if not os.path.exists(path):
+        print("Keine Gletscherdaten (%s)" % path)
+        return _GLACIERS
+    import json
+    with open(path, encoding="utf-8") as fh:
+        data = json.load(fh)
+    nodes = {e["id"]: e for e in data["elements"] if e["type"] == "node"}
+    ways = {e["id"]: e for e in data["elements"] if e["type"] == "way"}
+    f, left = frame()
+
+    def loc(ids):
+        out = []
+        for n in ids:
+            if n in nodes:
+                en = wgs84_to_m28(nodes[n]["lat"], nodes[n]["lon"])
+                d = np.array([en[0] - BERG[0], en[1] - BERG[1]])
+                out.append((float(d @ f), float(d @ left)))
+        return np.array(out)
+
+    def rings(way_ids):
+        """Wege zu geschlossenen Ringen verbinden (Endpunkte gleich)."""
+        segs = [list(ways[w]["nodes"]) for w in way_ids if w in ways]
+        out = []
+        while segs:
+            ring = segs.pop(0)
+            changed = True
+            while ring[0] != ring[-1] and changed:
+                changed = False
+                for i, sg in enumerate(segs):
+                    if sg[0] == ring[-1]:
+                        ring += sg[1:]
+                    elif sg[-1] == ring[-1]:
+                        ring += sg[::-1][1:]
+                    elif sg[-1] == ring[0]:
+                        ring = sg[:-1] + ring
+                    elif sg[0] == ring[0]:
+                        ring = sg[::-1][:-1] + ring
+                    else:
+                        continue
+                    segs.pop(i)
+                    changed = True
+                    break
+            if len(ring) > 3:
+                out.append(loc(ring))
+        return out
+    for e in data["elements"]:
+        t = e.get("tags", {})
+        if t.get("natural") != "glacier":
+            continue
+        if e["type"] == "way":
+            _GLACIERS.append((rings([e["id"]]), []))
+        elif e["type"] == "relation":
+            outer = [m["ref"] for m in e["members"] if m["type"] == "way" and m.get("role") in ("outer", "")]
+            inner = [m["ref"] for m in e["members"] if m["type"] == "way" and m.get("role") == "inner"]
+            _GLACIERS.append((rings(outer), rings(inner)))
+    print("Gletscher: %d Flächen" % len(_GLACIERS))
+    return _GLACIERS
+
+
+def in_poly(xs, ys, pts):
+    inside = np.zeros(xs.shape, dtype=bool)
+    for (ax, ay), (bx, by) in zip(pts, np.roll(pts, -1, axis=0)):
+        cond = (ay > ys) != (by > ys)
+        xc = ax + (ys - ay) * (bx - ax) / np.where(by != ay, by - ay, 1e-9)
+        inside ^= cond & (xs < xc)
+    return inside
+
+
+def glacier_mask(x, y):
+    m = np.zeros(x.shape, dtype=bool)
+    for outer, inner in load_glaciers():
+        for ring in outer:
+            x0, y0 = ring.min(axis=0)
+            x1, y1 = ring.max(axis=0)
+            sel = (x > x0) & (x < x1) & (y > y0) & (y < y1)
+            if not sel.any():
+                continue
+            ins = in_poly(x[sel], y[sel], ring)
+            for hole in inner:
+                ins &= ~in_poly(x[sel], y[sel], hole)
+            m[sel] |= ins
+    tal = (np.abs(x - TAL_PATCH_C) < TAL_PATCH_HALF + 200.0) & (np.abs(y) < TAL_PATCH_HALF + 200.0)
+    return m & ~tal
+
+
+def finish_terrain(name, verts, faces, z, rock=None):
     mesh = bpy.data.meshes.new(name)
     mesh.vertices.add(len(verts))
     mesh.vertices.foreach_set("co", verts.astype(np.float32).ravel())
@@ -315,9 +441,14 @@ def finish_terrain(name, verts, faces, z):
     col = mesh.color_attributes.new(name="Col", type="BYTE_COLOR", domain="POINT")
     rgba = np.zeros((len(verts), 4), dtype=np.float32)
     rgba[:, 0] = pm
+    gm = glacier_mask(verts[:, 0], verts[:, 1]).astype(np.float32)
+    rgba[:, 1] = gm
+    if rock is not None:
+        rgba[:, 2] = np.clip(rock, 0.0, 1.0) * (1.0 - pm)            # präparierte Piste bleibt Schnee
     rgba[:, 3] = 1.0
     col.data.foreach_set("color", rgba.ravel())
-    print("Gelände %s: %d Pistenpunkte" % (name, int(pm.sum())))
+    print("Gelände %s: %d Pistenpunkte, %d Gletscherpunkte, Fels %.1f %%" % (
+        name, int(pm.sum()), int(gm.sum()), 100.0 * float(rgba[:, 2].mean())))
     mat = bpy.data.materials.get("MI_Terrain") or bpy.data.materials.new("MI_Terrain")
     mesh.materials.append(mat)
     obj = bpy.data.objects.new(name, mesh)

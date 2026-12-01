@@ -246,20 +246,36 @@ def piste_poles(b, data, nodes, local, dem, href):
 
 
 def gondola_mesh():
+    """8er-Kabine (Ursprung Klemme): Gehänge, gewölbtes Dach mit Lüftungshutze, Fensterband ringsum, bauchiger
+    Kabinenkörper (unten eingezogen), Türfugen beidseitig, Bodenwanne."""
     b = gx.Builder("SM_SkiGondola")
     b.box((0, 0, 0), (0.6, 0.3, 0.35), "MI_GalvSteel")                         # Klemme
-    b.cylinder((0, 0, -0.1), (0.25, 0, -1.1), 0.06, "MI_GalvSteel", segs=8)
-    b.cylinder((0.25, 0, -1.1), (0.25, 0, -2.9), 0.06, "MI_GalvSteel", segs=8)
-    b.box((0, 0, -2.95), (1.6, 0.2, 0.12), "MI_GalvSteel")                     # Gehänge-Joch
-    b.box((0, 0, -3.15), (2.15, 1.95, 0.25), "MI_TrainGrey")                   # Dach
-    b.box((0, 0, -3.8), (2.05, 1.85, 1.05), "MI_TrainGlass")                   # Fensterband
-    for sx in (-1, 1):
-        for sy in (-1, 1):
-            b.box((sx * 0.98, sy * 0.88, -3.8), (0.1, 0.1, 1.05), "MI_RedPaint")
-    b.box((0, 0, -4.75), (2.1, 1.9, 0.9), "MI_RedPaint")                       # Brüstung
-    b.box((0, 0, -5.25), (1.9, 1.7, 0.12), "MI_PanelDark")                     # Boden
-    for sy in (-1, 1):
-        b.box((0, sy * 0.955, -4.3), (0.85, 0.02, 1.9), "MI_TrainGrey")       # Türen (beide Seiten)
+    b.cylinder((0, 0, -0.1), (0.3, 0, -1.0), 0.06, "MI_GalvSteel", segs=8)
+    b.cylinder((0.3, 0, -1.0), (0.3, 0, -2.85), 0.06, "MI_GalvSteel", segs=8)
+    b.box((0.3, 0, -2.9), (1.4, 0.18, 0.1), "MI_GalvSteel")                    # Gehänge-Joch
+
+    def ring(z, hx, hy, ch):
+        """Rechteck mit abgeschrägten Ecken (8 Punkte) in Höhe z."""
+        return [Vector(p) for p in ((hx, hy - ch, z), (hx - ch, hy, z), (-hx + ch, hy, z), (-hx, hy - ch, z),
+                                    (-hx, -hy + ch, z), (-hx + ch, -hy, z), (hx - ch, -hy, z), (hx, -hy + ch, z))]
+    # Querschnittsstufen von unten nach oben: (z, halbe Länge, halbe Breite, Fase, Material des Bands darüber)
+    stations = [(-5.3, 0.82, 0.74, 0.25, "MI_RedPaint"), (-4.95, 1.02, 0.94, 0.28, "MI_RedPaint"),
+                (-4.25, 1.06, 0.98, 0.3, "MI_TrainGlass"), (-3.3, 1.02, 0.94, 0.3, "MI_RedPaint"),
+                (-3.12, 0.92, 0.84, 0.28, "MI_TrainGrey"), (-2.98, 0.6, 0.5, 0.18, None)]
+    rings = [ring(z, hx, hy, ch) for z, hx, hy, ch, _ in stations]
+    for k in range(len(rings) - 1):
+        mat = stations[k][4]
+        for i in range(8):
+            j = (i + 1) % 8
+            b.face([rings[k][i], rings[k][j], rings[k + 1][j], rings[k + 1][i]], mat)
+    b.face(list(reversed(rings[0])), "MI_PanelDark")                              # Boden
+    b.face(rings[-1], "MI_TrainGrey")                                             # Dach
+    b.box((0.0, 0, -2.93), (0.5, 0.36, 0.1), "MI_TrainGrey")                      # Lüftungshutze
+    for sy in (-1, 1):                                                            # Türfugen + Griffleiste
+        for dx in (-0.42, 0.0, 0.42):
+            b.box((dx, sy * 0.985, -4.1), (0.012, 0.012, 1.6), "MI_KnobBlack")
+        b.box((0.0, sy * 0.99, -4.35), (0.3, 0.01, 0.03), "MI_Stainless")
+    b.box((0.0, 0, -4.27), (2.14, 2.0, 0.04), "MI_KnobBlack")                    # Fensterrahmen unten
     return b.finish()
 
 

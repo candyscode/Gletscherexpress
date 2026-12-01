@@ -39,6 +39,8 @@ def import_fbx(path):
     data.remove_degenerates = True
     data.convert_scene = True
     data.force_front_x_axis = False
+    # Vertex-Farben übernehmen (Gelände: Piste/Gletscher/Fels als Masken); Vorgabe wäre "Ignorieren"
+    data.vertex_color_import_option = unreal.VertexColorImportOption.REPLACE
     task.options = ui
     AT.import_asset_tasks([task])
 

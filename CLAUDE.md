@@ -106,7 +106,17 @@ Repo: GitHub `candyscode/Gletscherexpress` (öffentlich). Nicht im Git: Fab „C
    Liftwegweiser, Pistenraupe (`ground_at` nutzt build_terrain.py). Maschinenhalle: Werkbank, Rollenregal,
    Gabelstapler, Palette, Bodenmarkierungen. Neue Poly-Haven-Texturen (2K): granite_tile, brown_planks_05,
    anti_skid_tiles, floor_tiles_06.
-16. Offen (Ideen): Pistenmarkierungen, Skifahrer auf Pisten und Liften, Wetter auch am Parkplatz Tal prüfen,
+16. **Gelände und Wald (2026-12-01).** Vertex-Farbe im Gelände: R Piste, G Gletscher (OSM natural=glacier inkl.
+   Felsinseln, `glacier.json` über `fetch_skiarea.ps1`), B Fels (Neigung > 35° und Grate aus dem Raster, geglättet).
+   WICHTIG: `import_meshes.py` setzt `vertex_color_import_option = REPLACE` (Vorgabe ignorierte die Farben!).
+   `M_Terrain5`: Fels nach Maske, bläulicher Gletscherschnee, blankes Eis mit Spalten nur in steilen Brüchen.
+   Feine Geländestücke (0,5/2,5 m) werden nach dem Abtasten geglättet (`blur2d`), sonst Interpolations-Terrassen.
+   Wald um die Talstation: `build_forest.py` (13 740 Fichten bis 2 050 m, < 38°) -> `SM_Conifer` + `GEForestData.h`,
+   `BuildForest` (ISM, `-GENoForest`). Sonniger Dunst hell (Leuchtdichte ~4 500), sonst ferne Berge dunkel.
+   Messlauf danach: Hoch 1080p 60–158 FPS, Hoch 4K 35–99. NÄCHSTER SCHRITT: echte Modelle statt Code-Modelle
+   (Nutzer lädt aus Fab: Megascans Felsen/Fichten/Schnee, City Sample Vehicles, Pistenraupe) – Pistenraupe, Autos,
+   Bäume per Code sehen zwangsläufig nach Klötzchen aus.
+17. Offen (Ideen): Pistenmarkierungen, Skifahrer auf Pisten und Liften, Wetter auch am Parkplatz Tal prüfen,
    Stromausfall mit Notantrieb und Bergung, Evakuierung über die Wartungstreppe als Übung, Schichtbeginn-Ablauf.
 
 ## Aufbau

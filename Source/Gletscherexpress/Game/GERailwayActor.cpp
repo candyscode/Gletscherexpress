@@ -2496,8 +2496,9 @@ void AGERailwayActor::UpdateOutside(float DeltaSeconds)
 	const float SunLux = Weather == 0 ? 85000.0f : (Weather == 1 ? 11000.0f : 2600.0f);
 	Sun->SetIntensity(SunLux);
 	Sun->SetLightSourceAngle(Weather == 0 ? 0.53f : (Weather == 1 ? 12.0f : 25.0f));
-	const float OutFog = Weather == 0 ? 0.0012f : (Weather == 1 ? 0.010f : 0.06f);
-	const FLinearColor OutFogColor = Weather == 0 ? FLinearColor(0.35f, 0.45f, 0.62f)
+	// Sonnig: heller, himmelblauer Dunst (Leuchtdichte wie der Himmel, sonst werden ferne Berge dunkel)
+	const float OutFog = Weather == 0 ? 0.0008f : (Weather == 1 ? 0.010f : 0.06f);
+	const FLinearColor OutFogColor = Weather == 0 ? FLinearColor(0.55f, 0.67f, 0.88f) * 4500.0f
 		: (Weather == 1 ? FLinearColor(0.72f, 0.76f, 0.82f) * 3000.0f : FLinearColor(0.80f, 0.82f, 0.86f) * 1500.0f);
 	SkyAtmosphere->SetHeightFogContribution(Weather == 0 ? 1.0f : 0.0f);
 	const float SkyGain = Weather == 0 ? 1.0f : (Weather == 1 ? 1.6f : 1.9f);

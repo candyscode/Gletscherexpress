@@ -4,6 +4,7 @@
 #include "Game/GERailwayActor.h"
 
 #include "Game/GERailwayConst.h"
+#include "Game/GEForestData.h"
 #include "Game/GESkiLiftData.h"
 
 #include "Algo/BinarySearch.h"
@@ -20,8 +21,39 @@ FVector SkiPoint(const FVector& Origin, int32 I)
 }
 }
 
+void AGERailwayActor::BuildForest()
+{
+	// Wald um die Talstation (Scripts/blender/build_forest.py): verschneite Fichten als Instanzen eines 1-m-Baums
+	UStaticMesh* Mesh = LoadObject<UStaticMesh>(nullptr, TEXT("/Game/Art/Meshes/SM_Conifer.SM_Conifer"));
+	if (!Mesh || FParse::Param(FCommandLine::Get(), TEXT("GENoForest")))
+	{
+		return;
+	}
+	UInstancedStaticMeshComponent* Ism = NewObject<UInstancedStaticMeshComponent>(this);
+	Ism->SetupAttachment(SceneRoot);
+	Ism->SetStaticMesh(Mesh);
+	Ism->SetMobility(EComponentMobility::Movable);
+	Ism->SetCollisionEnabled(ECollisionEnabled::NoCollision);
+	Ism->SetLightingChannels(true, true, false);
+	Ism->RegisterComponent();
+	Ism->SetWorldLocationAndRotation(FVector::ZeroVector, FRotator::ZeroRotator);
+	const FVector Origin = TrackPoint(Sim->GetParams().TrackLength, 0.0, 0.0);
+	TArray<FTransform> T;
+	T.Reserve(UE_ARRAY_COUNT(GEForestData::Trees));
+	for (const auto& Tr : GEForestData::Trees)
+	{
+		const FVector P = Origin + FVector(Tr[0], -Tr[1], Tr[2]) * GERailway::CmPerM;
+		const float S = Tr[3];
+		T.Add(FTransform(FRotator(0.0, Tr[4], 0.0), P, FVector(S * 0.9f, S * 0.9f, S)));
+	}
+	Ism->AddInstances(T, false, true);
+	SkiIsm.Add(Ism);       // hält die Komponente; Sichtbarkeit folgt dem Außenbereich wie die Lifte
+	UE_LOG(LogTemp, Log, TEXT("GEForest: %d Bäume"), T.Num());
+}
+
 void AGERailwayActor::BuildSkiArea()
 {
+	BuildForest();
 	if (FParse::Param(FCommandLine::Get(), TEXT("GENoSki")))
 	{
 		return;
